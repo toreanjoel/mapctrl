@@ -100,8 +100,9 @@ Largest modules: `ui/` 675 lines, `core/` 579, `characters/` 331, `vfx/` 290,
 | --- | --- | --- |
 | `ff1452a` | feat: phase 1 — M1 scene, M3 combat, mouse aim | 76, +8,060 |
 | `902e349` | docs: phase 1 cost report with build commit | 2, +94 |
+| `cb2acf4` | docs: README and phase index | 3, +166 |
 
-This report is written against `ff1452a` and committed in `902e349`; the phase's remaining
-commits — the README and this index — are listed in
+This report is written against `ff1452a` and committed in `902e349`. `cb2acf4` added the root
+README and the phase index; the commit that follows it records that hash. Full list in
 [the phase index](./README.md#phase-1-commits).
 

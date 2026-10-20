@@ -6,7 +6,7 @@ end of phase N".
 
 | Phase | Report | Commits | Closed |
 | --- | --- | --- | --- |
-| [1](#phase-1) | [phase-1.md](./phase-1.md) | 2 | 2026-10-21 |
+| [1](#phase-1) | [phase-1.md](./phase-1.md) | 3 | 2026-10-21 |
 
 ---
 
@@ -21,10 +21,12 @@ Closed 2026-10-21 · [report](./phase-1.md) · [back to top](#phase-index)
 | --- | --- | --- |
 | `ff1452a` | feat: phase 1 — M1 scene, M3 combat, mouse aim | 76, +8,060 |
 | `902e349` | docs: phase 1 cost report with build commit | 2, +94 |
+| `cb2acf4` | docs: README and phase index | 3, +166 |
 
 `ff1452a` is the whole project as first committed: `SPEC.md`, the 25 reference views, 44
 modules, the generated `index.html`, and the settings export. `902e349` added the cost report
-quoting it.
+quoting it, and `cb2acf4` added the root README and this index. That last commit is named in
+the commit after it, since a commit cannot contain its own hash.
 
 ### Phase 1 state
 
