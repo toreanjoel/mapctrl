@@ -8,7 +8,7 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 1 — test scene, combat, mouse aim](./reports/phase-1.md) |
+| Latest phase | [Phase 1 — test scene, combat, mouse aim](./reports/phase-1/) |
 | Scene | `index.html` — generated, do not edit |
 | Status | Phase 1 closed. M1 and M3 built; M2 is next. |
 
@@ -76,7 +76,7 @@ src/                  ES modules, all tunables in config.js
   vfx/                slashes, dust, damage numbers, flash
   world/              room, collision
 assets/<character>/   reference views, then models; assets/room/ for props
-reports/              one report and one commit list per phase
+reports/phase-N/       one folder per phase: report and its score data
 ```
 
 ## Phases
@@ -86,7 +86,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 
 | Phase | What it built | Report | End of phase |
 | --- | --- | --- | --- |
-| 1 | M1 scene, M3 combat and hit feel, mouse aim | [report](./reports/phase-1.md) | [commits](./reports/README.md#phase-1) |
+| 1 | M1 scene, M3 combat and hit feel, mouse aim | [report](./reports/phase-1/) | [commits](./reports/README.md#phase-1) |
 
 ## Notes
 

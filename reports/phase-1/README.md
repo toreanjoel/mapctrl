@@ -1,6 +1,6 @@
 # Phase 1 — build report
 
-[Phase index](./README.md#phase-1) · [Project README](../README.md) · [Spec](../SPEC.md) · Status: closed
+[Phase index](../README.md#phase-1) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed
 
 | | |
 | --- | --- |
@@ -104,5 +104,5 @@ Largest modules: `ui/` 675 lines, `core/` 579, `characters/` 331, `vfx/` 290,
 
 This report is written against `ff1452a` and committed in `902e349`. `cb2acf4` added the root
 README and the phase index; the commit that follows it records that hash. Full list in
-[the phase index](./README.md#phase-1-commits).
+[the phase index](../README.md#phase-1-commits).
 

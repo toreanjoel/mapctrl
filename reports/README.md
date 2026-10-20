@@ -4,16 +4,31 @@ One entry per phase. Each entry links the report, then lists every commit the ph
 in order, and the state the phase closed in. This file is the answer to "what happened at the
 end of phase N".
 
+## Layout
+
+One folder per phase, named `phase-N`, holding everything that phase produced:
+
+```
+reports/
+  README.md           this index
+  phase-1/
+    README.md         the phase report
+    score-f2d0bcef.svg  raw score data the report quotes
+```
+
+A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#phase-N` and
+`#phase-N-commits` stay stable so old links keep working.
+
 | Phase | Report | Commits | Closed |
 | --- | --- | --- | --- |
-| [1](#phase-1) | [phase-1.md](./phase-1.md) | 3 | 2026-10-21 |
+| [1](#phase-1) | [phase-1/](./phase-1/) | 3 | 2026-10-21 |
 
 ---
 
 ## Phase 1
 
 **M1 room, camera and movement · M3 attacks and hit feel · mouse aim**
-Closed 2026-10-21 · [report](./phase-1.md) · [back to top](#phase-index)
+Closed 2026-10-21 · [report](./phase-1/) · [back to top](#phase-index)
 
 ### Phase 1 commits
 
@@ -38,7 +53,7 @@ the commit after it, since a commit cannot contain its own hash.
   with 12° assist; dash follows held direction first.
 - **Lab** — Movement, Aim, Camera, Time, Input, Effects, Combat feel, Presets; collapsible,
   live, saved to localStorage, export/import JSON.
-- **Score** — $0.93, 17.0M tokens, 366 turns. [Source](./score-f2d0bcef.svg).
+- **Score** — $0.93, 17.0M tokens, 366 turns. [Source](./phase-1/score-f2d0bcef.svg).
 
 ### Phase 1 carried forward
 
