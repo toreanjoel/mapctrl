@@ -38,12 +38,15 @@ Closed 2026-10-21 · [report](./phase-1/) · [back to top](#phase-index)
 | `902e349` | docs: phase 1 cost report with build commit | 2, +94 |
 | `cb2acf4` | docs: README and phase index | 3, +166 |
 | `8c858a5` | docs: one folder per phase in reports/ | 4, +32 |
+| `6b87bb7` | feat: keep the hero moving during attacks | 6, +41 |
 
 `ff1452a` is the whole project as first committed: `SPEC.md`, the 25 reference views, 44
 modules, the generated `index.html`, and the settings export. `902e349` added the cost report
 quoting it, and `cb2acf4` added the root README and this index. `8c858a5` moved the phase 1
 report and its score SVG into `phase-1/` so later phases get their own folders. That last
 commit is named in the commit after it, since a commit cannot contain its own hash.
+`6b87bb7` is the first change after the phase closed: attacks stopped rooting the hero, with
+the scale as a lab slider, so the earlier feel is available at 0.
 
 ### Phase 1 state
 

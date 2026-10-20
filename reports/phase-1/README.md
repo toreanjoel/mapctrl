@@ -112,9 +112,13 @@ Largest modules: `ui/` 675 lines, `core/` 579, `characters/` 331, `vfx/` 290,
 | `902e349` | docs: phase 1 cost report with build commit | 2, +94 |
 | `cb2acf4` | docs: README and phase index | 3, +166 |
 | `8c858a5` | docs: one folder per phase in reports/ | 4, +32 |
+| `6b87bb7` | feat: keep the hero moving during attacks | 6, +41 |
 
 This report is written against `ff1452a` and committed in `902e349`. `cb2acf4` added the root
 README and the phase index. `8c858a5` moved this report to `reports/phase-1/README.md` with its
 score SVG alongside; the commit that follows it records that hash. Full list in
 [the phase index](../README.md#phase-1-commits).
+
+`6b87bb7` came after the phase closed: attacks no longer root the hero, and the scale is a
+Combat feel slider. It is recorded by the commit that follows it.
 
