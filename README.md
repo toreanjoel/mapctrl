@@ -93,6 +93,6 @@ the index: one entry per phase, with its commits and the state the phase closed 
 - `index.html` is generated and committed so the scene opens without a build step; edit
   `src/`, then run `node build.mjs`, which also aborts on duplicate top-level names.
 - `.nullrouter/` (session memory, score data) is git-ignored; anything a report needs from it
-  is copied into `reports/`.
+  is copied into that phase's folder under `reports/`.
 - `origin/main` still holds the original Phaser scaffold `7fa25f7`; the local history is
   unrelated and the force-push that would replace it has not been run.

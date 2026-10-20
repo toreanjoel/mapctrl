@@ -21,7 +21,7 @@ A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#p
 
 | Phase | Report | Commits | Closed |
 | --- | --- | --- | --- |
-| [1](#phase-1) | [phase-1/](./phase-1/) | 3 | 2026-10-21 |
+| [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
 
 ---
 
@@ -37,11 +37,13 @@ Closed 2026-10-21 · [report](./phase-1/) · [back to top](#phase-index)
 | `ff1452a` | feat: phase 1 — M1 scene, M3 combat, mouse aim | 76, +8,060 |
 | `902e349` | docs: phase 1 cost report with build commit | 2, +94 |
 | `cb2acf4` | docs: README and phase index | 3, +166 |
+| `8c858a5` | docs: one folder per phase in reports/ | 4, +32 |
 
 `ff1452a` is the whole project as first committed: `SPEC.md`, the 25 reference views, 44
 modules, the generated `index.html`, and the settings export. `902e349` added the cost report
-quoting it, and `cb2acf4` added the root README and this index. That last commit is named in
-the commit after it, since a commit cannot contain its own hash.
+quoting it, and `cb2acf4` added the root README and this index. `8c858a5` moved the phase 1
+report and its score SVG into `phase-1/` so later phases get their own folders. That last
+commit is named in the commit after it, since a commit cannot contain its own hash.
 
 ### Phase 1 state
 
@@ -68,4 +70,4 @@ the commit after it, since a commit cannot contain its own hash.
 ## Phase 2
 
 Not started. Expected: M2 Look lab — lighting, atmosphere, post-processing, materials. Report
-at `reports/phase-2.md`, commits listed here when the phase closes.
+at `reports/phase-2/README.md`, commits listed here when the phase closes.
