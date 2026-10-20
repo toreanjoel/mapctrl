@@ -1,0 +1,93 @@
+# Phase 1 — build report
+
+| | |
+| --- | --- |
+| Project | mapctrl (`nullhaven`) |
+| Phase | 1 — test scene, combat, mouse aim |
+| Commit | `ff1452ac2849701fbeae275612393ec2b3cf825c` (`ff1452a`) |
+| Branch | `main` (first commit; Phaser scaffold discarded, not yet pushed) |
+| Score recorded | 2026-10-20, by nullrouter |
+| Score source | [`score-f2d0bcef.svg`](./score-f2d0bcef.svg) |
+
+## Score
+
+| Metric | Value |
+| --- | --- |
+| Total cost | **$0.93** |
+| Tokens | 17.0M |
+| Turns | 366 |
+| Read per written | 50:1 |
+| Cost per M output | $2.81 |
+| Cost per 100 lines | $0.01 |
+
+### Where the money went
+
+| Bucket | Cost |
+| --- | --- |
+| Output | $0.41 |
+| Uncached input | $0.18 |
+| Cache reads | $0.17 |
+| Model switches | $0.16 |
+| **Total (rounded in source)** | **$0.92 / $0.93** |
+
+### Which models
+
+| Model | Calls | Cost |
+| --- | --- | --- |
+| `ollama/deepseek-v4.1-flash` | 101 | $0.74 |
+| `claude-opus-5-5` | — | $0.19 |
+
+Priced at list prices; subscription and nullrouter per-call records.
+
+> The 101 is recorded in the source as a bare count after the model name
+> (`ollama/deepseek-v4.1-flash:101`); read it as calls, not turns — the
+> source labels only the 366 as turns.
+
+## Scope delivered
+
+Phase 1 tracked the spec ahead of its own milestone order: M1 was built and
+approved, M2 (Look lab) was **deferred**, M3 (combat) was pulled forward, and
+the mouse-aim layer was added on top of it.
+
+- **M1 — scene.** Toon room 24×16 on a 2 m grid with a 4 m gate, follow camera
+  at 16 m / 55°, constant 2.5 px outlines, hero locomotion (walk 3.6 / run 7
+  m/s, dash, jump), collapsible lab panel with live sliders.
+- **Lab.** Camera group (pitch, FOV, distance, lag, look-ahead, ortho, free-fly),
+  Time group (10/25/50/100%), presets with A/B keys, JSON import/export to file,
+  settings persisted to local storage and restored at boot, Reset to spec.
+- **Aim.** Cursor projected onto the floor, reticle in team colour, aim assist
+  0–30°, turn-toward sweep instead of snap, dash direction from held input with
+  cursor only as fallback, gamepad right stick.
+- **M3 — combat.** Move runner with frame data, full Vagrant moveset (light
+  1–2–3, heavy, dash-strike), hitstop, camera shake, damage numbers, wobble,
+  dummies with an armoured variant, DPS readout, Combat feel group, attacks
+  master toggle.
+- **VFX.** Single-pass slash ribbon across the full arc, flat soft dust quads
+  for the dash, sword rest pose moved in front of the body.
+
+## Repository
+
+| | |
+| --- | --- |
+| Files in commit | 76 |
+| Insertions | 8,060 |
+| `src/` | 44 ES modules, 3,329 lines |
+| `SPEC.md` | 580 lines |
+| `build.mjs` | 68 lines (bundles + duplicate-symbol guard) |
+| `index.template.html` | 210 lines |
+| `index.html` | 3,481 lines, generated, committed |
+| `assets/` | 7.9 MB reference PNGs |
+
+Largest modules: `ui/` 675 lines, `core/` 579, `characters/` 331, `vfx/` 290,
+`combat/` 281, `camera/` 234, `render/` 224, `world/` 192, `shaders/` 91,
+`lights/` 25, `assets/` 31, root (`main.js`, `config.js`) 376.
+
+## Notes
+
+- The Phaser commit `7fa25f7` on `origin/main` is still present on GitHub and
+  untouched; the local commit is unrelated history. Pushing replaces it only
+  with `--force`, which was agreed but not yet run.
+- `.nullrouter/` is git-ignored, so the score SVG is copied into this folder to
+  keep the source data with the report.
+- Cost per 100 lines ($0.01) is as recorded by the scorer; the scorer's line
+  base is not documented, so it is reported rather than recomputed.
