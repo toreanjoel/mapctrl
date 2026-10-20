@@ -1,5 +1,7 @@
 # Phase 1 — build report
 
+[Phase index](./README.md#phase-1) · [Project README](../README.md) · [Spec](../SPEC.md) · Status: closed
+
 | | |
 | --- | --- |
 | Project | mapctrl (`nullhaven`) |
@@ -91,3 +93,15 @@ Largest modules: `ui/` 675 lines, `core/` 579, `characters/` 331, `vfx/` 290,
   keep the source data with the report.
 - Cost per 100 lines ($0.01) is as recorded by the scorer; the scorer's line
   base is not documented, so it is reported rather than recomputed.
+
+## Commits
+
+| Commit | Subject | Files |
+| --- | --- | --- |
+| `ff1452a` | feat: phase 1 — M1 scene, M3 combat, mouse aim | 76, +8,060 |
+| `902e349` | docs: phase 1 cost report with build commit | 2, +94 |
+
+This report is written against `ff1452a` and committed in `902e349`; the phase's remaining
+commits — the README and this index — are listed in
+[the phase index](./README.md#phase-1-commits).
+

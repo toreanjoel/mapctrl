@@ -1,0 +1,54 @@
+# Phase index
+
+One entry per phase. Each entry links the report, then lists every commit the phase produced,
+in order, and the state the phase closed in. This file is the answer to "what happened at the
+end of phase N".
+
+| Phase | Report | Commits | Closed |
+| --- | --- | --- | --- |
+| [1](#phase-1) | [phase-1.md](./phase-1.md) | 2 | 2026-10-21 |
+
+---
+
+## Phase 1
+
+**M1 room, camera and movement · M3 attacks and hit feel · mouse aim**
+Closed 2026-10-21 · [report](./phase-1.md) · [back to top](#phase-index)
+
+### Phase 1 commits
+
+| Commit | Subject | Files |
+| --- | --- | --- |
+| `ff1452a` | feat: phase 1 — M1 scene, M3 combat, mouse aim | 76, +8,060 |
+| `902e349` | docs: phase 1 cost report with build commit | 2, +94 |
+
+`ff1452a` is the whole project as first committed: `SPEC.md`, the 25 reference views, 44
+modules, the generated `index.html`, and the settings export. `902e349` added the cost report
+quoting it.
+
+### Phase 1 state
+
+- **Scene** — 24×16 m room on a 2 m grid, 55° camera at 16 m with 0.12 s lag, WASD walk 3.6 /
+  run 7 m/s, Shift to run, dash 4.5 m in 0.15 s on a 0.35 s cooldown.
+- **Combat** — Vagrant 3-hit combo (110° / 110° / 200°), hold-for-heavy, dash-strike, cancel
+  window, hitstop, shake, damage numbers, armored dummy at half damage, 3 s DPS readout.
+- **Aim** — facing always follows the cursor, swept at 10 rad/s; attacks snap to the cursor
+  with 12° assist; dash follows held direction first.
+- **Lab** — Movement, Aim, Camera, Time, Input, Effects, Combat feel, Presets; collapsible,
+  live, saved to localStorage, export/import JSON.
+- **Score** — $0.93, 17.0M tokens, 366 turns. [Source](./score-f2d0bcef.svg).
+
+### Phase 1 carried forward
+
+- M2 Look lab, plus the frame-rate/draw-call readout and screenshot button.
+- Block and jump are bound but have no move; attacks-on/off is a testing toggle only.
+- Co-op becomes networked share/join rather than same-screen; the second-keyboard scheme in
+  `core/input.js` is dead weight to remove at M5.
+- `origin/main` `7fa25f7` (Phaser) untouched; force-push still pending.
+
+---
+
+## Phase 2
+
+Not started. Expected: M2 Look lab — lighting, atmosphere, post-processing, materials. Report
+at `reports/phase-2.md`, commits listed here when the phase closes.
