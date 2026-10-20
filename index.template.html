@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MapCtrl — Test Room M3</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0e0f14;
+    color: #d8d8d8;
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  #app canvas { display: block; }
+  #hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-width: 640px;
+    pointer-events: none;
+  }
+  #hint {
+    color: #8b8f99;
+    line-height: 1.6;
+  }
+  #hint b { color: #d8d8d8; font-weight: 600; }
+  #hint .muted { display: block; color: #5d616a; font-size: 11px; }
+  #models {
+    color: #6d717a;
+    font-size: 11px;
+  }
+  #readout { color: #ff9a3c; }
+  #dummy { color: #e83a8c; }
+  #numbers {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  #numbers .dmg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-size: 15px;
+    font-weight: 700;
+    text-shadow: 0 1px 0 #12141a, 0 0 8px rgba(0, 0, 0, 0.7);
+    will-change: transform, opacity;
+  }
+  #panel {
+    position: fixed;
+    right: 12px;
+    top: 12px;
+    bottom: 12px;
+    width: 286px;
+    display: flex;
+    flex-direction: column;
+    background: rgba(14, 15, 20, 0.86);
+    border: 1px solid #2f3038;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #panel .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-bottom: 1px solid #2f3038;
+  }
+  #panel .title {
+    color: #8b8f99;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 10px;
+  }
+  #panel .fold {
+    width: 22px;
+    height: 18px;
+    padding: 0;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #d8d8d8;
+    cursor: pointer;
+    font: inherit;
+  }
+  #panel .body {
+    flex: 1;
+    overflow-y: auto;
+  }
+  #panel.closed .body { display: none; }
+  #panel.closed { bottom: auto; }
+
+  #panel .group { border-bottom: 1px solid #24252c; }
+  #panel .head {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    background: none;
+    border: 0;
+    color: #b8925a;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+  }
+  #panel .head::before { content: '▾ '; color: #6d717a; }
+  #panel .group.closed .head::before { content: '▸ '; }
+  #panel .group.closed .content { display: none; }
+  #panel .content { padding: 0 12px 12px; }
+
+  #panel .field { margin-top: 8px; }
+  #panel .field .line { display: flex; justify-content: space-between; gap: 8px; }
+  #panel .field .name, #panel .text .name, #panel .segmented .name {
+    color: #8b8f99;
+    font-size: 11px;
+  }
+  #panel .field .value { color: #d8d8d8; }
+  #panel input, #panel select, #panel textarea { box-sizing: border-box; }
+  #panel input[type="range"] {
+    width: 100%;
+    margin: 3px 0 0;
+    accent-color: #b8925a;
+  }
+
+  #panel .segmented { margin-top: 8px; }
+  #panel .segmented button {
+    margin: 4px 4px 0 0;
+    padding: 3px 8px;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #b9bdc6;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #panel .segmented button.on { border-color: #b8925a; color: #ffd9a8; }
+
+  #panel .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    color: #8b8f99;
+    font-size: 11px;
+  }
+
+  #panel .text { display: block; margin-top: 8px; }
+  #panel .text input, #panel .text select, #panel .json {
+    width: 100%;
+    margin-top: 4px;
+    padding: 4px 6px;
+    background: #15161c;
+    border: 1px solid #2f3038;
+    border-radius: 3px;
+    color: #d8d8d8;
+    font: inherit;
+    font-size: 11px;
+  }
+  #panel .json {
+    height: 72px;
+    resize: vertical;
+    color: #8b8f99;
+  }
+
+  #panel .buttons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  #panel .button {
+    padding: 4px 9px;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #b9bdc6;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #panel .button:hover { border-color: #55565e; color: #e8dcc4; }
+  #panel .button.primary { border-color: #b8925a; color: #ffd9a8; }
+  #panel .button.wide { width: 100%; }
+  #panel .button.on { background: #2a2318; border-color: #b8925a; color: #ffd9a8; }
+
+  #panel .note {
+    margin-top: 8px;
+    color: #6d717a;
+    font-size: 11px;
+  }
+  #panel .note.status { color: #9aa6ad; min-height: 15px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+<script type="module">
+/*__BUNDLE__*/
+</script>
+</body>
+</html>

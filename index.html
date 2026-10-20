@@ -1,0 +1,3481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MapCtrl — Test Room M3</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #0e0f14;
+    color: #d8d8d8;
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  #app canvas { display: block; }
+  #hud {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-width: 640px;
+    pointer-events: none;
+  }
+  #hint {
+    color: #8b8f99;
+    line-height: 1.6;
+  }
+  #hint b { color: #d8d8d8; font-weight: 600; }
+  #hint .muted { display: block; color: #5d616a; font-size: 11px; }
+  #models {
+    color: #6d717a;
+    font-size: 11px;
+  }
+  #readout { color: #ff9a3c; }
+  #dummy { color: #e83a8c; }
+  #numbers {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  #numbers .dmg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    font-size: 15px;
+    font-weight: 700;
+    text-shadow: 0 1px 0 #12141a, 0 0 8px rgba(0, 0, 0, 0.7);
+    will-change: transform, opacity;
+  }
+  #panel {
+    position: fixed;
+    right: 12px;
+    top: 12px;
+    bottom: 12px;
+    width: 286px;
+    display: flex;
+    flex-direction: column;
+    background: rgba(14, 15, 20, 0.86);
+    border: 1px solid #2f3038;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #panel .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-bottom: 1px solid #2f3038;
+  }
+  #panel .title {
+    color: #8b8f99;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 10px;
+  }
+  #panel .fold {
+    width: 22px;
+    height: 18px;
+    padding: 0;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #d8d8d8;
+    cursor: pointer;
+    font: inherit;
+  }
+  #panel .body {
+    flex: 1;
+    overflow-y: auto;
+  }
+  #panel.closed .body { display: none; }
+  #panel.closed { bottom: auto; }
+
+  #panel .group { border-bottom: 1px solid #24252c; }
+  #panel .head {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    background: none;
+    border: 0;
+    color: #b8925a;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+  }
+  #panel .head::before { content: '▾ '; color: #6d717a; }
+  #panel .group.closed .head::before { content: '▸ '; }
+  #panel .group.closed .content { display: none; }
+  #panel .content { padding: 0 12px 12px; }
+
+  #panel .field { margin-top: 8px; }
+  #panel .field .line { display: flex; justify-content: space-between; gap: 8px; }
+  #panel .field .name, #panel .text .name, #panel .segmented .name {
+    color: #8b8f99;
+    font-size: 11px;
+  }
+  #panel .field .value { color: #d8d8d8; }
+  #panel input, #panel select, #panel textarea { box-sizing: border-box; }
+  #panel input[type="range"] {
+    width: 100%;
+    margin: 3px 0 0;
+    accent-color: #b8925a;
+  }
+
+  #panel .segmented { margin-top: 8px; }
+  #panel .segmented button {
+    margin: 4px 4px 0 0;
+    padding: 3px 8px;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #b9bdc6;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #panel .segmented button.on { border-color: #b8925a; color: #ffd9a8; }
+
+  #panel .toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    color: #8b8f99;
+    font-size: 11px;
+  }
+
+  #panel .text { display: block; margin-top: 8px; }
+  #panel .text input, #panel .text select, #panel .json {
+    width: 100%;
+    margin-top: 4px;
+    padding: 4px 6px;
+    background: #15161c;
+    border: 1px solid #2f3038;
+    border-radius: 3px;
+    color: #d8d8d8;
+    font: inherit;
+    font-size: 11px;
+  }
+  #panel .json {
+    height: 72px;
+    resize: vertical;
+    color: #8b8f99;
+  }
+
+  #panel .buttons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  #panel .button {
+    padding: 4px 9px;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #b9bdc6;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #panel .button:hover { border-color: #55565e; color: #e8dcc4; }
+  #panel .button.primary { border-color: #b8925a; color: #ffd9a8; }
+  #panel .button.wide { width: 100%; }
+  #panel .button.on { background: #2a2318; border-color: #b8925a; color: #ffd9a8; }
+
+  #panel .note {
+    margin-top: 8px;
+    color: #6d717a;
+    font-size: 11px;
+  }
+  #panel .note.status { color: #9aa6ad; min-height: 15px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// src/config.js
+// Every tunable and every locked color for the test scene, taken from SPEC.md.
+
+const CFG = {
+  room: {
+    width: 24,
+    depth: 16,
+    tile: 2,
+    tileGap: 0.06,
+    floorThickness: 0.2,
+    wallThickness: 1,
+    wallHeight: { north: 4, east: 1.2, west: 1.2, south: 0 },
+    gateWidth: 4,
+    pillarSize: 1,
+    pillarHeight: 2,
+    pillars: [
+      { x: -3, z: -2.2 },
+      { x: 3, z: -2.2 },
+      { x: -3, z: 2.2 },
+      { x: 3, z: 2.2 },
+    ],
+  },
+
+  camera: {
+    projection: 'perspective',
+    fov: 40,
+    pitch: 55,
+    distance: 16,
+    distanceMin: 16,
+    distanceMax: 24,
+    lag: 0.12,
+    lookAhead: 1,
+    focusHeight: 1,
+    freeFly: { speed: 9, boost: 4, look: 0.0028 },
+  },
+
+  time: { scale: 1, steps: [0.1, 0.25, 0.5, 1] },
+
+  players: [{ hero: 'vagrant', scheme: 'mouse', spawn: { x: 0, z: 1 } }],
+
+  vagrant: {
+    health: 80,
+    height: 1.8,
+    radius: 0.4,
+    runSpeed: 7,
+    walkSpeed: 3.6,
+    accelTime: 0.08,
+    decelTime: 0.08,
+    turnRate: 10,
+    dash: { distance: 4.5, time: 0.15, invuln: 0.12, cooldown: 0.35, wishMemory: 0.2 },
+  },
+
+  input: { buffer: 0.15, deadzone: 0.18, sprintStick: 0.85 },
+
+  aim: {
+    assist: 12,
+    faceCursor: true,
+    dashTowardCursor: false,
+    soft: { cone: 60, range: 4 },
+    reticle: { radius: 0.26, width: 0.05, stickRange: 6 },
+  },
+
+  combat: {
+    fps: 60,
+    attacksEnabled: true,
+    heavyHold: 0.4,
+    comboWindow: 0.35,
+    hitstopScale: 1,
+    shakeScale: 1,
+    knockbackScale: 1,
+    damageNumbers: true,
+    hitboxDisplay: false,
+    hitboxColor: '#D8D8D8',
+    shakeAmplitude: 0.5,
+    traumaDecay: 1.5,
+    classes: {
+      light: { hitstop: 0.05, shake: 0.15, knockback: 0.5, flash: 2 },
+      heavy: { hitstop: 0.1, shake: 0.35, knockback: 2, flash: 3 },
+    },
+    kill: { hitstop: 0.03, shake: 0.1 },
+    playerHit: { hitstop: 0.08, shake: 0.5, knockback: 1, flash: 3, color: '#E83A8C' },
+  },
+
+  vfx: {
+    slash: {
+      enabled: true,
+      life: 0.22,
+      thickness: 0.14,
+      opacity: 0.75,
+      lift: 1.05,
+      liftPerStrength: 0.1,
+    },
+    dust: {
+      enabled: true,
+      color: '#CFC9BC',
+      opacity: 0.4,
+      life: 0.4,
+      size: 0.26,
+      height: 0.1,
+      grow: 1.9,
+      rise: 0.5,
+      drift: 1.2,
+      drag: 5,
+      spread: 0.4,
+      startBurst: 3,
+      startSize: 1.5,
+      every: 0.05,
+      streak: { life: 0.14, width: 0.26, length: 1.2, color: '#E8DCC4', opacity: 0.28 },
+    },
+  },
+
+  moves: {
+    vagrant: {
+      light1: {
+        frames: { startup: 4, active: 3, recovery: 10 },
+        damage: 8,
+        hit: 'light',
+        move: { distance: 0.35, ease: 'out' },
+        hitbox: { radius: 2.3, arc: 110 },
+        next: 'light2',
+      },
+      light2: {
+        frames: { startup: 5, active: 3, recovery: 10 },
+        damage: 8,
+        hit: 'light',
+        move: { distance: 0.25, ease: 'out' },
+        hitbox: { radius: 2.3, arc: 110 },
+        next: 'light3',
+      },
+      light3: {
+        frames: { startup: 7, active: 5, recovery: 18 },
+        damage: 14,
+        hit: 'light',
+        knockback: 0.9,
+        move: { distance: 0.5, ease: 'out' },
+        hitbox: { radius: 2.6, arc: 200 },
+        next: null,
+      },
+      heavy: {
+        frames: { startup: 24, active: 6, recovery: 20 },
+        damage: 24,
+        hit: 'heavy',
+        move: { distance: 3, ease: 'in' },
+        hitbox: { radius: 2.6, arc: 120 },
+        next: null,
+      },
+      special: {
+        frames: { startup: 6, active: 9, recovery: 14 },
+        damage: 18,
+        hit: 'heavy',
+        knockback: 1.2,
+        falloff: 0.75,
+        move: { distance: 5, ease: 'out', phasing: true },
+        hitbox: { radius: 1.7, arc: 360 },
+        cooldown: 4,
+        next: null,
+      },
+    },
+  },
+
+  dummies: {
+    radius: 0.35,
+    height: 1.7,
+    armoredDamage: 0.5,
+    dpsWindow: 3,
+    spots: [
+      { x: -8.6, z: -3, armored: false },
+      { x: -8.6, z: 0, armored: false },
+      { x: -8.6, z: 3, armored: true },
+    ],
+  },
+
+  assets: {
+    root: 'assets',
+    ext: '.glb',
+    characters: ['vagrant', 'warden', 'binder', 'creep'],
+    weapons: {
+      vagrant: ['vagrant_blade'],
+      warden: ['warden_hammer', 'warden_shield'],
+      binder: ['binder_staff'],
+      creep: [],
+    },
+  },
+
+  toon: { bands: [0.42, 0.72, 1.0] },
+  outline: { px: 2.5 },
+
+  lights: {
+    keyIntensity: 2.0,
+    hemiIntensity: 0.65,
+    keyPosition: [-11, 18, -12],
+    shadowMapSize: 2048,
+  },
+
+  colors: {
+    reserved: { p1: '#FF9A3C', p2: '#3CD6FF', enemy: '#E83A8C' },
+    bone: '#E8DCC4',
+    brass: '#B8925A',
+    teamZone: '#D8D8D8',
+    outline: '#12141A',
+
+    room: {
+      floor: '#3A3D45',
+      seam: '#2A2C33',
+      floorWorn: '#4B4F58',
+      wall: '#2F3038',
+      wallCap: '#55565E',
+      void: '#0E0F14',
+      moss: '#4E5A3E',
+      wood: '#6B4A32',
+      oxblood: '#6E2A2E',
+    },
+
+    vagrant: {
+      tunic: '#2F4A4F',
+      wraps: '#E8DCC4',
+      leather: '#8A4B2A',
+      metal: '#B8925A',
+      skin: '#C98F6B',
+      hair: '#D9D4CC',
+      blade: '#9AA6AD',
+      trousers: '#2B2E33',
+      eye: '#1B1D22',
+    },
+
+    dummy: {
+      wood: '#6B4A32',
+      cloth: '#E8DCC4',
+      stone: '#4B4F58',
+      iron: '#3B3A3F',
+      trim: '#B8925A',
+    },
+  },
+};
+
+const PALETTE = CFG.colors;
+
+// Frozen copy of the values above, used by the lab's Reset button.
+const DEFAULTS = JSON.parse(JSON.stringify(CFG));
+
+// src/render/outline.js
+// Inverted-hull outlines at a constant screen-space width in pixels.
+
+const uniforms = {
+  uPx: { value: CFG.outline.px },
+  uColor: { value: new THREE.Color(PALETTE.outline) },
+  uViewport: { value: new THREE.Vector2(1, 1) },
+  uOrtho: { value: 0 },
+};
+
+const material = new THREE.ShaderMaterial({
+  uniforms,
+  side: THREE.BackSide,
+  vertexShader: /* glsl */ `
+    uniform float uPx;
+    uniform vec2 uViewport;
+    uniform float uOrtho;
+
+    void main() {
+      vec4 view = modelViewMatrix * vec4(position, 1.0);
+      vec3 n = normalize(normalMatrix * normal);
+      float depth = mix(-view.z, 1.0, uOrtho);
+      float scale = 2.0 * depth / (uViewport.y * projectionMatrix[1][1]);
+      view.xy += n.xy * uPx * scale;
+      gl_Position = projectionMatrix * view;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uColor;
+
+    void main() {
+      gl_FragColor = vec4(uColor, 1.0);
+    }
+  `,
+});
+
+function setOutlineViewport(width, height) {
+  uniforms.uViewport.value.set(width, height);
+}
+
+// Orthographic needs a depth-independent width, perspective scales with view depth.
+function setOutlineProjection(isOrtho) {
+  uniforms.uOrtho.value = isOrtho ? 1 : 0;
+}
+
+function addOutline(mesh) {
+  mesh.add(new THREE.Mesh(mesh.geometry, material));
+  return mesh;
+}
+
+// src/core/stage.js
+// Renderer, scene, fog and resize fan-out; cameras are owned by camera/camera.js.
+
+function createStage(container) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(PALETTE.room.void);
+  scene.fog = new THREE.Fog(PALETTE.room.void, CFG.room.width * 1.6, CFG.room.width * 3.4);
+
+  const camera = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.1, 260);
+
+  const listeners = [];
+
+  function resize() {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    renderer.setSize(width, height);
+    setOutlineViewport(width, height);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    for (const listener of listeners) listener(width, height);
+  }
+
+  window.addEventListener('resize', resize);
+
+  return {
+    renderer,
+    scene,
+    camera,
+    onResize(listener) {
+      listeners.push(listener);
+      listener(window.innerWidth, window.innerHeight);
+    },
+    start(callback) {
+      resize();
+      renderer.setAnimationLoop(callback);
+    },
+  };
+}
+
+// src/core/gamepad.js
+// Reads connected gamepads into axes and per-frame button edges.
+
+function createGamepads() {
+  let previous = new Map();
+
+  function poll() {
+    const pads = navigator.getGamepads?.() ?? [];
+    const list = [];
+    const next = new Map();
+
+    for (const pad of pads) {
+      if (!pad) continue;
+      const buttons = pad.buttons.map((button) => button.pressed || button.value > 0.5);
+      const was = previous.get(pad.index) ?? [];
+      list.push({
+        index: pad.index,
+        axes: pad.axes.slice(),
+        buttons,
+        pressed: buttons.map((down, index) => down && !was[index]),
+      });
+      next.set(pad.index, buttons);
+    }
+
+    previous = next;
+    return list;
+  }
+
+  return { poll };
+}
+
+// src/core/devices.js
+// Raw devices shared by every player: keyboard, mouse and gamepads, with per-frame press edges.
+
+const PREVENT = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
+
+function createDevices(canvas) {
+  const held = new Set();
+  let pending = new Set();
+  let pressed = new Set();
+
+  const pointer = new THREE.Vector2();
+  let pointerActive = true;
+  const mouseHeld = { 0: false, 2: false };
+  const mousePressed = { 0: false, 2: false };
+  const mousePending = { 0: false, 2: false };
+
+  const gamepads = createGamepads();
+  let pads = [];
+
+  const typing = (event) => event.target.closest?.('input, textarea, select');
+  const overUi = (event) => event.target.closest?.('#panel');
+
+  function trackPointer(event) {
+    pointer.set((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1);
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (typing(event)) return;
+    if (!event.repeat) pending.add(event.code);
+    held.add(event.code);
+    if (PREVENT.has(event.code)) event.preventDefault();
+  });
+
+  window.addEventListener('keyup', (event) => held.delete(event.code));
+  window.addEventListener('blur', () => {
+    held.clear();
+    mouseHeld[0] = false;
+    mouseHeld[2] = false;
+  });
+
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 && event.button !== 2) return;
+    mouseHeld[event.button] = true;
+    mousePending[event.button] = true;
+    pointerActive = true;
+    trackPointer(event);
+  });
+
+  window.addEventListener('pointerup', (event) => {
+    if (event.button === 0 || event.button === 2) mouseHeld[event.button] = false;
+  });
+
+  window.addEventListener('pointermove', (event) => {
+    if (overUi(event)) return;
+    pointerActive = true;
+    trackPointer(event);
+  });
+
+  window.addEventListener('pointerdown', (event) => {
+    if (overUi(event)) return;
+    trackPointer(event);
+  });
+
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+  return {
+    pointer,
+    get pointerActive() {
+      return pointerActive;
+    },
+    get pads() {
+      return pads;
+    },
+    has(code) {
+      if (code.startsWith('Mouse')) return mouseHeld[Number(code.slice(5))] === true;
+      return held.has(code);
+    },
+    justPressed(code) {
+      if (code.startsWith('Mouse')) return mousePressed[Number(code.slice(5))] === true;
+      return pressed.has(code);
+    },
+    // Swaps this frame's key and mouse edges in and polls the pads; call once per frame before any player reads.
+    update() {
+      pressed = pending;
+      pending = new Set();
+      mousePressed[0] = mousePending[0];
+      mousePressed[2] = mousePending[2];
+      mousePending[0] = false;
+      mousePending[2] = false;
+      pads = gamepads.poll();
+    },
+  };
+}
+
+// src/core/input.js
+// One player's actions from a keyboard, mouse or gamepad, with press buffers and hold timers.
+
+const ACTIONS = ['attack', 'special', 'alt', 'dash', 'block', 'jump', 'sprint'];
+
+const SCHEMES = {
+  mouse: {
+    move: { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] },
+    attack: ['Mouse0', 'KeyJ'],
+    special: ['Mouse2', 'KeyK'],
+    alt: ['KeyE', 'KeyL'],
+    dash: ['Space'],
+    block: ['KeyQ', 'KeyU'],
+    jump: ['KeyC'],
+    sprint: ['ShiftLeft', 'ShiftRight'],
+    pointer: true,
+  },
+  keys: {
+    move: { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] },
+    attack: ['Numpad1'],
+    special: ['Numpad2'],
+    alt: ['Numpad3'],
+    dash: ['Numpad0'],
+    block: ['Numpad4'],
+    jump: ['NumpadEnter'],
+    sprint: ['ShiftRight'],
+    pointer: false,
+  },
+  pad: {
+    move: null,
+    buttons: { attack: 2, special: 3, alt: 1, dash: 0, block: 4, jump: 5 },
+    pointer: false,
+  },
+};
+
+function deadzone(value) {
+  const edge = CFG.input.deadzone;
+  if (Math.abs(value) < edge) return 0;
+  return (value - Math.sign(value) * edge) / (1 - edge);
+}
+
+function createPlayerInput(devices, scheme, padIndex = 0) {
+  const map = SCHEMES[scheme] ?? SCHEMES.mouse;
+  const wish = new THREE.Vector2();
+  const stick = new THREE.Vector2();
+  const pointer = new THREE.Vector2();
+  const buffer = Object.fromEntries(ACTIONS.map((action) => [action, 0]));
+  const held = Object.fromEntries(ACTIONS.map((action) => [action, false]));
+  const heldTime = { attack: 0 };
+
+  function press(action) {
+    buffer[action] = CFG.input.buffer;
+  }
+
+  function readPad(pad) {
+    stick.set(deadzone(pad.axes[2] ?? 0), deadzone(pad.axes[3] ?? 0));
+    wish.set(deadzone(pad.axes[0] ?? 0), deadzone(pad.axes[1] ?? 0));
+    if (wish.lengthSq() > 1) wish.normalize();
+    for (const action of ACTIONS) {
+      const index = map.buttons[action];
+      if (index === undefined) continue;
+      if (pad.pressed[index]) press(action);
+      if (pad.buttons[index]) held[action] = true;
+    }
+  }
+
+  function readKeys() {
+    for (const [code, axis] of Object.entries(map.move)) {
+      if (!devices.has(code)) continue;
+      wish.x += axis[0];
+      wish.y += axis[1];
+    }
+    if (wish.lengthSq() > 1) wish.normalize();
+
+    for (const action of ACTIONS) {
+      for (const code of map[action]) {
+        if (devices.justPressed(code)) press(action);
+        if (devices.has(code)) held[action] = true;
+      }
+    }
+
+    if (map.pointer && devices.pointerActive) {
+      pointer.copy(devices.pointer);
+      input.pointer = pointer;
+    }
+  }
+
+  const input = {
+    wish,
+    stick,
+    pointer: null,
+    held,
+    heldTime,
+    sprint: false,
+    suspended: false,
+
+    update(dt) {
+      for (const action of ACTIONS) buffer[action] = Math.max(0, buffer[action] - dt);
+      wish.set(0, 0);
+      stick.set(0, 0);
+      input.pointer = null;
+      input.sprint = false;
+
+      for (const action of ACTIONS) held[action] = false;
+
+      if (input.suspended) {
+        heldTime.attack = 0;
+        return;
+      }
+
+      if (scheme === 'pad') {
+        const pad = devices.pads[padIndex];
+        if (pad) readPad(pad);
+        input.sprint = held.sprint || wish.length() > CFG.input.sprintStick;
+      } else {
+        readKeys();
+        input.sprint = held.sprint;
+      }
+
+      heldTime.attack = held.attack ? heldTime.attack + dt : 0;
+    },
+
+    // True once per buffered press, then cleared.
+    take(action) {
+      if (buffer[action] <= 0) return false;
+      buffer[action] = 0;
+      return true;
+    },
+  };
+
+  return input;
+}
+
+// src/core/math.js
+// Angle and easing helpers shared by movement, aim and the move runner.
+
+function angleDelta(from, to) {
+  let delta = (to - from) % (Math.PI * 2);
+  if (delta > Math.PI) delta -= Math.PI * 2;
+  if (delta < -Math.PI) delta += Math.PI * 2;
+  return delta;
+}
+
+function turnToward(from, to, maxStep) {
+  const delta = angleDelta(from, to);
+  return from + Math.max(-maxStep, Math.min(maxStep, delta));
+}
+
+const EASE = {
+  linear: (t) => t,
+  in: (t) => t * t,
+  out: (t) => 1 - (1 - t) * (1 - t),
+  inOut: (t) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t)),
+};
+
+function ease(kind) {
+  return EASE[kind] ?? EASE.linear;
+}
+
+function lerp(from, to, t) {
+  return from + (to - from) * t;
+}
+
+// src/core/aim.js
+// Aim for one player: cursor on the floor, right stick, movement fallback, assist and reticle.
+
+function buildReticle(color) {
+  const { radius, width } = CFG.aim.reticle;
+  const material = new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius - width, radius, 32), material);
+  ring.rotation.x = -Math.PI / 2;
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(width * 0.7, 12), material);
+  dot.rotation.x = -Math.PI / 2;
+
+  const group = new THREE.Group();
+  group.add(ring, dot);
+  group.visible = false;
+  return group;
+}
+
+function assistTarget(position, direction, targets) {
+  const limit = THREE.MathUtils.degToRad(CFG.aim.assist);
+  if (limit <= 0) return null;
+  const aim = Math.atan2(direction.x, direction.y);
+  let best = null;
+  let bestDelta = Infinity;
+
+  for (const target of targets) {
+    const dx = target.position.x - position.x;
+    const dz = target.position.z - position.z;
+    const delta = Math.abs(angleDelta(aim, Math.atan2(dx, dz)));
+    if (delta > limit || delta >= bestDelta) continue;
+    best = target;
+    bestDelta = delta;
+  }
+
+  return best;
+}
+
+function softTarget(position, facing, targets) {
+  const { cone, range } = CFG.aim.soft;
+  const half = THREE.MathUtils.degToRad(cone) / 2;
+  let best = null;
+  let bestDistance = Infinity;
+
+  for (const target of targets) {
+    const dx = target.position.x - position.x;
+    const dz = target.position.z - position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance > range || distance >= bestDistance) continue;
+    if (Math.abs(angleDelta(facing, Math.atan2(dx, dz))) > half) continue;
+    best = target;
+    bestDistance = distance;
+  }
+
+  return best;
+}
+
+function createAim({ cameras, scene, color }) {
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const raycaster = new THREE.Raycaster();
+  const point = new THREE.Vector3();
+  const direction = new THREE.Vector2();
+  const last = new THREE.Vector2();
+  const reticle = buildReticle(color);
+  scene.add(reticle);
+
+  const aim = { direction, point, mode: 'move', assisted: false, reticle, update };
+
+  // Resolves this frame's aim in place; the reticle follows the cursor or the stick.
+  function update(position, facing, input, targets) {
+    last.copy(direction);
+    direction.set(0, 0);
+    let mode = 'move';
+    let assisted = false;
+
+    if (input.pointer) {
+      mode = 'cursor';
+      raycaster.setFromCamera(input.pointer, cameras.active());
+      if (raycaster.ray.intersectPlane(plane, point)) {
+        direction.set(point.x - position.x, point.z - position.z);
+      } else if (last.lengthSq() > 1e-6) {
+        direction.copy(last);
+      }
+    }
+
+    if (mode === 'move' && input.stick.lengthSq() > 0) {
+      mode = 'stick';
+      direction.copy(input.stick);
+      const reach = CFG.aim.reticle.stickRange;
+      point.set(position.x + direction.x * reach, 0, position.z + direction.y * reach);
+    }
+
+    if (mode === 'move') {
+      if (input.wish.lengthSq() > 0.01) {
+        direction.copy(input.wish);
+      } else {
+        const target = softTarget(position, facing, targets);
+        if (target) {
+          mode = 'soft';
+          direction.set(target.position.x - position.x, target.position.z - position.z);
+        }
+      }
+    } else {
+      const target = direction.lengthSq() > 1e-6 ? assistTarget(position, direction, targets) : null;
+      if (target) {
+        assisted = true;
+        direction.set(target.position.x - position.x, target.position.z - position.z);
+      }
+    }
+
+    const reach = direction.length();
+    if (reach > 1e-3) direction.multiplyScalar(1 / reach);
+    if (mode === 'cursor' && reach < 0.15 && last.lengthSq() > 1e-6) direction.copy(last);
+
+    reticle.position.set(point.x, 0.03, point.z);
+    reticle.visible = mode === 'cursor' || mode === 'stick';
+
+    aim.mode = mode;
+    aim.assisted = assisted;
+    return aim;
+  }
+
+  return aim;
+}
+
+// src/core/time.js
+// Frame clock with the Time group's slow-motion multiplier applied to delta time.
+
+function createClock() {
+  let last = performance.now();
+
+  function tick(now) {
+    const real = Math.min((now - last) / 1000, 1 / 20);
+    last = now;
+    return real * CFG.time.scale;
+  }
+
+  return { tick };
+}
+
+// src/core/hitstop.js
+// Freezes the simulation for a few frames on impact while presentation keeps running.
+
+function createHitstop() {
+  let remaining = 0;
+
+  return {
+    trigger(seconds) {
+      if (seconds > 0) remaining = Math.max(remaining, seconds);
+    },
+    advance(dt) {
+      remaining = Math.max(0, remaining - dt);
+    },
+    get active() {
+      return remaining > 0;
+    },
+    get remaining() {
+      return remaining;
+    },
+  };
+}
+
+// src/lights/lights.js
+// Key light and fill for the test room; brazier lights arrive in M6.
+
+function createLights(scene) {
+  const key = new THREE.DirectionalLight('#CFE0FF', CFG.lights.keyIntensity);
+  key.position.set(...CFG.lights.keyPosition);
+  key.castShadow = true;
+  key.shadow.mapSize.set(CFG.lights.shadowMapSize, CFG.lights.shadowMapSize);
+  key.shadow.bias = -0.0006;
+
+  const shadow = key.shadow.camera;
+  shadow.left = -17;
+  shadow.right = 17;
+  shadow.top = 15;
+  shadow.bottom = -15;
+  shadow.near = 1;
+  shadow.far = 70;
+
+  const hemi = new THREE.HemisphereLight('#8899B8', '#241F26', CFG.lights.hemiIntensity);
+
+  scene.add(key, key.target, hemi);
+  return { key, hemi };
+}
+
+// src/render/toon.js
+// Cel shading: one shared 2–3 band toon ramp for every material in the scene.
+
+let ramp = null;
+
+function toonRamp() {
+  if (ramp) return ramp;
+  const bands = CFG.toon.bands;
+  const data = new Uint8Array(bands.map((value) => Math.round(value * 255)));
+  ramp = new THREE.DataTexture(data, bands.length, 1, THREE.RedFormat);
+  ramp.minFilter = THREE.NearestFilter;
+  ramp.magFilter = THREE.NearestFilter;
+  ramp.generateMipmaps = false;
+  ramp.needsUpdate = true;
+  return ramp;
+}
+
+function toonMaterial(color, options = {}) {
+  return new THREE.MeshToonMaterial({ color, gradientMap: toonRamp(), ...options });
+}
+
+function teamMaterial(color) {
+  return toonMaterial(color, {
+    emissive: new THREE.Color(color),
+    emissiveIntensity: 0.35,
+  });
+}
+
+// src/render/primitives.js
+// Toon-shaded primitive builders; each part carries its own inverted-hull outline.
+
+function place(mesh, options) {
+  if (options.material) mesh.material = options.material;
+  mesh.castShadow = options.castShadow !== false;
+  mesh.receiveShadow = options.receiveShadow !== false;
+  if (options.outline !== false) addOutline(mesh);
+  if (options.position) mesh.position.set(...options.position);
+  if (options.rotation) mesh.rotation.set(...options.rotation);
+  if (options.scale) mesh.scale.set(...options.scale);
+  return mesh;
+}
+
+function box(size, color, options = {}) {
+  const [width, height, depth] = size;
+  return place(new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), toonMaterial(color)), options);
+}
+
+function sphere(radius, color, options = {}) {
+  return place(new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), toonMaterial(color)), options);
+}
+
+function cylinder(top, bottom, height, color, options = {}) {
+  const geometry = new THREE.CylinderGeometry(top, bottom, height, 16);
+  return place(new THREE.Mesh(geometry, toonMaterial(color)), options);
+}
+
+function torus(radius, tube, color, options = {}) {
+  const geometry = new THREE.TorusGeometry(radius, tube, 10, 28);
+  return place(new THREE.Mesh(geometry, toonMaterial(color)), options);
+}
+
+function group(position = [0, 0, 0]) {
+  const node = new THREE.Group();
+  node.position.set(...position);
+  return node;
+}
+
+// src/world/room.js
+// Test room blockout: 24 × 16 m floor on a 2 m grid, walls, gate opening, pillars, void.
+
+function createFloor() {
+  const room = CFG.room;
+  const floor = new THREE.Group();
+  const size = room.tile - room.tileGap;
+  const columns = room.width / room.tile;
+  const rows = room.depth / room.tile;
+
+  for (let x = 0; x < columns; x++) {
+    for (let z = 0; z < rows; z++) {
+      const worn = (x * 7 + z * 13) % 5 === 0;
+      floor.add(
+        box(
+          [size, room.floorThickness, size],
+          worn ? PALETTE.room.floorWorn : PALETTE.room.floor,
+          {
+            outline: false,
+            castShadow: false,
+            position: [
+              -room.width / 2 + room.tile / 2 + x * room.tile,
+              -room.floorThickness / 2,
+              -room.depth / 2 + room.tile / 2 + z * room.tile,
+            ],
+          },
+        ),
+      );
+    }
+  }
+
+  floor.add(
+    box(
+      [room.width, 0.1, room.depth],
+      PALETTE.room.seam,
+      { outline: false, castShadow: false, position: [0, -room.floorThickness - 0.04, 0], receiveShadow: true },
+    ),
+  );
+
+  return floor;
+}
+
+function createNorthWall() {
+  const room = CFG.room;
+  const wall = new THREE.Group();
+  const height = room.wallHeight.north;
+  const segment = (room.width - room.gateWidth) / 2;
+  const offset = room.gateWidth / 2 + segment / 2;
+
+  for (const side of [-1, 1]) {
+    wall.add(
+      box(
+        [segment, height, room.wallThickness],
+        PALETTE.room.wall,
+        { position: [side * offset, height / 2, -room.depth / 2 - room.wallThickness / 2] },
+      ),
+    );
+    wall.add(
+      box(
+        [0.3, height, 0.4],
+        PALETTE.brass,
+        { position: [side * (room.gateWidth / 2 - 0.15), height / 2, -room.depth / 2 + 0.2] },
+      ),
+    );
+  }
+
+  wall.add(
+    box(
+      [room.gateWidth + 0.6, 0.6, 0.5],
+      PALETTE.room.wallCap,
+      { position: [0, height - 0.3, -room.depth / 2 + 0.25] },
+    ),
+  );
+
+  return wall;
+}
+
+function createSideWall(side) {
+  const room = CFG.room;
+  const height = side < 0 ? room.wallHeight.west : room.wallHeight.east;
+  const wall = new THREE.Group();
+  const x = side * (room.width / 2 + room.wallThickness / 2);
+
+  wall.add(box([room.wallThickness, height, room.depth], PALETTE.room.wall, { position: [x, height / 2, 0] }));
+  wall.add(
+    box(
+      [room.wallThickness + 0.16, 0.14, room.depth],
+      PALETTE.room.wallCap,
+      { position: [x, height + 0.07, 0] },
+    ),
+  );
+
+  return wall;
+}
+
+function createLedge() {
+  const room = CFG.room;
+  const ledge = new THREE.Group();
+
+  ledge.add(
+    box(
+      [room.width, 0.05, 0.5],
+      PALETTE.room.seam,
+      { outline: false, castShadow: false, position: [0, 0.005, room.depth / 2 - 0.3] },
+    ),
+  );
+
+  const voidPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(400, 400),
+    new THREE.MeshBasicMaterial({ color: PALETTE.room.void }),
+  );
+  voidPlane.rotation.x = -Math.PI / 2;
+  voidPlane.position.set(0, -4, 40);
+  ledge.add(voidPlane);
+
+  return ledge;
+}
+
+function createPillars() {
+  const room = CFG.room;
+  const pillars = new THREE.Group();
+  const size = room.pillarSize;
+
+  for (const spot of room.pillars) {
+    const pillar = group([spot.x, 0, spot.z]);
+    pillar.add(box([size, room.pillarHeight, size], PALETTE.room.wall, { position: [0, room.pillarHeight / 2, 0] }));
+    pillar.add(box([size + 0.06, 0.12, size + 0.06], PALETTE.brass, { position: [0, room.pillarHeight - 0.42, 0] }));
+    pillar.add(
+      box(
+        [size + 0.04, 0.28, size + 0.04],
+        PALETTE.room.wallCap,
+        { position: [0.02, room.pillarHeight + 0.02, -0.01], rotation: [0.03, 0.18, 0.05] },
+      ),
+    );
+    pillar.add(
+      sphere(0.16, PALETTE.room.moss, { position: [0.4, 0.06, 0.36], scale: [1.6, 0.4, 1.4], outline: false }),
+    );
+    pillars.add(pillar);
+  }
+
+  return pillars;
+}
+
+function createRoom() {
+  const room = new THREE.Group();
+  room.add(createFloor());
+  room.add(createNorthWall());
+  room.add(createSideWall(-1));
+  room.add(createSideWall(1));
+  room.add(createLedge());
+  room.add(createPillars());
+  return room;
+}
+
+// src/characters/dummy.js
+// Training dummy placeholder: stone base, wooden post, bone wrap, brass plate, iron variant.
+
+function buildDummy({ armored = false } = {}) {
+  const D = PALETTE.dummy;
+  const pivot = group();
+  const body = group();
+  pivot.add(body);
+
+  body.add(cylinder(0.44, 0.5, 0.16, D.stone, { position: [0, 0.08, 0] }));
+  body.add(cylinder(0.12, 0.15, 1.05, D.wood, { position: [0, 0.66, 0] }));
+
+  if (armored) {
+    body.add(cylinder(0.24, 0.26, 0.56, D.iron, { position: [0, 1.06, 0] }));
+    body.add(box([0.56, 0.18, 0.34], D.iron, { position: [0, 1.26, 0] }));
+    body.add(cylinder(0.17, 0.18, 0.26, D.iron, { position: [0, 1.5, 0] }));
+    body.add(box([0.36, 0.05, 0.06], PALETTE.room.void, { position: [0, 1.52, 0.16], outline: false }));
+    body.add(box([0.06, 0.16, 0.32], D.trim, { position: [0, 1.68, 0] }));
+  } else {
+    body.add(cylinder(0.21, 0.24, 0.58, D.cloth, { position: [0, 1.05, 0] }));
+    body.add(box([0.86, 0.1, 0.1], D.wood, { position: [0, 1.24, 0] }));
+    body.add(sphere(0.14, D.cloth, { position: [0, 1.52, 0] }));
+    body.add(box([0.2, 0.06, 0.2], D.wood, { position: [0, 1.64, 0] }));
+  }
+
+  body.add(
+    cylinder(0.15, 0.15, 0.05, D.trim, {
+      position: [0, 1.1, armored ? 0.24 : 0.22],
+      rotation: [Math.PI / 2, 0, 0],
+    }),
+  );
+
+  return { group: pivot, height: 1.7 };
+}
+
+// src/vfx/flash.js
+// White or red hit flash: raises emissive on a body's materials for a few frames.
+
+function createFlash(root) {
+  const entries = new Map();
+
+  root.traverse((node) => {
+    const material = node.material;
+    if (!material?.emissive || entries.has(material)) return;
+    entries.set(material, { color: material.emissive.getHex(), intensity: material.emissiveIntensity });
+  });
+
+  let remaining = 0;
+
+  function restore() {
+    for (const [material, base] of entries) {
+      material.emissive.setHex(base.color);
+      material.emissiveIntensity = base.intensity;
+    }
+  }
+
+  function flash(color, seconds) {
+    for (const material of entries.keys()) {
+      material.emissive.set(color);
+      material.emissiveIntensity = 1;
+    }
+    remaining = Math.max(remaining, seconds);
+  }
+
+  function update(dt) {
+    if (remaining <= 0) return;
+    remaining -= dt;
+    if (remaining <= 0) restore();
+  }
+
+  return { flash, update };
+}
+
+// src/combat/dummies.js
+// Training dummies on the west side: wobble, damage log and the 3 s damage-per-second window.
+
+function createDummies(scene) {
+  const config = CFG.dummies;
+  const list = [];
+  const colliders = [];
+  let lastHit = null;
+  let clock = 0;
+
+  for (const spot of config.spots) {
+    const body = buildDummy({ armored: spot.armored });
+    body.group.position.set(spot.x, 0, spot.z);
+    scene.add(body.group);
+
+    const flash = createFlash(body.group);
+    const dummy = {
+      position: new THREE.Vector3(spot.x, 0, spot.z),
+      radius: config.radius,
+      height: config.height,
+      armored: spot.armored,
+      alive: true,
+      group: body.group,
+      flash,
+      hits: [],
+      last: 0,
+      wobble: 0,
+      wobblePhase: 0,
+      wobbleX: 0,
+      wobbleZ: 0,
+
+      takeHit({ damage, knockback, dirX, dirZ, flash: seconds }) {
+        dummy.hits.push({ time: clock, damage });
+        dummy.last = damage;
+        dummy.wobble = Math.min(0.6, dummy.wobble + 0.1 * knockback + damage * 0.01);
+        dummy.wobbleX = dirX;
+        dummy.wobbleZ = dirZ;
+        dummy.wobblePhase = 0;
+        flash.flash('#FFFFFF', seconds);
+        lastHit = dummy;
+        return { killed: false };
+      },
+
+      readout() {
+        const from = clock - config.dpsWindow;
+        const recent = dummy.hits.filter((entry) => entry.time >= from);
+        const total = recent.reduce((sum, entry) => sum + entry.damage, 0);
+        return { last: dummy.last, dps: total / config.dpsWindow };
+      },
+
+      reset() {
+        dummy.hits.length = 0;
+        dummy.last = 0;
+        dummy.wobble = 0;
+        body.group.rotation.set(0, 0, 0);
+      },
+    };
+
+    list.push(dummy);
+    colliders.push({ x: spot.x, z: spot.z, r: config.radius });
+  }
+
+  // Leans away from the hit, ringing down over about half a second.
+  function applyWobble(dummy, dt) {
+    if (dummy.wobble <= 0) return;
+    dummy.wobblePhase += dt * 22;
+    dummy.wobble *= Math.exp(-dt * 5);
+    if (dummy.wobble < 0.002) {
+      dummy.wobble = 0;
+      dummy.group.rotation.set(0, 0, 0);
+      return;
+    }
+    const lean = Math.sin(dummy.wobblePhase) * dummy.wobble;
+    dummy.group.rotation.set(lean * dummy.wobbleZ, 0, -lean * dummy.wobbleX);
+  }
+
+  function update(dt) {
+    clock += dt;
+    for (const dummy of list) {
+      dummy.flash.update(dt);
+      applyWobble(dummy, dt);
+    }
+  }
+
+  return {
+    list,
+    colliders,
+    update,
+    reset() {
+      for (const dummy of list) dummy.reset();
+      lastHit = null;
+    },
+    readout() {
+      return lastHit ? lastHit.readout() : null;
+    },
+  };
+}
+
+// src/combat/resolve.js
+// Turns one hitbox contact into damage, hit feel and feedback.
+
+function createResolver({ hitstop, shake, numbers }) {
+  function hit({ attacker, target, def, index = 0 }) {
+    const combat = CFG.combat;
+    const kind = combat.classes[def.hit] ?? combat.classes.light;
+    const falloff = Math.pow(def.falloff ?? 1, index);
+    const armor = target.armored ? CFG.dummies.armoredDamage : 1;
+    const damage = Math.max(1, Math.round(def.damage * falloff * armor));
+
+    const dx = target.position.x - attacker.position.x;
+    const dz = target.position.z - attacker.position.z;
+    const length = Math.hypot(dx, dz) || 1;
+    const knockback = (def.knockback ?? kind.knockback) * combat.knockbackScale;
+
+    const result = target.takeHit({
+      damage,
+      knockback,
+      dirX: dx / length,
+      dirZ: dz / length,
+      flash: kind.flash / combat.fps,
+    });
+
+    hitstop.trigger(kind.hitstop * combat.hitstopScale);
+    shake.add(kind.shake);
+    if (combat.damageNumbers) numbers.spawn(target.position, damage, attacker.color, target.height);
+
+    if (result?.killed) {
+      hitstop.trigger(combat.kill.hitstop * combat.hitstopScale);
+      shake.add(combat.kill.shake);
+    }
+  }
+
+  return { hit };
+}
+
+// src/combat/moveset.js
+// The Vagrant's moves as data, rebuilt on every start so lab edits apply immediately.
+
+function createVagrantMoves() {
+  function build(id) {
+    if (id === 'dash') {
+      const dash = CFG.vagrant.dash;
+      const fps = CFG.combat.fps;
+      return {
+        id: 'dash',
+        frames: { startup: 0, active: dash.time * fps, recovery: 0 },
+        move: { distance: dash.distance, ease: 'linear' },
+        invuln: [0, dash.invuln * fps],
+        cooldown: dash.cooldown,
+        hitbox: null,
+      };
+    }
+
+    const data = CFG.moves.vagrant[id];
+    if (!data) return null;
+    return { id, ...data };
+  }
+
+  return { get: build };
+}
+
+// src/render/arc.js
+// Flat ring-segment geometry in the XZ plane, centred on +Z: even bands for debug arcs, a tapered ribbon for slashes.
+
+function arcGeometry(inner, outer, arcDegrees, segments = 28) {
+  const arc = Math.min(arcDegrees, 360) * (Math.PI / 180);
+  const closed = arcDegrees >= 360;
+  const count = closed ? segments : segments;
+  const positions = [];
+  const indices = [];
+
+  for (let i = 0; i <= count; i++) {
+    const angle = -arc / 2 + (arc * i) / count;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    positions.push(sin * outer, 0, cos * outer);
+    positions.push(sin * inner, 0, cos * inner);
+  }
+
+  for (let i = 0; i < count; i++) {
+    const a = i * 2;
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Crescent ribbon: thickness swells toward the middle, uv.x runs along the arc and uv.y across it.
+function slashRibbon(radius, thickness, arcDegrees, segments = 48) {
+  const arc = Math.min(arcDegrees, 360) * (Math.PI / 180);
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    const angle = -arc / 2 + arc * u;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    const width = thickness * (0.4 + 0.6 * Math.pow(Math.sin(Math.PI * u), 0.5));
+    positions.push(sin * radius, 0, cos * radius);
+    positions.push(sin * (radius - width), 0, cos * (radius - width));
+    uvs.push(u, 1, u, 0);
+  }
+
+  for (let i = 0; i < segments; i++) {
+    const a = i * 2;
+    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return geometry;
+}
+
+// src/render/hitboxView.js
+// Debug arc showing the current move's hitbox, toggled from the Combat feel group.
+
+function createHitboxView(scene) {
+  const mesh = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial({
+      color: CFG.combat.hitboxColor,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  mesh.visible = false;
+  scene.add(mesh);
+  let built = '';
+
+  return {
+    show(origin, facing, box, active) {
+      if (!CFG.combat.hitboxDisplay || !box) {
+        mesh.visible = false;
+        return;
+      }
+      const key = `${box.radius}:${box.arc}`;
+      if (key !== built) {
+        mesh.geometry.dispose();
+        mesh.geometry = arcGeometry(box.radius * 0.94, box.radius, box.arc);
+        built = key;
+      }
+      mesh.position.set(origin.x, 0.04, origin.z);
+      mesh.rotation.y = facing;
+      mesh.material.opacity = active ? 0.32 : 0.12;
+      mesh.visible = true;
+    },
+    hide() {
+      mesh.visible = false;
+    },
+  };
+}
+
+// src/camera/camera.js
+// Owns the perspective and orthographic cameras, the projection switch and shared placement.
+
+function createCameraRig() {
+  const perspective = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.1, 400);
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
+  const cameras = [perspective, ortho];
+  let width = 1;
+  let height = 1;
+
+  function active() {
+    return CFG.camera.projection === 'orthographic' ? ortho : perspective;
+  }
+
+  // Matches the orthographic frame to the perspective framing at the focus distance.
+  function sync() {
+    const cam = CFG.camera;
+    const aspect = width / height;
+    const half = Math.max(cam.distance, 1) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+
+    perspective.fov = cam.fov;
+    perspective.aspect = aspect;
+    perspective.updateProjectionMatrix();
+
+    ortho.left = -half * aspect;
+    ortho.right = half * aspect;
+    ortho.top = half;
+    ortho.bottom = -half;
+    ortho.updateProjectionMatrix();
+
+    setOutlineProjection(cam.projection === 'orthographic');
+    return active();
+  }
+
+  function resize(w, h) {
+    width = w;
+    height = h;
+    sync();
+  }
+
+  function place(position, target) {
+    for (const camera of cameras) {
+      camera.position.copy(position);
+      camera.lookAt(target);
+      camera.updateMatrixWorld();
+    }
+  }
+
+  return { perspective, ortho, active, sync, resize, place };
+}
+
+// src/camera/follow.js
+// Fixed-pitch follow camera: looks north, never rotates, reads the Camera group every frame.
+
+function createFollowCamera(rig) {
+  const focus = new THREE.Vector3();
+  const desired = new THREE.Vector3();
+  const position = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  const still = new THREE.Vector3();
+  let distance = CFG.camera.distance;
+  let primed = false;
+
+  function reset() {
+    primed = false;
+    distance = CFG.camera.distance;
+  }
+
+  function update(dt, point, facing, offset = still) {
+    const cam = CFG.camera;
+    const wanted = THREE.MathUtils.clamp(cam.distance, cam.distanceMin, cam.distanceMax);
+    distance += (wanted - distance) * (1 - Math.exp(-dt / 0.12));
+
+    desired.set(
+      point.x + Math.sin(facing) * cam.lookAhead,
+      cam.focusHeight,
+      point.z + Math.cos(facing) * cam.lookAhead,
+    );
+
+    if (!primed) {
+      target.copy(desired);
+      primed = true;
+    } else {
+      target.lerp(desired, 1 - Math.exp(-dt / Math.max(cam.lag, 1e-4)));
+    }
+
+    const pitch = THREE.MathUtils.degToRad(cam.pitch);
+    position.set(
+      target.x + offset.x,
+      target.y + Math.sin(pitch) * distance + offset.y,
+      target.z + Math.cos(pitch) * distance + offset.z,
+    );
+
+    focus.copy(target);
+    rig.place(position, focus);
+  }
+
+  return { update, reset, target: focus };
+}
+
+// src/camera/freefly.js
+// Detached inspection camera: WASD to fly, Q/E down and up, drag to look, Shift to boost.
+
+const FLY = {
+  KeyW: [0, 0, -1],
+  KeyS: [0, 0, 1],
+  KeyA: [-1, 0, 0],
+  KeyD: [1, 0, 0],
+  KeyQ: [0, -1, 0],
+  KeyE: [0, 1, 0],
+};
+
+function createFreeFly(rig, dom) {
+  const held = new Set();
+  const position = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const right = new THREE.Vector3();
+  const move = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const lookAt = new THREE.Vector3();
+  const euler = { yaw: 0, pitch: -0.6 };
+  const state = { active: false };
+  let dragging = false;
+
+  function enter() {
+    const camera = rig.active();
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    euler.pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
+    euler.yaw = Math.atan2(direction.x, direction.z);
+    position.copy(camera.position);
+    state.active = true;
+  }
+
+  function exit() {
+    state.active = false;
+    held.clear();
+  }
+
+  function toggle() {
+    if (state.active) exit();
+    else enter();
+    return state.active;
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (!state.active || event.target.closest?.('input, textarea, select')) return;
+    held.add(event.code);
+  });
+  window.addEventListener('keyup', (event) => held.delete(event.code));
+  window.addEventListener('blur', () => held.clear());
+
+  dom.addEventListener('pointerdown', (event) => {
+    if (!state.active) return;
+    dragging = true;
+    dom.setPointerCapture(event.pointerId);
+  });
+  dom.addEventListener('pointerup', () => (dragging = false));
+  dom.addEventListener('pointermove', (event) => {
+    if (!state.active || !dragging) return;
+    const sensitivity = CFG.camera.freeFly.look;
+    euler.yaw -= event.movementX * sensitivity;
+    euler.pitch = THREE.MathUtils.clamp(euler.pitch - event.movementY * sensitivity, -1.5, 1.5);
+  });
+
+  // Applies the fly camera when active; returns whether it took this frame.
+  function update(dt) {
+    if (!state.active) return false;
+
+    const speed = CFG.camera.freeFly.speed * (held.has('ShiftLeft') ? CFG.camera.freeFly.boost : 1);
+    forward.set(
+      Math.sin(euler.yaw) * Math.cos(euler.pitch),
+      Math.sin(euler.pitch),
+      Math.cos(euler.yaw) * Math.cos(euler.pitch),
+    );
+    right.set(Math.cos(euler.yaw), 0, -Math.sin(euler.yaw));
+
+    move.set(0, 0, 0);
+    for (const code of held) {
+      const axis = FLY[code];
+      if (!axis) continue;
+      move.addScaledVector(forward, -axis[2]);
+      move.addScaledVector(right, axis[0]);
+      move.addScaledVector(up, axis[1]);
+    }
+    if (move.lengthSq() > 1) move.normalize();
+    position.addScaledVector(move, speed * dt);
+
+    lookAt.copy(position).add(forward);
+    rig.place(position, lookAt);
+    return true;
+  }
+
+  return { state, update, toggle, exit, get active() { return state.active; } };
+}
+
+// src/camera/shake.js
+// Trauma screen shake: decays at 1.5 per second, offset scales with trauma squared.
+
+function noise(seed) {
+  return Math.sin(seed * 12.9898) * 0.6 + Math.sin(seed * 7.233 + 1.7) * 0.4;
+}
+
+function createShake() {
+  let trauma = 0;
+  let time = 0;
+  const offset = new THREE.Vector3();
+
+  function add(amount) {
+    trauma = Math.min(1, trauma + amount * CFG.combat.shakeScale);
+  }
+
+  // Reused offset vector, already scaled by the Shake scale.
+  function update(dt) {
+    time += dt;
+    trauma = Math.max(0, trauma - CFG.combat.traumaDecay * dt);
+    const power = trauma * trauma * CFG.combat.shakeAmplitude;
+    offset.set(noise(time * 37.1), noise(time * 23.7) * 0.5, noise(time * 41.3)).multiplyScalar(power);
+    return offset;
+  }
+
+  return {
+    add,
+    update,
+    get trauma() {
+      return trauma;
+    },
+  };
+}
+
+// src/characters/vagrant.js
+// The Vagrant placeholder: a ring-and-triangle silhouette in the spec palette.
+
+function buildVagrant(teamColor) {
+  const P = PALETTE.vagrant;
+  const team = teamMaterial(teamColor);
+  const rig = new THREE.Group();
+
+  function buildLeg(side) {
+    const leg = group([side * 0.11, 0.86, 0]);
+    leg.add(cylinder(0.095, 0.1, 0.36, P.trousers, { position: [0, -0.18, 0] }));
+    leg.add(cylinder(0.075, 0.085, 0.34, P.wraps, { position: [0, -0.61, 0] }));
+    leg.add(box([0.17, 0.16, 0.3], P.leather, { position: [0, -0.78, 0.04] }));
+    leg.add(box([0.12, 0.09, 0.1], P.leather, { position: [0, -0.815, 0.21] }));
+    rig.add(leg);
+    return leg;
+  }
+
+  function buildArm(side) {
+    const arm = group([side * 0.26, 1.4, 0]);
+    arm.add(cylinder(0.055, 0.065, 0.26, P.skin, { position: [0, -0.14, 0] }));
+    arm.add(cylinder(0.058, 0.062, 0.28, P.wraps, { position: [0, -0.42, 0] }));
+    arm.add(box([0.13, 0.15, 0.13], P.skin, { position: [0, -0.62, 0.01] }));
+    if (side > 0) arm.add(cylinder(0.072, 0.072, 0.1, P.metal, { position: [0, -0.46, 0] }));
+    rig.add(arm);
+    return arm;
+  }
+
+  const legRight = buildLeg(-1);
+  const legLeft = buildLeg(1);
+  const armRight = buildArm(-1);
+  const armLeft = buildArm(1);
+
+  rig.add(torus(0.19, 0.085, P.tunic, { position: [0, 1.46, 0], rotation: [-Math.PI / 2, 0, 0] }));
+  rig.add(torus(0.14, 0.038, PALETTE.teamZone, { position: [0, 1.475, 0], rotation: [-Math.PI / 2, 0, 0], material: team }));
+  rig.add(cylinder(0.07, 0.07, 0.1, P.skin, { position: [0, 1.47, 0] }));
+
+  rig.add(box([0.44, 0.26, 0.26], P.tunic, { position: [0, 0.99, 0] }));
+  rig.add(box([0.46, 0.34, 0.28], P.tunic, { position: [0, 1.28, 0] }));
+  rig.add(box([0.1, 0.2, 0.03], P.tunic, { position: [0.14, 0.86, 0.14] }));
+  rig.add(box([0.1, 0.2, 0.03], P.tunic, { position: [-0.14, 0.86, 0.14] }));
+  rig.add(box([0.48, 0.09, 0.3], P.leather, { position: [0, 0.9, 0] }));
+  rig.add(box([0.1, 0.07, 0.02], P.metal, { position: [0, 0.9, 0.155] }));
+  rig.add(sphere(0.145, P.metal, { position: [-0.28, 1.44, 0], scale: [1, 0.82, 1] }));
+
+  rig.add(sphere(0.165, P.skin, { position: [0, 1.6, 0] }));
+  rig.add(box([0.26, 0.13, 0.24], P.wraps, { position: [0, 1.535, 0.02] }));
+  rig.add(box([0.04, 0.035, 0.02], P.eye, { position: [0.06, 1.625, 0.155], outline: false }));
+  rig.add(box([0.04, 0.035, 0.02], P.eye, { position: [-0.06, 1.625, 0.155], outline: false }));
+
+  rig.add(sphere(0.172, P.hair, { position: [0, 1.7, -0.01], scale: [1, 0.5, 1.02] }));
+  for (let i = 0; i < 5; i++) {
+    rig.add(box([0.06, 0.05, 0.16], P.hair, { position: [(i - 2) * 0.065, 1.735, -0.06], rotation: [0.35, 0, 0] }));
+  }
+
+  // blade points forward (+Z) out of the fist, tip slightly above the hand
+  const blade = group([0, -0.62, 0.02]);
+  blade.rotation.x = 1.28;
+  blade.add(cylinder(0.028, 0.03, 0.2, P.leather, { position: [0, 0.1, 0] }));
+  blade.add(box([0.2, 0.04, 0.07], P.metal, { position: [0, 0.215, 0] }));
+  blade.add(box([0.1, 0.7, 0.03], P.blade, { position: [0, 0.575, 0] }));
+  blade.add(box([0.085, 0.2, 0.03], P.blade, { position: [0.035, 0.975, 0], rotation: [0, 0, -0.25] }));
+  blade.add(box([0.012, 0.66, 0.006], PALETTE.teamZone, { position: [0.048, 0.575, 0], material: team, outline: false }));
+  armRight.add(blade);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.4, 40),
+    new THREE.MeshBasicMaterial({ color: teamColor, transparent: true, opacity: 0.32, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.02;
+  rig.add(ring);
+
+  let phase = 0;
+  let swing = 0;
+  let armX = 0;
+  let armY = 0;
+
+  rig.userData.animate = ({ dt, speed, maxSpeed, move }) => {
+    const run = speed > 0.05 ? (speed / maxSpeed) * 0.6 : 0;
+    swing += (run - swing) * (1 - Math.exp(-dt * 12));
+    phase += dt * 2.2 * speed;
+
+    let targetX = Math.sin(phase) * swing * 0.35;
+    let targetY = 0;
+
+    if (move) {
+      const t = EASE.out(move.swing);
+      if (move.id === 'light1') {
+        targetY = lerp(-1.3, 1.1, t);
+        targetX = -0.35;
+      } else if (move.id === 'light2') {
+        targetY = lerp(1.1, -1.3, t);
+        targetX = -0.3;
+      } else if (move.id === 'light3') {
+        targetY = lerp(-1.9, 1.8, t);
+        targetX = -0.2;
+      } else if (move.id === 'heavy') {
+        targetX =
+          move.progress < 0.48 ? lerp(-0.4, -2.4, move.progress / 0.48) : lerp(-2.4, 1, (move.progress - 0.48) / 0.52);
+        targetY = 0;
+      } else if (move.id === 'special') {
+        targetY = 0.25;
+        targetX = lerp(-1.5, -0.3, t);
+      } else if (move.id === 'dash') {
+        targetY = 0.4;
+        targetX = 0.5;
+      }
+    }
+
+    const follow = 1 - Math.exp(-dt * (move ? 34 : 14));
+    armX += (targetX - armX) * follow;
+    armY += (targetY - armY) * follow;
+
+    legLeft.rotation.x = Math.sin(phase) * swing;
+    legRight.rotation.x = -Math.sin(phase) * swing;
+    armLeft.rotation.x = -Math.sin(phase) * swing * 0.5;
+    armRight.rotation.x = armX;
+    armRight.rotation.y = armY;
+  };
+
+  return rig;
+}
+
+// src/world/collide.js
+// Keeps a round body inside the room, inside the ledge, out of pillars and props.
+
+function resolveCollision(position, radius, obstacles = []) {
+  const room = CFG.room;
+  const limitX = room.width / 2 - radius;
+  const limitZ = room.depth / 2 - radius;
+
+  position.x = Math.max(-limitX, Math.min(limitX, position.x));
+  position.z = Math.max(-limitZ, Math.min(limitZ, position.z));
+
+  const half = room.pillarSize / 2 + radius;
+
+  for (const pillar of room.pillars) {
+    const dx = position.x - pillar.x;
+    const dz = position.z - pillar.z;
+    if (Math.abs(dx) >= half || Math.abs(dz) >= half) continue;
+
+    const pushX = half - Math.abs(dx);
+    const pushZ = half - Math.abs(dz);
+
+    if (pushX < pushZ) position.x += Math.sign(dx || 1) * pushX;
+    else position.z += Math.sign(dz || 1) * pushZ;
+  }
+
+  for (const obstacle of obstacles) {
+    const dx = position.x - obstacle.x;
+    const dz = position.z - obstacle.z;
+    const reach = radius + obstacle.r;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= reach || distance === 0) continue;
+    position.x += (dx / distance) * (reach - distance);
+    position.z += (dz / distance) * (reach - distance);
+  }
+}
+
+// src/combat/hitbox.js
+// Arc and circle hit tests on the floor plane; no rendering, no three.js.
+
+const DEG = Math.PI / 180;
+
+function hitsArc(origin, facing, box, target) {
+  const dx = target.position.x - origin.x;
+  const dz = target.position.z - origin.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > box.radius + target.radius) return false;
+  if (box.arc >= 360) return true;
+  if (distance <= target.radius + 0.3) return true;
+  return Math.abs(angleDelta(facing, Math.atan2(dx, dz))) <= box.arc * DEG * 0.5;
+}
+
+// src/combat/moves.js
+// Runs one data-driven move at a time: frames, scripted travel, hit windows and cancels.
+
+function createMoveRunner({ get, hit, activate }) {
+  let current = null;
+  let owner = null;
+
+  function start(id, who) {
+    const def = get(id);
+    if (!def) return null;
+    const frames = def.frames;
+    owner = who;
+    current = {
+      def,
+      frame: 0,
+      hits: new Set(),
+      activated: false,
+      angle: who.facing,
+      end: Math.max(frames.startup + frames.active + frames.recovery, 1e-3),
+      travelEnd: Math.max(frames.startup + frames.active, 1e-3),
+    };
+    return def;
+  }
+
+  function travel(from, to) {
+    const move = current.def.move;
+    if (!move?.distance) return;
+    const curve = ease(move.ease);
+    const span = current.travelEnd;
+    const a = curve(Math.min(from, span) / span);
+    const b = curve(Math.min(to, span) / span);
+    const distance = (b - a) * move.distance;
+    if (!distance) return;
+    owner.push(Math.sin(current.angle) * distance, Math.cos(current.angle) * distance, move.phasing === true);
+  }
+
+  function strike() {
+    const box = current.def.hitbox;
+    if (!box) return;
+    for (const target of owner.targets()) {
+      if (current.hits.has(target)) continue;
+      if (!hitsArc(owner.position, current.angle, box, target)) continue;
+      const index = current.hits.size;
+      current.hits.add(target);
+      hit({ attacker: owner, target, def: current.def, index });
+    }
+  }
+
+  function update(dt) {
+    if (!current) return;
+    const previous = current.frame;
+    current.frame = Math.min(current.frame + dt * CFG.combat.fps, current.end);
+    travel(previous, current.frame);
+
+    const frames = current.def.frames;
+    const activeStart = frames.startup;
+    const activeEnd = frames.startup + frames.active;
+    if (!current.activated && current.frame >= activeStart) {
+      current.activated = true;
+      activate?.(current.def);
+    }
+    if (current.frame >= activeStart && previous < activeEnd) strike();
+
+    if (current.frame >= current.end) {
+      current = null;
+      owner = null;
+    }
+  }
+
+  function phase() {
+    if (!current) return null;
+    const frames = current.def.frames;
+    if (current.frame < frames.startup) return 'startup';
+    if (current.frame < frames.startup + frames.active) return 'active';
+    return 'recovery';
+  }
+
+  return {
+    start,
+    update,
+    // Any action may start once the active frames are over; that is the combo and dash-cancel window.
+    canAct() {
+      if (!current) return true;
+      return current.frame >= current.def.frames.startup + current.def.frames.active;
+    },
+    get def() {
+      return current?.def ?? null;
+    },
+    get frame() {
+      return current?.frame ?? 0;
+    },
+    get progress() {
+      return current ? Math.min(1, current.frame / current.end) : 0;
+    },
+    get phase() {
+      return phase();
+    },
+  };
+}
+
+// src/characters/hero.js
+// Hero movement, facing and data-driven moves for one player.
+
+const LIGHTS = new Set(['light1', 'light2', 'light3']);
+
+function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
+  const state = {
+    position: new THREE.Vector3(rig.position.x, 0, rig.position.z),
+    velocity: new THREE.Vector3(),
+    facing: 0,
+    speed: 0,
+    move: null,
+    frame: 0,
+    phase: null,
+    hitbox: null,
+    cooldowns: { dash: 0, special: 0 },
+  };
+
+  const owner = {
+    position: state.position,
+    color,
+    targets: world.targets,
+    get facing() {
+      return state.facing;
+    },
+    push(dx, dz, phasing) {
+      state.position.x += dx;
+      state.position.z += dz;
+      resolveCollision(state.position, stats.radius, phasing ? [] : world.obstacles);
+    },
+  };
+
+  const runner = createMoveRunner({
+    get: moveset.get,
+    hit: (payload) => onHit({ ...payload, attacker: owner }),
+    activate: (def) => onActive?.(def, state),
+  });
+
+  const wish = new THREE.Vector3();
+  const wanted = new THREE.Vector3();
+  let chain = 'light1';
+  let chainTimer = 0;
+  let heavyLatch = false;
+  let lastWish = null;
+  let wishMemory = 0;
+
+  // A dash follows the held direction; the cursor only decides when nothing is held.
+  function dashAngle(aimAngle, wishAngle) {
+    const held = wishAngle ?? (wishMemory > 0 ? lastWish : null);
+    if (held !== null) return held;
+    return CFG.aim.dashTowardCursor && aimAngle !== null ? aimAngle : state.facing;
+  }
+
+  function startMove(id, aimAngle, wishAngle) {
+    const angle = (id === 'dash' ? dashAngle(aimAngle, wishAngle) : aimAngle ?? wishAngle) ?? state.facing;
+    state.facing = angle;
+    const def = runner.start(id, owner);
+    if (!def) return false;
+
+    state.velocity.set(0, 0, 0);
+    state.cooldowns[id] = def.cooldown ?? 0;
+    chain = LIGHTS.has(id) ? def.next ?? 'light1' : 'light1';
+    chainTimer = CFG.combat.comboWindow;
+    return true;
+  }
+
+  // Dash, then special, then the queued light, then a held attack becoming the heavy lunge.
+  function tryActions(input, aimAngle, wishAngle) {
+    if (state.cooldowns.dash <= 0 && input.take('dash')) return startMove('dash', aimAngle, wishAngle);
+
+    if (!CFG.combat.attacksEnabled) {
+      input.take('attack');
+      input.take('special');
+      heavyLatch = input.held.attack;
+      return false;
+    }
+
+    if (state.cooldowns.special <= 0 && input.take('special')) return startMove('special', aimAngle, wishAngle);
+    if (input.take('attack')) return startMove(chain, aimAngle, wishAngle);
+
+    if (!input.held.attack) heavyLatch = false;
+    if (!heavyLatch && input.heldTime.attack >= CFG.combat.heavyHold) {
+      heavyLatch = true;
+      return startMove('heavy', aimAngle, wishAngle);
+    }
+    return false;
+  }
+
+  function freeMove(dt, input) {
+    const top = input.sprint ? stats.runSpeed : stats.walkSpeed;
+    wish.set(input.wish.x, 0, input.wish.y);
+    const moving = wish.lengthSq() > 0.01;
+    wanted.copy(wish).multiplyScalar(top);
+
+    const ramp = Math.max(moving ? stats.accelTime : stats.decelTime, 1e-3);
+    const maxDelta = ((moving ? top : stats.runSpeed) / ramp) * dt;
+    const delta = wanted.sub(state.velocity);
+    if (delta.length() > maxDelta) delta.setLength(maxDelta);
+    state.velocity.add(delta);
+
+    state.position.addScaledVector(state.velocity, dt);
+    resolveCollision(state.position, stats.radius, world.obstacles);
+  }
+
+  function update(dt, input, aim) {
+    for (const key of Object.keys(state.cooldowns)) {
+      state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
+    }
+    chainTimer = Math.max(0, chainTimer - dt);
+    if (runner.def) chainTimer = CFG.combat.comboWindow;
+    if (chainTimer <= 0) chain = 'light1';
+
+    const aimAngle = aim.direction.lengthSq() > 1e-6 ? Math.atan2(aim.direction.x, aim.direction.y) : null;
+    const wishAngle = input.wish.lengthSq() > 0.01 ? Math.atan2(input.wish.x, input.wish.y) : null;
+
+    if (wishAngle !== null) {
+      lastWish = wishAngle;
+      wishMemory = stats.dash.wishMemory;
+    } else {
+      wishMemory = Math.max(0, wishMemory - dt);
+    }
+
+    if (runner.canAct()) tryActions(input, aimAngle, wishAngle);
+
+    if (runner.def) {
+      state.velocity.set(0, 0, 0);
+      runner.update(dt);
+    } else {
+      freeMove(dt, input);
+
+      if (CFG.aim.faceCursor && aimAngle !== null && aim.mode !== 'move') {
+        state.facing = turnToward(state.facing, aimAngle, stats.turnRate * dt);
+      } else if (wishAngle !== null) {
+        state.facing = turnToward(state.facing, wishAngle, stats.turnRate * dt);
+      }
+    }
+
+    state.speed = state.velocity.length();
+    state.move = runner.def?.id ?? null;
+    state.frame = runner.frame;
+    state.phase = runner.phase;
+    state.hitbox = runner.def?.hitbox ?? null;
+
+    rig.position.copy(state.position);
+    rig.rotation.y = state.facing;
+    const def = runner.def;
+    rig.userData.animate?.({
+      dt,
+      speed: state.speed,
+      maxSpeed: stats.runSpeed,
+      move: def
+        ? {
+            id: def.id,
+            progress: runner.progress,
+            swing: Math.min(1, runner.frame / Math.max(def.frames.startup + def.frames.active, 1)),
+          }
+        : null,
+    });
+  }
+
+  return { state, update, owner };
+}
+
+// src/vfx/damageNumbers.js
+// Floating damage numbers above the target, tinted with the attacker's team color.
+
+const LIFE = 0.55;
+
+function createDamageNumbers() {
+  const layer = document.createElement('div');
+  layer.id = 'numbers';
+  document.body.append(layer);
+
+  const live = [];
+  const projected = new THREE.Vector3();
+
+  function spawn(position, amount, color, height = 1.9) {
+    const element = document.createElement('div');
+    element.className = 'dmg';
+    element.textContent = String(amount);
+    element.style.color = color;
+    layer.append(element);
+    live.push({
+      element,
+      anchor: new THREE.Vector3(position.x, (position.y ?? 0) + height, position.z),
+      drift: (Math.random() - 0.5) * 0.5,
+      life: LIFE,
+    });
+  }
+
+  function update(dt, camera) {
+    for (let i = live.length - 1; i >= 0; i--) {
+      const item = live[i];
+      item.life -= dt;
+      if (item.life <= 0) {
+        item.element.remove();
+        live.splice(i, 1);
+        continue;
+      }
+
+      const t = 1 - item.life / LIFE;
+      projected.copy(item.anchor);
+      projected.x += item.drift * t;
+      projected.y += t * 0.8;
+      projected.project(camera);
+
+      if (projected.z > 1) {
+        item.element.style.opacity = '0';
+        continue;
+      }
+
+      const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+      const scale = 0.85 + t * 0.35;
+      item.element.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+      item.element.style.opacity = String(Math.min(1, (1 - t) * 2.2));
+    }
+  }
+
+  return { spawn, update };
+}
+
+// src/shaders/slash.js
+// Slash streak shader: one thin arc lit evenly along its length, soft at the edges, fading out.
+
+const slashVertex = `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const slashFragment = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  uniform float uFade;
+  varying vec2 vUv;
+
+  void main() {
+    float across = smoothstep(0.0, 0.55, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
+    float ends = smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
+    float amount = across * ends * uOpacity * uFade;
+    if (amount < 0.002) discard;
+    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3 * across) * amount, amount);
+  }
+`;
+
+function slashMaterial(color, opacity = 1) {
+  return new THREE.ShaderMaterial({
+    vertexShader: slashVertex,
+    fragmentShader: slashFragment,
+    uniforms: {
+      uColor: { value: new THREE.Color(color) },
+      uOpacity: { value: opacity },
+      uFade: { value: 1 },
+    },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+}
+
+function setSlash(material, fade) {
+  material.uniforms.uFade.value = fade;
+}
+
+// src/vfx/slash.js
+// Team-tinted slash streaks: the full hitbox arc as one light ribbon that fades.
+
+function createSlashes(scene) {
+  const live = [];
+
+  // The whole cut shows at once as a thin streak, then fades where it was made.
+  function spawn({ x, z, facing, radius, arc, color, strength = 1 }) {
+    const cfg = CFG.vfx.slash;
+    if (!cfg.enabled) return;
+
+    const geometry = slashRibbon(radius, radius * cfg.thickness * (0.85 + strength * 0.15), arc);
+    const material = slashMaterial(color, cfg.opacity);
+
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.y = cfg.lift + cfg.liftPerStrength * (strength - 1);
+
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0, z);
+    pivot.rotation.y = facing;
+    pivot.add(mesh);
+    scene.add(pivot);
+
+    live.push({ pivot, mesh, life: cfg.life, max: cfg.life });
+  }
+
+  function update(dt) {
+    for (let i = live.length - 1; i >= 0; i--) {
+      const item = live[i];
+      item.life -= dt;
+      if (item.life <= 0) {
+        scene.remove(item.pivot);
+        item.mesh.geometry.dispose();
+        item.mesh.material.dispose();
+        live.splice(i, 1);
+        continue;
+      }
+
+      const t = 1 - item.life / item.max;
+      setSlash(item.mesh.material, (1 - t) * (1 - t));
+      item.mesh.scale.setScalar(1 + t * 0.05);
+    }
+  }
+
+  return { spawn, update };
+}
+
+// src/shaders/dust.js
+// Dust shader: a flat radial quad that fades to nothing at the rim, so puffs read as haze.
+
+const dustVertex = `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const dustFragment = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying vec2 vUv;
+
+  void main() {
+    float d = length(vUv - 0.5);
+    float amount = smoothstep(0.5, 0.08, d) * uOpacity;
+    if (amount < 0.002) discard;
+    gl_FragColor = vec4(uColor, amount);
+  }
+`;
+
+function dustMaterial(color, opacity) {
+  return new THREE.ShaderMaterial({
+    vertexShader: dustVertex,
+    fragmentShader: dustFragment,
+    uniforms: {
+      uColor: { value: new THREE.Color(color) },
+      uOpacity: { value: opacity },
+    },
+    transparent: true,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
+function setDustOpacity(material, opacity) {
+  material.uniforms.uOpacity.value = opacity;
+}
+
+// src/vfx/dust.js
+// Soft ground dust and short additive streaks: flat discs that spread and fade, no faceted smoke.
+
+function createDust(scene) {
+  const live = [];
+  const puffGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const streakGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+  function add(entry) {
+    live.push({ ...entry, max: entry.life });
+    scene.add(entry.mesh);
+  }
+
+  // One puff: a flat soft disc on the floor that spreads, lifts a little and fades.
+  function puff({ x, z, dirX, dirZ, size = 1, speed = 1 }) {
+    const cfg = CFG.vfx.dust;
+    const material = dustMaterial(cfg.color, cfg.opacity);
+    const mesh = new THREE.Mesh(puffGeometry, material);
+    const spread = cfg.spread;
+    mesh.position.set(
+      x + (Math.random() - 0.5) * spread,
+      cfg.height * (0.6 + Math.random() * 0.8),
+      z + (Math.random() - 0.5) * spread,
+    );
+    mesh.scale.setScalar(size);
+    mesh.renderOrder = 2;
+
+    add({
+      mesh,
+      material,
+      kind: 'puff',
+      size,
+      life: cfg.life * (0.8 + Math.random() * 0.4),
+      velocity: new THREE.Vector3(
+        -dirX * cfg.drift * speed + (Math.random() - 0.5) * 0.5,
+        cfg.rise * (0.4 + Math.random() * 0.6),
+        -dirZ * cfg.drift * speed + (Math.random() - 0.5) * 0.5,
+      ),
+    });
+  }
+
+  // A flat ground streak laid along the dash, sold as light rather than smoke.
+  function streak({ x, z, dirX, dirZ }) {
+    const cfg = CFG.vfx.dust.streak;
+    const material = new THREE.MeshBasicMaterial({
+      color: cfg.color,
+      transparent: true,
+      opacity: cfg.opacity,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(streakGeometry, material);
+    mesh.position.set(x - dirX * cfg.length * 0.4, 0.06, z - dirZ * cfg.length * 0.4);
+    mesh.rotation.y = Math.atan2(dirX, dirZ);
+    mesh.scale.set(cfg.width, 1, cfg.length);
+
+    add({ mesh, material, kind: 'streak', life: cfg.life, size: 1 });
+  }
+
+  function update(dt) {
+    const cfg = CFG.vfx.dust;
+    for (let i = live.length - 1; i >= 0; i--) {
+      const item = live[i];
+      item.life -= dt;
+      if (item.life <= 0) {
+        scene.remove(item.mesh);
+        item.material.dispose();
+        live.splice(i, 1);
+        continue;
+      }
+
+      const t = 1 - item.life / item.max;
+      if (item.kind === 'puff') {
+        const drag = Math.exp(-cfg.drag * dt);
+        item.velocity.x *= drag;
+        item.velocity.z *= drag;
+        item.mesh.position.addScaledVector(item.velocity, dt);
+        item.mesh.scale.setScalar(item.size * (1 + cfg.grow * t));
+        setDustOpacity(item.material, cfg.opacity * (1 - t));
+      } else {
+        item.material.opacity = cfg.streak.opacity * (1 - t);
+        item.mesh.scale.x = cfg.streak.width * (1 - t * 0.5);
+      }
+    }
+  }
+
+  return { puff, streak, update };
+}
+
+// src/vfx/dashTrail.js
+// Dash smoke: a burst behind the hero as the dash starts, then puffs and streaks along the path.
+
+function createDashTrail(dust) {
+  let dashing = false;
+  let timer = 0;
+  let last = { x: 0, z: 0 };
+
+  function emit(x, z, dirX, dirZ, size) {
+    dust.puff({ x, z, dirX, dirZ, size });
+  }
+
+  return {
+    update(dt, state) {
+      const cfg = CFG.vfx.dust;
+      const active = cfg.enabled && state.move === 'dash';
+      const dirX = Math.sin(state.facing);
+      const dirZ = Math.cos(state.facing);
+
+      if (active && !dashing) {
+        for (let i = 0; i < cfg.startBurst; i++) {
+          emit(
+            last.x + Math.random() * 0.2,
+            last.z + Math.random() * 0.2,
+            dirX,
+            dirZ,
+            cfg.size * cfg.startSize * (0.7 + Math.random() * 0.5),
+          );
+        }
+        timer = 0;
+      }
+      dashing = active;
+      if (!active) {
+        last.x = state.position.x;
+        last.z = state.position.z;
+        return;
+      }
+
+      timer -= dt;
+      if (timer > 0) return;
+      timer = cfg.every;
+      emit(
+        state.position.x - dirX * 0.3,
+        state.position.z - dirZ * 0.3,
+        dirX,
+        dirZ,
+        cfg.size * (0.8 + Math.random() * 0.4),
+      );
+      dust.streak({ x: state.position.x, z: state.position.z, dirX, dirZ });
+    },
+  };
+}
+
+// src/ui/panel.js
+// Collapsible tuning-lab shell: a title bar plus one foldable group per spec group.
+
+function createPanel(title) {
+  const root = document.createElement('div');
+  root.id = 'panel';
+
+  const bar = document.createElement('div');
+  bar.className = 'bar';
+  const name = document.createElement('span');
+  name.className = 'title';
+  name.textContent = title;
+  const fold = document.createElement('button');
+  fold.type = 'button';
+  fold.className = 'fold';
+  fold.textContent = '–';
+  fold.addEventListener('click', () => toggle());
+  bar.append(name, fold);
+
+  const body = document.createElement('div');
+  body.className = 'body';
+  root.append(bar, body);
+  document.body.append(root);
+
+  const syncers = [];
+
+  function toggle(force) {
+    const closed = force ?? !root.classList.contains('closed');
+    root.classList.toggle('closed', closed);
+    fold.textContent = closed ? '+' : '–';
+  }
+
+  // Adds a titled group; groups are open by default and fold independently.
+  function group(label, options = {}) {
+    const section = document.createElement('section');
+    section.className = 'group';
+
+    const head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'head';
+    head.textContent = label;
+    const content = document.createElement('div');
+    content.className = 'content';
+
+    if (options.open === false) section.classList.add('closed');
+    head.addEventListener('click', () => section.classList.toggle('closed'));
+
+    section.append(head, content);
+    body.append(section);
+
+    return {
+      element: section,
+      add(...nodes) {
+        for (const node of nodes) {
+          if (node?.sync) syncers.push(node.sync);
+          content.append(node);
+        }
+        return content;
+      },
+      sync(fn) {
+        syncers.push(fn);
+      },
+      content,
+    };
+  }
+
+  return {
+    root,
+    toggle,
+    group,
+    refresh() {
+      for (const sync of syncers) sync();
+    },
+  };
+}
+
+// src/ui/fields.js
+// Panel widgets bound to dotted paths in CFG; every widget can resync after a preset load.
+
+let notify = () => {};
+
+// Called after any widget writes to CFG, so the lab can persist the change.
+function onConfigChange(fn) {
+  notify = fn;
+}
+
+function resolve(path) {
+  const keys = path.split('.');
+  const key = keys.pop();
+  let target = CFG;
+  for (const step of keys) target = target[step];
+  return { target, key };
+}
+
+function row(label) {
+  const field = document.createElement('div');
+  field.className = 'field';
+  const head = document.createElement('div');
+  head.className = 'line';
+  const name = document.createElement('span');
+  name.className = 'name';
+  name.textContent = label;
+  const value = document.createElement('span');
+  value.className = 'value';
+  head.append(name, value);
+  field.append(head);
+  return { line: field, value };
+}
+
+function slider({ label, path, min, max, step, decimals = 2, onChange }) {
+  const { target, key } = resolve(path);
+  const { line, value } = row(label);
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.min = min;
+  input.max = max;
+  input.step = step;
+
+  const sync = () => {
+    input.value = target[key];
+    value.textContent = Number(target[key]).toFixed(decimals);
+  };
+
+  input.addEventListener('input', () => {
+    target[key] = Number(input.value);
+    sync();
+    notify();
+    onChange?.();
+  });
+
+  sync();
+  line.append(input);
+  line.sync = sync;
+  return line;
+}
+
+function toggle({ label, path, onChange }) {
+  const { target, key } = resolve(path);
+  const wrap = document.createElement('label');
+  wrap.className = 'toggle';
+
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  const name = document.createElement('span');
+  name.textContent = label;
+  wrap.append(input, name);
+
+  const sync = () => {
+    input.checked = Boolean(target[key]);
+  };
+
+  input.addEventListener('change', () => {
+    target[key] = input.checked;
+    notify();
+    onChange?.(input.checked);
+  });
+
+  sync();
+  wrap.sync = sync;
+  return wrap;
+}
+
+function segmented({ label, path, options, onChange }) {
+  const { target, key } = resolve(path);
+  const wrap = document.createElement('div');
+  wrap.className = 'segmented';
+  if (label) {
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = label;
+    wrap.append(name);
+  }
+
+  const buttons = options.map((option) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = option.label;
+    button.dataset.value = option.value;
+    button.addEventListener('click', () => {
+      target[key] = option.value;
+      sync();
+      notify();
+      onChange?.(option.value);
+    });
+    wrap.append(button);
+    return button;
+  });
+
+  const sync = () => {
+    for (const button of buttons) button.classList.toggle('on', button.dataset.value === String(target[key]));
+  };
+
+  sync();
+  wrap.sync = sync;
+  return wrap;
+}
+
+function text({ label, placeholder, value = '' }) {
+  const wrap = document.createElement('label');
+  wrap.className = 'text';
+  if (label) {
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = label;
+    wrap.append(name);
+  }
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = placeholder ?? '';
+  input.value = value;
+  wrap.append(input);
+  wrap.input = input;
+  return wrap;
+}
+
+function button({ label, onClick, tone }) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = 'button';
+  if (tone) element.classList.add(tone);
+  element.textContent = label;
+  element.addEventListener('click', onClick);
+  return element;
+}
+
+function select({ label, options = [], onChange }) {
+  const wrap = document.createElement('label');
+  wrap.className = 'text';
+  if (label) {
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = label;
+    wrap.append(name);
+  }
+  const element = document.createElement('select');
+  wrap.append(element);
+  wrap.select = element;
+  wrap.setOptions = (list, selected) => {
+    element.replaceChildren();
+    for (const item of list) {
+      const option = document.createElement('option');
+      option.value = item;
+      option.textContent = item;
+      element.append(option);
+    }
+    if (selected) element.value = selected;
+  };
+  wrap.setOptions(options);
+  element.addEventListener('change', () => onChange?.(element.value));
+  return wrap;
+}
+
+function note(text, className = '') {
+  const element = document.createElement('div');
+  element.className = `note ${className}`.trim();
+  element.textContent = text;
+  return element;
+}
+
+// src/core/settings.js
+// Boot settings: every panel change is stashed in the browser and restored before the scene is built.
+
+const STORE_KEY = 'mapctrl.presets.v1';
+
+// Playback values that would make a reload look broken (slow motion) start at spec.
+const SKIP = new Set(['time.scale']);
+const DELAY = 300;
+
+let timer = 0;
+let restored = false;
+
+function snapshot(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function readStore() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+// Copies saved values onto live config, keeping only keys the spec still defines and matching their types.
+function adopt(target, saved, prefix = '') {
+  if (!saved || typeof saved !== 'object') return;
+  for (const [key, value] of Object.entries(saved)) {
+    if (!(key in target)) continue;
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (SKIP.has(path)) continue;
+    const current = target[key];
+    if (value && typeof value === 'object' && !Array.isArray(value) && current && typeof current === 'object' && !Array.isArray(current)) {
+      adopt(current, value, path);
+    } else if (value !== null && typeof value === typeof current) {
+      target[key] = value;
+    }
+  }
+}
+
+// Puts the last stashed settings in CFG; call before anything reads config.
+function restore() {
+  const saved = readStore().current;
+  adopt(CFG, saved);
+  restored = Boolean(saved);
+  return restored;
+}
+
+function wasRestored() {
+  return restored;
+}
+
+// Saves CFG to the browser, delayed so a slider drag writes once.
+function stash() {
+  clearTimeout(timer);
+  timer = setTimeout(flush, DELAY);
+}
+
+function flush() {
+  clearTimeout(timer);
+  const store = readStore();
+  store.current = snapshot(CFG);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch {
+    // Storage blocked: tuning survives only this session.
+  }
+}
+
+// Returns every value to the spec defaults; named presets and slots stay.
+function resetDefaults() {
+  adopt(CFG, DEFAULTS);
+  CFG.time.scale = DEFAULTS.time.scale;
+  flush();
+}
+
+window.addEventListener('pagehide', flush);
+
+// src/ui/presets.js
+// Presets: named snapshots in localStorage, JSON copy, and A/B compare on one key.
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function merge(target, patch) {
+  for (const [key, value] of Object.entries(patch)) {
+    if (value && typeof value === 'object' && !Array.isArray(value) && typeof target[key] === 'object') {
+      merge(target[key], value);
+    } else {
+      target[key] = value;
+    }
+  }
+}
+
+function read() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    return { ...data, named: data.named ?? {}, a: data.a ?? null, b: data.b ?? null };
+  } catch {
+    return { named: {}, a: null, b: null };
+  }
+}
+
+function createPresets({ refresh }) {
+  const store = read();
+  const status = note('', 'status');
+  const nameInput = text({ placeholder: 'preset name' });
+  const saved = select({ label: 'Saved', onChange: (name) => (status.textContent = name) });
+  const json = document.createElement('textarea');
+  json.className = 'json';
+  json.spellcheck = false;
+  json.rows = 5;
+  json.placeholder = 'Paste settings JSON here and press Apply, or use Copy to fill it.';
+  let slot = 'a';
+
+  function write() {
+    store.current = clone(CFG);
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    } catch {
+      status.textContent = 'browser storage is blocked — presets last only this session';
+    }
+  }
+
+  function flash(message) {
+    status.textContent = message;
+  }
+
+  function list(selected) {
+    saved.setOptions(Object.keys(store.named).sort(), selected);
+  }
+
+  function apply(data) {
+    merge(CFG, clone(data));
+    refresh();
+    flush();
+  }
+
+  function save() {
+    const name = nameInput.input.value.trim();
+    if (!name) return flash('give the preset a name first');
+    store.named[name] = clone(CFG);
+    write();
+    list(name);
+    flash(`saved “${name}”`);
+  }
+
+  function load() {
+    const name = saved.select.value;
+    if (!store.named[name]) return flash('nothing saved yet');
+    apply(store.named[name]);
+    flash(`loaded “${name}”`);
+  }
+
+  function remove() {
+    const name = saved.select.value;
+    if (!store.named[name]) return;
+    delete store.named[name];
+    write();
+    list();
+    flash(`deleted “${name}”`);
+  }
+
+  function capture(target) {
+    store[target] = clone(CFG);
+    write();
+    flash(`slot ${target.toUpperCase()} holds the current values`);
+  }
+
+  function use(target) {
+    if (!store[target]) return flash(`slot ${target.toUpperCase()} is empty — press Set ${target.toUpperCase()}`);
+    slot = target;
+    apply(store[target]);
+    flash(`slot ${slot.toUpperCase()}`);
+  }
+
+  // One-key compare: loads the other captured slot.
+  function swap() {
+    if (!store.a || !store.b) return flash('capture both A and B to compare');
+    use(slot === 'a' ? 'b' : 'a');
+  }
+
+  function copyJson() {
+    const data = JSON.stringify(CFG, null, 2);
+    json.value = data;
+    json.focus();
+    json.select();
+    navigator.clipboard?.writeText(data).then(
+      () => flash('JSON copied'),
+      () => flash('JSON selected — press ⌘/Ctrl+C'),
+    );
+  }
+
+  // Reads settings JSON from a string; used by the file picker and the paste box.
+  function ingest(raw, label) {
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      return flash(`${label} is not valid JSON`);
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return flash(`${label} is not a settings object`);
+    apply(data);
+    json.value = JSON.stringify(data, null, 2);
+    flash(`loaded ${label}`);
+  }
+
+  function exportFile() {
+    const blob = new Blob([JSON.stringify(CFG, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'mapctrl-settings.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+    flash('exported mapctrl-settings.json');
+  }
+
+  const picker = document.createElement('input');
+  picker.type = 'file';
+  picker.accept = 'application/json,.json';
+  picker.hidden = true;
+  picker.addEventListener('change', () => {
+    const file = picker.files?.[0];
+    if (file) file.text().then((raw) => ingest(raw, file.name));
+    picker.value = '';
+  });
+
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'KeyB' || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target.closest?.('input, textarea, select')) return;
+    swap();
+  });
+
+  // Returns the lab to the spec values without touching named presets or slots.
+  function reset() {
+    resetDefaults();
+    refresh();
+    flash('back to spec defaults');
+  }
+
+  const saveButton = button({ label: 'Save', onClick: save, tone: 'primary' });
+  const loadButton = button({ label: 'Load', onClick: load });
+  const deleteButton = button({ label: 'Delete', onClick: remove });
+  const copyButton = button({ label: 'Copy JSON', onClick: copyJson });
+  const exportButton = button({ label: 'Export file', onClick: exportFile });
+  const importButton = button({ label: 'Import file', onClick: () => picker.click() });
+  const applyButton = button({ label: 'Apply pasted', onClick: () => ingest(json.value, 'pasted JSON') });
+  const setA = button({ label: 'Set A', onClick: () => capture('a') });
+  const setB = button({ label: 'Set B', onClick: () => capture('b') });
+  const loadA = button({ label: 'A', onClick: () => use('a') });
+  const loadB = button({ label: 'B', onClick: () => use('b') });
+  const swapHint = button({ label: 'Swap (B key)', onClick: swap, tone: 'wide' });
+  const resetButton = button({ label: 'Reset to spec', onClick: reset, tone: 'wide' });
+  const bootNote = note('Every change is kept in this browser and reloads with the page. Time speed always starts at 100%.');
+
+  const element = document.createElement('div');
+  element.className = 'presets';
+  const rowA = document.createElement('div');
+  rowA.className = 'buttons';
+  rowA.append(setA, loadA, setB, loadB);
+  const rowSaved = document.createElement('div');
+  rowSaved.className = 'buttons';
+  rowSaved.append(saveButton, loadButton, deleteButton);
+  const rowJson = document.createElement('div');
+  rowJson.className = 'buttons';
+  rowJson.append(exportButton, importButton, copyButton, applyButton);
+  element.append(nameInput, rowSaved, saved, rowA, swapHint, rowJson, json, status, resetButton, bootNote, picker);
+
+  list();
+  if (wasRestored()) flash('started with your last saved settings');
+  return { element };
+}
+
+// src/ui/lab.js
+// The M3 tuning lab: Camera, Aim, Movement, every move, Combat feel, Dummies, Time and Presets.
+
+const MOVES = [
+  ['Light 1', 'light1'],
+  ['Light 2', 'light2'],
+  ['Light 3', 'light3'],
+  ['Heavy lunge', 'heavy'],
+  ['Dash-strike', 'special'],
+];
+
+function createLab({ cameras, freefly, dummies }) {
+  const panel = createPanel('Tuning lab · M3');
+  onConfigChange(stash);
+
+  const camera = panel.group('Camera');
+  const projection = segmented({
+    label: 'Projection',
+    path: 'camera.projection',
+    options: [
+      { label: 'Perspective', value: 'perspective' },
+      { label: 'Ortho', value: 'orthographic' },
+    ],
+    onChange: () => cameras.sync(),
+  });
+  const flyLabel = note('Follow camera · press F to inspect');
+  const flyButton = button({
+    label: 'Free-fly (F)',
+    tone: 'wide',
+    onClick: () => {
+      freefly.toggle();
+      syncFly();
+    },
+  });
+
+  function syncFly() {
+    flyLabel.textContent = freefly.active ? 'Free-fly: WASD / QE / drag to look' : 'Follow camera · press F to inspect';
+    flyButton.classList.toggle('on', freefly.active);
+  }
+
+  camera.add(
+    slider({ label: 'Pitch', path: 'camera.pitch', min: 10, max: 85, step: 1, decimals: 0 }),
+    slider({ label: 'Field of view', path: 'camera.fov', min: 10, max: 70, step: 1, decimals: 0 }),
+    slider({
+      label: 'Distance',
+      path: 'camera.distance',
+      min: CFG.camera.distanceMin,
+      max: CFG.camera.distanceMax,
+      step: 0.5,
+      decimals: 1,
+    }),
+    slider({ label: 'Follow lag', path: 'camera.lag', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Look-ahead', path: 'camera.lookAhead', min: 0, max: 3, step: 0.1, decimals: 1 }),
+    projection,
+    flyButton,
+    flyLabel,
+  );
+
+  panel.group('Aim').add(
+    toggle({ label: 'Turn with mouse', path: 'aim.faceCursor' }),
+    slider({ label: 'Aim assist (°)', path: 'aim.assist', min: 0, max: 30, step: 1, decimals: 0 }),
+    toggle({ label: 'Dash toward cursor (no input)', path: 'aim.dashTowardCursor' }),
+    note('The hero turns toward the cursor at Turn speed, moving or standing. With this off he faces the movement direction.'),
+    note('A dash always goes the way you are pressing. The toggle above only picks the line when no direction is held.'),
+  );
+
+  panel.group('Movement · Vagrant').add(
+    slider({ label: 'Walk speed', path: 'vagrant.walkSpeed', min: 1, max: 10, step: 0.1, decimals: 1 }),
+    slider({ label: 'Run speed (Shift)', path: 'vagrant.runSpeed', min: 3, max: 20, step: 0.1, decimals: 1 }),
+    slider({ label: 'Acceleration', path: 'vagrant.accelTime', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Deceleration', path: 'vagrant.decelTime', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Turn speed', path: 'vagrant.turnRate', min: 1, max: 30, step: 0.5, decimals: 1 }),
+    slider({ label: 'Input buffer', path: 'input.buffer', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
+    slider({ label: 'Dash distance', path: 'vagrant.dash.distance', min: 1, max: 15, step: 0.1, decimals: 1 }),
+    slider({ label: 'Dash time', path: 'vagrant.dash.time', min: 0.05, max: 0.8, step: 0.01, decimals: 2 }),
+    slider({ label: 'Dash cooldown', path: 'vagrant.dash.cooldown', min: 0, max: 2, step: 0.01, decimals: 2 }),
+  );
+
+  panel.group('Input').add(
+    toggle({ label: 'Attacks on (T)', path: 'combat.attacksEnabled' }),
+    note('Off, attack and dash-strike are eaten at the press, so walk, run and dash can be tested alone. Dash stays on.'),
+    note('Walk by default, hold Shift to run. Jump (C) and block (Q) have no move yet.'),
+  );
+
+  for (const [label, id] of MOVES) {
+    const group = panel.group(`Move · ${label}`, { open: false });
+    const path = (field) => `moves.vagrant.${id}.${field}`;
+    group.add(
+      slider({ label: 'Startup (frames)', path: path('frames.startup'), min: 0, max: 40, step: 1, decimals: 0 }),
+      slider({ label: 'Active (frames)', path: path('frames.active'), min: 0, max: 30, step: 1, decimals: 0 }),
+      slider({ label: 'Recovery (frames)', path: path('frames.recovery'), min: 0, max: 40, step: 1, decimals: 0 }),
+      slider({ label: 'Damage', path: path('damage'), min: 0, max: 60, step: 1, decimals: 0 }),
+      slider({ label: 'Reach', path: path('hitbox.radius'), min: 0.5, max: 6, step: 0.1, decimals: 1 }),
+      slider({ label: 'Arc (°)', path: path('hitbox.arc'), min: 20, max: 360, step: 5, decimals: 0 }),
+      slider({ label: 'Travel (m)', path: path('move.distance'), min: 0, max: 6, step: 0.05, decimals: 2 }),
+    );
+    if (id === 'special') {
+      group.add(slider({ label: 'Cooldown (s)', path: path('cooldown'), min: 0, max: 10, step: 0.1, decimals: 1 }));
+    }
+    if (id === 'heavy') {
+      group.add(
+        slider({ label: 'Hold to charge (s)', path: 'combat.heavyHold', min: 0.1, max: 1.5, step: 0.05, decimals: 2 }),
+      );
+    }
+  }
+
+  panel.group('Combat feel').add(
+    slider({ label: 'Hitstop scale', path: 'combat.hitstopScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Shake scale', path: 'combat.shakeScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Knockback scale', path: 'combat.knockbackScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    toggle({ label: 'Damage numbers', path: 'combat.damageNumbers' }),
+    toggle({ label: 'Show hitboxes', path: 'combat.hitboxDisplay' }),
+  );
+
+  panel.group('Effects').add(
+    toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),
+    slider({ label: 'Slash life (s)', path: 'vfx.slash.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Slash thickness', path: 'vfx.slash.thickness', min: 0.05, max: 0.8, step: 0.01, decimals: 2 }),
+    slider({ label: 'Slash opacity', path: 'vfx.slash.opacity', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
+    toggle({ label: 'Dash dust', path: 'vfx.dust.enabled' }),
+    slider({ label: 'Dust life (s)', path: 'vfx.dust.life', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Dust size', path: 'vfx.dust.size', min: 0.05, max: 0.6, step: 0.01, decimals: 2 }),
+    slider({ label: 'Dust opacity', path: 'vfx.dust.opacity', min: 0.05, max: 1, step: 0.01, decimals: 2 }),
+  );
+
+  panel.group('Dummies').add(
+    button({ label: 'Reset dummies', tone: 'wide', onClick: () => dummies.reset() }),
+    note('Damage per hit and per second read bottom-left.'),
+  );
+
+  panel.group('Time').add(
+    segmented({
+      label: 'Speed',
+      path: 'time.scale',
+      options: [
+        { label: '10%', value: 0.1 },
+        { label: '25%', value: 0.25 },
+        { label: '50%', value: 0.5 },
+        { label: '100%', value: 1 },
+      ],
+    }),
+    note('Slow motion scales movement, moves and the camera together.'),
+  );
+
+  const presets = createPresets({
+    refresh: () => {
+      panel.refresh();
+      cameras.sync();
+    },
+  });
+  panel.group('Presets').add(presets.element);
+
+  window.addEventListener('keydown', (event) => {
+    if (event.target.closest?.('input, textarea, select')) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.code === 'Backquote') panel.toggle();
+    if (event.code === 'KeyT') {
+      CFG.combat.attacksEnabled = !CFG.combat.attacksEnabled;
+      panel.refresh();
+      stash();
+    }
+  });
+
+  return { syncFly };
+}
+
+// src/ui/hud.js
+// HUD: controls hint, which character GLBs exist, live movement and dummy damage.
+
+function createHud() {
+  const root = document.createElement('div');
+  root.id = 'hud';
+
+  const hint = document.createElement('div');
+  hint.id = 'hint';
+  hint.innerHTML =
+    '<b>WASD</b> walk · <b>Shift</b> run · <b>LMB</b> attack, hold heavy · <b>RMB</b> dash-strike · ' +
+    '<b>Space</b> dash · <b>T</b> attacks on/off · <b>F</b> free-fly · <b>`</b> panel' +
+    '<span class="muted">mouse turns the hero · jump and block land in M5</span>';
+
+  const models = document.createElement('div');
+  models.id = 'models';
+  models.textContent = 'models: checking assets/…';
+
+  const readout = document.createElement('div');
+  readout.id = 'readout';
+
+  const dummy = document.createElement('div');
+  dummy.id = 'dummy';
+  dummy.textContent = 'dummy · hit one to read damage';
+
+  root.append(hint, models, readout, dummy);
+  document.body.append(root);
+
+  return {
+    setModels(results) {
+      const found = results.filter((entry) => entry.found).map((entry) => entry.name);
+      const blocked = results.some((entry) => entry.blocked);
+      if (blocked) models.textContent = 'models: serve from the project root (npx serve) to load assets/';
+      else if (!found.length) models.textContent = 'models: none in assets/ — placeholder bodies';
+      else models.textContent = `models: ${found.join(', ')} · others placeholder`;
+    },
+
+    update(state, aimMode, reading, frozen) {
+      const move = state.move ? ` · ${state.move} f${state.frame.toFixed(0)}` : '';
+      const stop = frozen ? ' · hitstop' : '';
+      const time = Math.round(CFG.time.scale * 100);
+      readout.textContent = `${state.speed.toFixed(2)} m/s${move}${stop} · time ${time}% · aim ${aimMode}`;
+      dummy.textContent = reading
+        ? `dummy · last ${reading.last} · ${reading.dps.toFixed(1)} dps`
+        : 'dummy · hit one to read damage';
+    },
+  };
+}
+
+// src/assets/paths.js
+// Model URLs for the spec's assets/<character>/ layout, resolved from the served project root.
+
+function characterModel(name) {
+  return `${CFG.assets.root}/${name}/${name}${CFG.assets.ext}`;
+}
+
+function weaponModel(name, weapon) {
+  return `${CFG.assets.root}/${name}/${weapon}${CFG.assets.ext}`;
+}
+
+function characterWeapons(name) {
+  return (CFG.assets.weapons[name] ?? []).map((weapon) => weaponModel(name, weapon));
+}
+
+// Reports which GLBs exist yet, so the panel can say placeholder or loaded.
+async function probeModels() {
+  const results = await Promise.all(
+    CFG.assets.characters.map(async (name) => {
+      const url = characterModel(name);
+      try {
+        const response = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+        return { name, url, found: response.ok };
+      } catch {
+        return { name, url, found: false, blocked: true };
+      }
+    }),
+  );
+  return results;
+}
+
+// src/main.js
+// M3 entry: room, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
+
+restore();
+
+const stage = createStage(document.getElementById('app'));
+const cameras = createCameraRig();
+stage.onResize((width, height) => cameras.resize(width, height));
+
+createLights(stage.scene);
+stage.scene.add(createRoom());
+
+const dummies = createDummies(stage.scene);
+const numbers = createDamageNumbers();
+const slashes = createSlashes(stage.scene);
+const dust = createDust(stage.scene);
+const hitboxes = createHitboxView(stage.scene);
+const hitstop = createHitstop();
+const shake = createShake();
+const devices = createDevices(stage.renderer.domElement);
+const resolver = createResolver({ hitstop, shake, numbers });
+const clock = createClock();
+const freefly = createFreeFly(cameras, stage.renderer.domElement);
+const follow = createFollowCamera(cameras);
+const lab = createLab({ cameras, freefly, dummies });
+const hud = createHud();
+
+const players = CFG.players.map((entry, index) => {
+  const color = index === 0 ? PALETTE.reserved.p1 : PALETTE.reserved.p2;
+  const rig = buildVagrant(color);
+  rig.position.set(entry.spawn.x, 0, entry.spawn.z);
+  stage.scene.add(rig);
+
+  const control = createPlayerInput(devices, entry.scheme, index);
+  const aim = createAim({ cameras, scene: stage.scene, color });
+  const hero = createHero(rig, CFG.vagrant, {
+    moveset: createVagrantMoves(),
+    world: { obstacles: dummies.colliders, targets: () => dummies.list },
+    color,
+    onHit: resolver.hit,
+    onActive: (def, state) => {
+      if (!def.hitbox) return;
+      slashes.spawn({
+        x: state.position.x,
+        z: state.position.z,
+        facing: state.facing,
+        radius: def.hitbox.radius,
+        arc: def.hitbox.arc,
+        color,
+        strength: def.hit === 'heavy' ? 1.4 : 1,
+      });
+    },
+  });
+
+  return { hero, aim, control, rig, trail: createDashTrail(dust) };
+});
+
+probeModels().then((results) => hud.setModels(results));
+
+function suspend() {
+  for (const player of players) player.control.suspended = freefly.active;
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.code !== 'KeyF' || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.target.closest?.('input, textarea, select')) return;
+  freefly.toggle();
+  suspend();
+  lab.syncFly();
+});
+
+stage.start(() => {
+  const dt = clock.tick(performance.now());
+  devices.update();
+  hitstop.advance(dt);
+  const frozen = hitstop.active;
+  cameras.sync();
+
+  for (const player of players) {
+    player.control.update(dt);
+    player.aim.update(player.hero.state.position, player.hero.state.facing, player.control, dummies.list);
+    player.aim.reticle.visible = player.aim.reticle.visible && !freefly.active;
+  }
+
+  if (!frozen) {
+    for (const player of players) {
+      player.hero.update(dt, player.control, player.aim);
+      player.trail.update(dt, player.hero.state);
+    }
+  }
+
+  dummies.update(dt);
+  numbers.update(dt, cameras.active());
+  slashes.update(dt);
+  dust.update(dt);
+
+  const lead = players[0].hero.state;
+  if (lead.hitbox) hitboxes.show(lead.position, lead.facing, lead.hitbox, lead.phase === 'active');
+  else hitboxes.hide();
+
+  const wasFlying = freefly.active;
+  const flying = freefly.update(dt);
+  const offset = shake.update(dt);
+  if (!flying) {
+    if (wasFlying) follow.reset();
+    follow.update(dt, lead.position, lead.facing, offset);
+  }
+
+  hud.update(lead, players[0].aim.mode, dummies.readout(), hitstop.active);
+  stage.renderer.render(stage.scene, cameras.active());
+});
+
+</script>
+</body>
+</html>
