@@ -64,6 +64,13 @@ the mouse-aim layer was added on top of it.
   1–2–3, heavy, dash-strike), hitstop, camera shake, damage numbers, wobble,
   dummies with an armoured variant, DPS readout, Combat feel group, attacks
   master toggle.
+- **Footwork during attacks.** Attacks no longer root the hero: the held
+  direction carries him through startup, active and recovery at the new
+  `combat.attackMove` scale (default 1 = full walk/run speed, 0 = the old
+  rooted feel), and starting a move no longer zeroes momentum, so the scripted
+  travel adds on top of whatever the player is already doing. Dash is excluded
+  because its travel is its whole movement. Slider under Combat feel; recorded
+  in the spec's movement rules and changelog.
 - **VFX.** Single-pass slash ribbon across the full arc, flat soft dust quads
   for the dash, sword rest pose moved in front of the body.
 
@@ -93,6 +100,9 @@ Largest modules: `ui/` 675 lines, `core/` 579, `characters/` 331, `vfx/` 290,
   keep the source data with the report.
 - Cost per 100 lines ($0.01) is as recorded by the scorer; the scorer's line
   base is not documented, so it is reported rather than recomputed.
+- Movement during attacks departs from the spec's Death's Door "committed
+  attacks" feel reference. It is a lab scale rather than a fixed rule, so the
+  earlier rooted feel is one slider away (`attackMove: 0`).
 
 ## Commits
 

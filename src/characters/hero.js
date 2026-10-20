@@ -62,7 +62,8 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     const def = runner.start(id, owner);
     if (!def) return false;
 
-    state.velocity.set(0, 0, 0);
+    // The dash's scripted travel is its whole movement; every other move keeps momentum.
+    if (id === 'dash') state.velocity.set(0, 0, 0);
     state.cooldowns[id] = def.cooldown ?? 0;
     chain = LIGHTS.has(id) ? def.next ?? 'light1' : 'light1';
     chainTimer = CFG.combat.comboWindow;
@@ -91,16 +92,17 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     return false;
   }
 
-  function freeMove(dt, input) {
-    const top = input.sprint ? stats.runSpeed : stats.walkSpeed;
+  // Input-driven travel; scale below 1 slows the body while a move runs instead of rooting it.
+  function steer(dt, input, scale) {
+    const top = (input.sprint ? stats.runSpeed : stats.walkSpeed) * scale;
     wish.set(input.wish.x, 0, input.wish.y);
     const moving = wish.lengthSq() > 0.01;
     wanted.copy(wish).multiplyScalar(top);
 
     const ramp = Math.max(moving ? stats.accelTime : stats.decelTime, 1e-3);
-    const maxDelta = ((moving ? top : stats.runSpeed) / ramp) * dt;
+    const rate = (moving ? (input.sprint ? stats.runSpeed : stats.walkSpeed) : stats.runSpeed) / ramp;
     const delta = wanted.sub(state.velocity);
-    if (delta.length() > maxDelta) delta.setLength(maxDelta);
+    if (delta.length() > rate * dt) delta.setLength(rate * dt);
     state.velocity.add(delta);
 
     state.position.addScaledVector(state.velocity, dt);
@@ -128,10 +130,13 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     if (runner.canAct()) tryActions(input, aimAngle, wishAngle);
 
     if (runner.def) {
-      state.velocity.set(0, 0, 0);
+      const dashing = runner.def.id === 'dash';
+      if (dashing) state.velocity.set(0, 0, 0);
       runner.update(dt);
+      // An attack keeps the held direction; the move's scripted travel adds on top.
+      if (!dashing) steer(dt, input, CFG.combat.attackMove);
     } else {
-      freeMove(dt, input);
+      steer(dt, input, 1);
 
       if (CFG.aim.faceCursor && aimAngle !== null && aim.mode !== 'move') {
         state.facing = turnToward(state.facing, aimAngle, stats.turnRate * dt);

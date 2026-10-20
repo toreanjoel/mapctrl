@@ -288,6 +288,7 @@ Player 2 joins by pressing any of their buttons. Each gamepad takes the next fre
 - Attack aim: input direction if held; otherwise soft aim toward the nearest enemy within a 60° cone and 4 m.
 - Input buffer: a press up to 0.15 s early is kept and fires at the first allowed frame.
 - Dash cancels any attack after its active frames.
+- Attacks do not root the hero: the held direction keeps carrying him through startup, active and recovery, on top of each move's scripted travel, at the lab's move-while-attacking scale (1 = full walk or run speed, 0 = rooted). Dash is the exception, since its scripted travel is its whole movement.
 - Dash travels the direction held on the stick or keys, even opposite the way the hero faces; the cursor picks the line only when no direction is held, or within 0.2 s of letting go.
 - Characters push each other apart softly; players never block each other completely.
 
@@ -536,7 +537,7 @@ A side panel where every value changes live while playing, with no reload. It is
 | Movement | Per hero: walk speed, run speed, acceleration, deceleration, turn speed, and every field of every move |
 | Input | Attacks on/off (so movement can be tested alone), input buffer |
 | Animation | Clip picker, speed, blend time, scrub, pause, frame step, loop, root motion on/off |
-| Combat feel | Hitstop scale, shake scale, knockback scale, damage numbers, hitbox display |
+| Combat feel | Hitstop scale, shake scale, knockback scale, move while attacking scale, damage numbers, hitbox display |
 | Time | Slow motion at 10, 25, 50, 100% |
 | Room | Show or hide props, spawn controls, reset |
 
@@ -571,6 +572,7 @@ A side panel where every value changes live while playing, with no reload. It is
 
 | Date | Change |
 | --- | --- |
+| 2026-10-21 | Attacks no longer root the hero: the held direction keeps him moving through every attack frame at the lab's new Move while attacking scale (default 1 = full speed, 0 = the old rooted feel), and starting an attack no longer kills existing momentum. The move's scripted travel still adds on top; dash is unchanged because its travel is its whole movement. This departs from the Death's Door "committed attacks" reference in favour of always-on footwork, tunable rather than fixed. |
 | 2026-10-21 | Sword rest pose points forward out of the fist instead of down and back. Slash VFX simplified: the full hitbox arc appears at once as one thin, soft streak that fades, replacing the swept crescent, mirror and follow-through. Dash dust is now flat soft ground discs rather than faceted balls, with the streak kept light. Effects group gains slash and dust opacity sliders. |
 | 2026-10-21 | Dash follows the held direction, overriding facing and the cursor; the "dash toward cursor" toggle now applies only when no direction is held, with a 0.2 s memory after release. |
 | 2026-10-21 | Slash arcs are swept crescent ribbons with a hot leading edge, mirrored for light 2; the dash lays faceted dust puffs and a short light streak, both tuneable under Effects. |

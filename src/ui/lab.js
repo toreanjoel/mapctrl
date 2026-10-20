@@ -113,6 +113,7 @@ export function createLab({ cameras, freefly, dummies }) {
     slider({ label: 'Hitstop scale', path: 'combat.hitstopScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Shake scale', path: 'combat.shakeScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Knockback scale', path: 'combat.knockbackScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Move while attacking', path: 'combat.attackMove', min: 0, max: 1, step: 0.05, decimals: 2 }),
     toggle({ label: 'Damage numbers', path: 'combat.damageNumbers' }),
     toggle({ label: 'Show hitboxes', path: 'combat.hitboxDisplay' }),
   );

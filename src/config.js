@@ -64,6 +64,7 @@ export const CFG = {
     attacksEnabled: true,
     heavyHold: 0.4,
     comboWindow: 0.35,
+    attackMove: 1,
     hitstopScale: 1,
     shakeScale: 1,
     knockbackScale: 1,
