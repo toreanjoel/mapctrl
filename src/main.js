@@ -13,6 +13,7 @@ import { createDummies } from './combat/dummies.js';
 import { createResolver } from './combat/resolve.js';
 import { createVagrantMoves } from './combat/moveset.js';
 import { createHitboxView } from './render/hitboxView.js';
+import { createPost } from './render/post.js';
 import { createCameraRig } from './camera/camera.js';
 import { createFollowCamera } from './camera/follow.js';
 import { createFreeFly } from './camera/freefly.js';
@@ -31,8 +32,10 @@ import { restore } from './core/settings.js';
 restore();
 
 const stage = createStage(document.getElementById('app'));
+const post = createPost({ renderer: stage.renderer, scene: stage.scene });
 const cameras = createCameraRig();
 stage.onResize((width, height) => cameras.resize(width, height));
+stage.onResize((width, height) => post.resize(width, height));
 
 createLights(stage.scene);
 stage.scene.add(createRoom());
@@ -134,5 +137,5 @@ stage.start(() => {
   }
 
   hud.update(lead, players[0].aim.mode, dummies.readout(), hitstop.active);
-  stage.renderer.render(stage.scene, cameras.active());
+  post.render(cameras.active());
 });

@@ -72,5 +72,6 @@ the scale as a lab slider, so the earlier feel is available at 0.
 
 ## Phase 2
 
-Not started. Expected: M2 Look lab — lighting, atmosphere, post-processing, materials. Report
-at `reports/phase-2/README.md`, commits listed here when the phase closes.
+Not started. **M2 Look lab** — lighting, atmosphere, post-processing, materials.
+Plan: [`./phase-2/`](./phase-2/). Report lands at the same path when the phase closes, commits
+listed here at that point.
