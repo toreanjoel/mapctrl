@@ -1,0 +1,30 @@
+{
+  "id": "s02",
+  "goal": "phase 2: M2 look lab, then phase-2 report",
+  "harness": "nullrouter",
+  "model": "ollama/deepseek-v4.1-flash",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/ui/*",
+    "src/core/settings.js",
+    "src/config.js",
+    "reports/phase-2/*"
+  ],
+  "stop": [
+    "cap reached",
+    "decision needs the user",
+    "browser-only check",
+    "push requested"
+  ],
+  "defer": [
+    ".glb",
+    "animation from",
+    "push to origin"
+  ],
+  "state": "open",
+  "started": "2026-10-21",
+  "closed": null,
+  "entries": [],
+  "close": null
+}

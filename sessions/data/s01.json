@@ -1,0 +1,61 @@
+{
+  "id": "s01",
+  "goal": "phase 1: rebuild the prototype as a toon 3D action game",
+  "harness": "nullrouter",
+  "model": "ollama/deepseek-v4.1-flash",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/*",
+    "build.mjs",
+    "index.template.html",
+    "reports/phase-1/*"
+  ],
+  "stop": [
+    "cap reached",
+    "decision needs the user",
+    "browser-only check",
+    "push requested"
+  ],
+  "state": "closed",
+  "started": "2026-10-21",
+  "closed": "2026-10-21",
+  "entries": [
+    {
+      "t": "2026-10-21T12:10:36.220Z",
+      "cost": 0.74,
+      "turns": 366,
+      "model": "ollama/deepseek-v4.1-flash",
+      "note": "phase 1, reconstructed from reports/phase-1: turn split across models not recorded, all turns booked here"
+    },
+    {
+      "t": "2026-10-21T12:10:36.440Z",
+      "cost": 0.19,
+      "turns": 0,
+      "model": "anthropic/claude-opus-5-5",
+      "note": "escalation for the stuck parts"
+    }
+  ],
+  "close": {
+    "shipped": [
+      "44-module three.js scene and moveset",
+      "3-hit combo + heavy + dash-strike + dash",
+      "hitstop + shake + damage numbers + slash/dust vfx",
+      "lab panel with presets/A-B/json/persistence",
+      "toon + outline render",
+      "phase-1 report and score svg"
+    ],
+    "left": [
+      "real .glb models into assets/vagrant/ (consider lfs)",
+      "animation from those rigs",
+      "reports/phase-2/ + index entries",
+      "by-eye browser check of movement and combat",
+      "spec rewrite questions pending (vfx soft style vs hard edges; attacks that move vs committed attacks)",
+      "push to origin not done — needs explicit go-ahead"
+    ],
+    "verdict": "hit",
+    "flag": "spec had no walk speed; 3.6 m/s was the model's own call, logged rather than buried. bundle is one flat scope, so the build aborts on duplicate top-level names.",
+    "spent": 0.93,
+    "turns": 366
+  }
+}

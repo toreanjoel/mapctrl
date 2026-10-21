@@ -1,0 +1,5 @@
+{
+  "cap": 1,
+  "escalationShare": 0.25,
+  "baselinePerTurn": 0.00254
+}
