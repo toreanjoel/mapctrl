@@ -1,21 +1,20 @@
 // Presets: named snapshots in localStorage, JSON copy, and A/B compare on one key.
 
-import { CFG } from '../config.js';
+import { CFG, lookPreset, lookPresetNames } from '../config.js';
 import { STORE_KEY, flush, resetDefaults, wasRestored } from '../core/settings.js';
+import { applyPatch, cloneValue } from '../core/patch.js';
 import { button, note, select, text } from './fields.js';
 
+// Bright and Gloom ship with the page: they are table entries in config.js, not saved snapshots, so
+// they are in the list from the first load and cannot be overwritten or deleted from the panel.
+const BUILT_IN = lookPresetNames();
+
 function clone(value) {
-  return JSON.parse(JSON.stringify(value));
+  return cloneValue(value);
 }
 
 function merge(target, patch) {
-  for (const [key, value] of Object.entries(patch)) {
-    if (value && typeof value === 'object' && !Array.isArray(value) && typeof target[key] === 'object') {
-      merge(target[key], value);
-    } else {
-      target[key] = value;
-    }
-  }
+  return applyPatch(target, patch);
 }
 
 function read() {
@@ -52,8 +51,18 @@ export function createPresets({ refresh }) {
     status.textContent = message;
   }
 
+  // Built-in names first, then the ones saved here. A name can only be in one place, because save()
+  // refuses a built-in name.
+  function names() {
+    return [...BUILT_IN, ...Object.keys(store.named).filter((name) => !BUILT_IN.includes(name)).sort()];
+  }
+
   function list(selected) {
-    saved.setOptions(Object.keys(store.named).sort(), selected);
+    saved.setOptions(names(), selected);
+  }
+
+  function isBuiltIn(name) {
+    return BUILT_IN.includes(name);
   }
 
   function apply(data) {
@@ -65,6 +74,7 @@ export function createPresets({ refresh }) {
   function save() {
     const name = nameInput.input.value.trim();
     if (!name) return flash('give the preset a name first');
+    if (isBuiltIn(name)) return flash(`“${name}” is built in — name yours something else`);
     store.named[name] = clone(CFG);
     write();
     list(name);
@@ -73,13 +83,24 @@ export function createPresets({ refresh }) {
 
   function load() {
     const name = saved.select.value;
-    if (!store.named[name]) return flash('nothing saved yet');
-    apply(store.named[name]);
-    flash(`loaded “${name}”`);
+    const data = store.named[name] ?? lookPreset(name);
+    if (!data) return flash('nothing saved yet');
+    apply(data);
+    flash(isBuiltIn(name) ? `loaded “${name}” (built in)` : `loaded “${name}”`);
+  }
+
+  // The two lab presets: one click each, no reload, no name to type.
+  function loadBuiltIn(name) {
+    const data = lookPreset(name);
+    if (!data) return flash(`no built-in preset called “${name}”`);
+    apply(data);
+    list(name);
+    flash(`loaded “${name}” (built in)`);
   }
 
   function remove() {
     const name = saved.select.value;
+    if (isBuiltIn(name)) return flash(`“${name}” is built in — it cannot be deleted`);
     if (!store.named[name]) return;
     delete store.named[name];
     write();
@@ -168,6 +189,8 @@ export function createPresets({ refresh }) {
   const saveButton = button({ label: 'Save', onClick: save, tone: 'primary' });
   const loadButton = button({ label: 'Load', onClick: load });
   const deleteButton = button({ label: 'Delete', onClick: remove });
+  const brightButton = button({ label: 'Bright', onClick: () => loadBuiltIn('Bright') });
+  const gloomButton = button({ label: 'Gloom', onClick: () => loadBuiltIn('Gloom') });
   const copyButton = button({ label: 'Copy JSON', onClick: copyJson });
   const exportButton = button({ label: 'Export file', onClick: exportFile });
   const importButton = button({ label: 'Import file', onClick: () => picker.click() });
@@ -182,6 +205,10 @@ export function createPresets({ refresh }) {
 
   const element = document.createElement('div');
   element.className = 'presets';
+  const rowLook = document.createElement('div');
+  rowLook.className = 'buttons';
+  rowLook.append(brightButton, gloomButton);
+  const lookNote = note('Bright and Gloom are built in: each sets every look value at its end of the range, and nothing else — your camera and combat feel stay as they are. Both are lab presets, not the game’s look.');
   const rowA = document.createElement('div');
   rowA.className = 'buttons';
   rowA.append(setA, loadA, setB, loadB);
@@ -191,7 +218,7 @@ export function createPresets({ refresh }) {
   const rowJson = document.createElement('div');
   rowJson.className = 'buttons';
   rowJson.append(exportButton, importButton, copyButton, applyButton);
-  element.append(nameInput, rowSaved, saved, rowA, swapHint, rowJson, json, status, resetButton, bootNote, picker);
+  element.append(rowLook, lookNote, nameInput, rowSaved, saved, rowA, swapHint, rowJson, json, status, resetButton, bootNote, picker);
 
   list();
   if (wasRestored()) flash('started with your last saved settings');

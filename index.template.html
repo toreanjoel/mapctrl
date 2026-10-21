@@ -35,6 +35,21 @@
     font-size: 11px;
   }
   #readout { color: #ff9a3c; }
+  #stats { color: #9aa6ad; font-variant-numeric: tabular-nums; }
+  #capture {
+    align-self: flex-start;
+    pointer-events: auto;
+    margin-top: 2px;
+    padding: 3px 9px;
+    background: rgba(20, 21, 28, 0.82);
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #b9bdc6;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #capture:hover { border-color: #55565e; color: #e8dcc4; }
   #dummy { color: #e83a8c; }
   #numbers {
     position: fixed;
@@ -127,6 +142,14 @@
     width: 100%;
     margin: 3px 0 0;
     accent-color: #b8925a;
+  }
+  #panel input[type="color"] {
+    width: 30px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    background: none;
   }
 
   #panel .segmented { margin-top: 8px; }

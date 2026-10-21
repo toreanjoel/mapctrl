@@ -1,6 +1,6 @@
 // The post chain: the scene renders into an offscreen target, then each pass runs in order and the
 // last one writes straight to the canvas. Today that is haze and volumetric cones, bloom at half size,
-// tilt-shift depth of field, then the copy; the grade slots in before the copy at its own goal.
+// tilt-shift depth of field, and the grade, which owns the canvas.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
@@ -8,47 +8,11 @@ import { createTargets } from './targets.js';
 import { createAtmospherePass } from './passes/atmosphere.js';
 import { createBloomPass } from './passes/bloom.js';
 import { createDofPass } from './passes/dof.js';
+import { createGradePass } from './passes/grade.js';
 
 // Pass names in the order they run. The last one draws to the canvas, and each pass says which buffer
 // it writes: the full frame, the half-size one, or the canvas itself.
-export const postOrder = ['atmosphere', 'bloom', 'dof', 'copy'];
-
-const postCopyVertex = /* glsl */ `
-  varying vec2 vUv;
-
-  void main() {
-    vUv = uv;
-    gl_Position = vec4(position.xy, 0.0, 1.0);
-  }
-`;
-
-// The scene target holds linear values: three encodes nothing on the way into a render target, it only
-// encodes the canvas. So the copy that reaches the canvas does the same sRGB transfer a direct
-// renderer.render gets, or the frame reads dark. It is also where bloom is added back over the
-// full-size image: the halo is the only thing the bloom pass draws, and this is the one place that
-// lifts it onto the frame.
-export const postCopyFragment = /* glsl */ `
-  uniform sampler2D tDiffuse;
-  uniform sampler2D tBloom;
-  uniform float bloomAmount;
-  varying vec2 vUv;
-
-  vec3 postSRGB(vec3 value) {
-    return mix(
-      pow(value, vec3(0.4166666667)) * 1.055 - 0.055,
-      value * 12.92,
-      vec3(lessThanEqual(value, vec3(0.0031308)))
-    );
-  }
-
-  void main() {
-    vec3 linear = max(texture2D(tDiffuse, vUv).rgb, vec3(0.0));
-    if (bloomAmount > 0.0) {
-      linear += max(texture2D(tBloom, vUv).rgb, vec3(0.0)) * bloomAmount;
-    }
-    gl_FragColor = vec4(postSRGB(linear), 1.0);
-  }
-`;
+export const postOrder = ['atmosphere', 'bloom', 'dof', 'grade'];
 
 // The march's step budget, which post.js owns: it starts at CFG's count, drops by four when the frame
 // sags, climbs back by two when there is room, and never goes under the floor.
@@ -80,62 +44,53 @@ function postBufferSize(renderer, width, height) {
 }
 
 export function createPost({ renderer, scene, lights = null }) {
-  const copyMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      tDiffuse: { value: null },
-      tBloom: { value: null },
-      bloomAmount: { value: 0 },
-    },
-    vertexShader: postCopyVertex,
-    fragmentShader: postCopyFragment,
-    depthTest: false,
-    depthWrite: false,
-  });
-
   const atmosphere = createAtmospherePass();
   const bloom = createBloomPass();
   const dof = createDofPass();
+  // The grade is the last pass: the canvas, the sRGB encode and the bloom add all live there.
+  const grade = createGradePass();
 
-  // Each pass brings its own material and binds the texture it reads; the chain owns the targets,
-  // the quad and the order. `prepare` runs once per frame before the draw, `enabled` lets a pass
-  // skip itself whole, and `writes` says which buffer it fills: 'full' the frame, 'half' the
-  // half-size one, 'canvas' the screen.
+  // Each pass brings its own draws and binds the texture it reads; the chain owns the targets, the
+  // quad and the order. `prepare` runs once per frame before the draws and gets the stage index,
+  // `enabled` lets a pass skip itself whole, and `stageWrites` says which buffer each draw fills:
+  // 'full' the frame, 'half' the half-size one, 'canvas' the screen. A blur runs one draw per axis.
   const passes = new Map([
     ['atmosphere', {
-      material: atmosphere.material,
+      stages: [atmosphere.material],
+      stageWrites: ['full'],
       enabled: atmosphere.enabled,
       prepare: (camera, time) => atmosphere.update(camera, time, lights),
       bind: atmosphere.bind,
-      writes: 'full',
     }],
     ['bloom', {
-      material: bloom.material,
+      stages: bloom.stages,
+      stageWrites: ['half', 'half'],
+      // Bloom is the only pass whose half-size output is kept: it is the halo the grade adds back.
+      halo: true,
       enabled: bloom.enabled,
-      prepare: () => bloom.update(),
+      prepare: (camera, time, stage) => {
+        bloom.update();
+        bloom.prepare(stage);
+      },
       bind: bloom.bind,
-      writes: 'half',
     }],
     ['dof', {
-      material: dof.material,
+      stages: dof.stages,
+      stageWrites: ['half', 'half', 'full'],
       enabled: dof.enabled,
       prepare: () => dof.update(),
       bind: dof.bind,
-      writes: 'full',
     }],
-    ['copy', {
-      material: copyMaterial,
-      enabled: () => true,
-      prepare: null,
-      bind: ({ color, bloom: halo }) => {
-        copyMaterial.uniforms.tDiffuse.value = color;
-        copyMaterial.uniforms.tBloom.value = halo;
-        copyMaterial.uniforms.bloomAmount.value = halo ? 1 : 0;
-      },
-      writes: 'canvas',
+    ['grade', {
+      stages: [grade.material],
+      stageWrites: ['canvas'],
+      enabled: grade.enabled,
+      prepare: (camera, time) => grade.update(camera, time),
+      bind: grade.bind,
     }],
   ]);
 
-  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMaterial);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), grade.material);
   // The vertex shader places it in clip space itself, so no camera test may cull it.
   quad.frustumCulled = false;
   const quadScene = new THREE.Scene();
@@ -149,6 +104,21 @@ export function createPost({ renderer, scene, lights = null }) {
   let lastFps = 0;
   const fpsSamples = [];
   const started = performance.now();
+  // Draw calls are tallied across the whole frame: three resets info.render on every renderer.render,
+  // so reading it once at the end would only ever report the last quad.
+  let frameCalls = 0;
+  let frameTriangles = 0;
+  let lastCamera = null;
+
+  function tally() {
+    const info = renderer.info?.render;
+    if (!info) {
+      frameCalls += 1;
+      return;
+    }
+    frameCalls += Number(info.calls) || 0;
+    frameTriangles += Number(info.triangles) || 0;
+  }
 
   // A target that cannot be allocated is not fatal: drop the chain and draw the plain frame.
   function fallback(error) {
@@ -192,10 +162,14 @@ export function createPost({ renderer, scene, lights = null }) {
   }
 
   function render(camera, fps) {
+    frameCalls = 0;
+    frameTriangles = 0;
+    lastCamera = camera ?? lastCamera;
     if (!targets) {
       api.mode = 'plain';
       api.chain = [];
       renderer.render(scene, camera);
+      tally();
       return;
     }
 
@@ -208,14 +182,16 @@ export function createPost({ renderer, scene, lights = null }) {
     try {
       renderer.setRenderTarget(targets.scene);
       renderer.render(scene, camera);
+      tally();
 
       // Everything the shaders see of this frame comes from the scene target: its colour and its
-      // depth. A pass that fills the frame takes the next of the two full-size buffers, so it never
-      // reads and writes the same one; bloom fills the half-size buffer and hands its halo to the copy,
-      // which is the last pass and owns the canvas and the sRGB encode.
+      // depth. A stage that fills the frame takes the next of the two full-size buffers and a blur
+      // stage the next of the two half-size ones, so no draw ever reads the buffer it writes; bloom
+      // hands its halo to the grade, which is the last pass and owns the canvas and the sRGB encode.
       const running = postOrder.filter((name) => passes.get(name).enabled());
       const last = running[running.length - 1];
       const fulls = [targets.full, targets.fullB];
+      const halfs = [targets.half, targets.halfB];
       const sizes = {
         width: targets.width,
         height: targets.height,
@@ -225,19 +201,36 @@ export function createPost({ renderer, scene, lights = null }) {
       let color = targets.scene.texture;
       const depth = targets.scene.depthTexture;
       let halo = null;
-      let turn = 0;
+      let fullTurn = 0;
+      let halfTurn = 0;
 
       for (const name of running) {
         const pass = passes.get(name);
-        if (pass.prepare) pass.prepare(camera, time);
-        pass.bind({ color, depth, bloom: halo, sizes });
-        let target = null;
-        if (name !== last) target = pass.writes === 'half' ? targets.half : fulls[turn++ % fulls.length];
-        quad.material = pass.material;
-        renderer.setRenderTarget(target);
-        renderer.render(quadScene, quadCamera);
-        if (pass.writes === 'half') halo = target.texture;
-        else if (target) color = target.texture;
+        // The texture the pass started with: a composite stage reads it as well as the running one.
+        const source = color;
+        // The draws inside a pass chain through this; `color` only moves on when a pass ENDS on a
+        // full-size buffer. Bloom ends on a half-size one, so it must not become the frame the next
+        // pass reads — tilt-shift would otherwise blur the halo instead of the image.
+        let stageColor = source;
+        for (let stage = 0; stage < pass.stages.length; stage++) {
+          if (pass.prepare) pass.prepare(camera, time, stage);
+          const final = stage === pass.stages.length - 1;
+          const writes = pass.stageWrites[stage];
+          let target = null;
+          if (final && name === last) target = null;
+          else if (writes === 'half') target = halfs[halfTurn++ % halfs.length];
+          else target = fulls[fullTurn++ % fulls.length];
+          pass.bind({ color: stageColor, source, depth, bloom: halo, sizes, stage });
+          quad.material = pass.stages[stage];
+          renderer.setRenderTarget(target);
+          renderer.render(quadScene, quadCamera);
+          tally();
+          if (target) {
+            stageColor = target.texture;
+            if (pass.halo) halo = target.texture;
+          }
+        }
+        if (pass.stageWrites[pass.stageWrites.length - 1] === 'full') color = stageColor;
         api.chain.push(name);
       }
     } catch (error) {
@@ -245,6 +238,22 @@ export function createPost({ renderer, scene, lights = null }) {
       api.mode = 'plain';
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
+      tally();
+    }
+  }
+
+  // A screenshot has to read the drawing buffer in the same task as the draw that filled it, or the
+  // browser clears it first. Redrawing here and reading straight after is what makes the button work
+  // without preserveDrawingBuffer, which would cost speed on every frame to serve one click.
+  function capture() {
+    const canvas = renderer.domElement;
+    if (!lastCamera || !canvas || typeof canvas.toDataURL !== 'function') return null;
+    render(lastCamera, lastFps);
+    try {
+      return canvas.toDataURL('image/png');
+    } catch (error) {
+      console.warn(`post: the frame could not be read back — ${error?.message ?? error}`);
+      return null;
     }
   }
 
@@ -254,6 +263,14 @@ export function createPost({ renderer, scene, lights = null }) {
     mode: 'chain',
     render,
     resize,
+    capture,
+    // What the last frame cost: every draw in the chain, added up. The HUD prints this.
+    get calls() {
+      return frameCalls;
+    },
+    get triangles() {
+      return frameTriangles;
+    },
     // The panel prints the count the march settled on, and where the floor sits.
     get steps() {
       return steps;

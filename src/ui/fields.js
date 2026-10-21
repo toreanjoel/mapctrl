@@ -59,6 +59,32 @@ export function slider({ label, path, min, max, step, decimals = 2, onChange }) 
   return line;
 }
 
+// A hex colour with a swatch: the browser's picker writes the string straight into CFG.
+export function color({ label, path, onChange }) {
+  const { target, key } = resolve(path);
+  const { line, value } = row(label);
+  const input = document.createElement('input');
+  input.type = 'color';
+
+  const sync = () => {
+    const hex = String(target[key] ?? '');
+    input.value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#000000';
+    value.textContent = input.value;
+  };
+
+  input.addEventListener('input', () => {
+    target[key] = input.value;
+    sync();
+    notify();
+    onChange?.();
+  });
+
+  sync();
+  line.append(input);
+  line.sync = sync;
+  return line;
+}
+
 export function toggle({ label, path, onChange }) {
   const { target, key } = resolve(path);
   const wrap = document.createElement('label');

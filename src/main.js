@@ -15,6 +15,8 @@ import { createResolver } from './combat/resolve.js';
 import { createVagrantMoves } from './combat/moveset.js';
 import { createHitboxView } from './render/hitboxView.js';
 import { createPost } from './render/post.js';
+import { toonSync } from './render/toon.js';
+import { outlineSync } from './render/outline.js';
 import { createCameraRig } from './camera/camera.js';
 import { createFollowCamera } from './camera/follow.js';
 import { createFreeFly } from './camera/freefly.js';
@@ -54,7 +56,7 @@ const clock = createClock();
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
 const lab = createLab({ cameras, freefly, dummies, post });
-const hud = createHud();
+const hud = createHud({ capture: () => post.capture() });
 const fpsMeter = createFpsMeter();
 
 const players = CFG.players.map((entry, index) => {
@@ -138,7 +140,14 @@ stage.start(() => {
     follow.update(dt, lead.position, lead.facing, offset);
   }
 
-  hud.update(lead, players[0].aim.mode, dummies.readout(), hitstop.active);
   lights.sync();
-  post.render(cameras.active(), fpsMeter.sample());
+  toonSync();
+  outlineSync();
+  // One sample a frame, spent twice: the shaft march's step budget and the HUD's readout.
+  const fps = fpsMeter.sample();
+  post.render(cameras.active(), fps);
+  hud.update(lead, players[0].aim.mode, dummies.readout(), hitstop.active, {
+    fps,
+    calls: post.calls,
+  });
 });
