@@ -14,6 +14,9 @@ reports/
   phase-1/
     README.md         the phase report
     score-f2d0bcef.svg  raw score data the report quotes
+  phase-2/
+    README.md         the phase report
+    score-e58e33f3.svg  raw score data the report quotes
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#phase-N` and
@@ -22,6 +25,7 @@ A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#p
 | Phase | Report | Commits | Closed |
 | --- | --- | --- | --- |
 | [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
+| [2](#phase-2) | [phase-2/](./phase-2/) | 3 | 2026-10-21 |
 
 ---
 
@@ -72,6 +76,58 @@ the scale as a lab slider, so the earlier feel is available at 0.
 
 ## Phase 2
 
-Not started. **M2 Look lab** — lighting, atmosphere, post-processing, materials.
-Plan: [`./phase-2/`](./phase-2/). Report lands at the same path when the phase closes, commits
-listed here at that point.
+**M2 Look lab · post chain, atmosphere, bloom, tilt-shift, grade · shading, outlines · panel and presets · fps/draw-call readout and screenshot**
+Closed 2026-10-21 · [report](./phase-2/) · [back to top](#phase-index)
+
+### Phase 2 commits
+
+| Commit | Subject | Files |
+| --- | --- | --- |
+| `7c8104b` | spec: post-skeleton | 5, +339 |
+| `a4adc17` | spec: haze-by-depth | 6, +371 |
+| `5e49b73` | spec: volumetric-cones | 13, +2,053 |
+
+Three commits, one per goal, cut at goal boundaries rather than at the phase boundary: goals 4 to
+10 — bloom, tilt-shift, grade, shading and outlines, the look panel, the two presets, the readout
+and capture, and the rewritten phase-1 checks — are in the working tree at the time of writing.
+The build commit and the commit that records the report follow. `64eea89` (settings export) and
+`ce92ead` (phase-1 video) landed between the phases and belong to the phase-1 record.
+
+### Phase 2 state
+
+- **Chain** — scene into an offscreen target, then atmosphere → bloom → tilt-shift → grade, the
+  last pass owning the canvas and the sRGB encode; eight draws a frame. A failed allocation falls
+  back to the plain render once, loudly.
+- **Atmosphere** — `THREE.Fog` replaced by depth fog read from the scene target's depth texture,
+  plus two volumetric cones (key and brazier) marched in view space with drifting noise, adaptive
+  steps 24 down to a floor of 12, the key cone shadow-aware so dummies and the hero cut holes in it.
+- **Image** — half-size separable bloom with the threshold converted from display to linear;
+  tilt-shift keeping the fighting plane sharp and blurring above and below; one full-size grade
+  (exposure, contrast, saturation, temperature, tint, vignette, grain).
+- **Materials** — toon count, three bands and softness on a ramp texture rewritten in place (no
+  recompile); outline width, colour and on/off through one shared material.
+- **Lab** — 52 look controls in 8 groups from one table with bounds in `LOOK_RANGES`; single-open
+  accordion; every value saved and restored.
+- **Presets** — Bright and Gloom as complete look patches, loaded in one click. Gloom measured at
+  floor 33/255, far wall 23, dummy cloth 107, outline 27 levels under the floor.
+- **Readout** — fps and draw calls at 2 Hz from the same meter the step budget spends, and a
+  screenshot button that redraws then reads.
+- **Checks** — six commands, 354 assertions. `harness.mjs` and `bundle.check.mjs` were rebuilt this
+  phase: both now assert, and neither is a snapshot any more.
+- **Score** — $2.02, 56.3M tokens, 1,014 turns, $0.0020 a turn. [Source](./phase-2/score-e58e33f3.svg).
+  The captured cost is roughly double the $1.00 session cap; the ledger (`sessions/`) is still open.
+
+### Phase 2 carried forward
+
+- **Lighting surfaces from a beam** — the atmosphere pass lights the air, never a surface; a beam
+  that throws light on the floor or on a body is M7 work.
+- **The pillars face away from the brazier**, so their visible faces stay out of the orange. Deferred
+  with the lighting question, not a bug.
+- **Frame rate** — about 55 fps at the user's view, inside the step budget's 50–58 dead band, so the
+  march returns nothing there. Heaviest: the atmosphere march, then the tilt-shift.
+- **M7 look pass** — Bright and Gloom are lab presets, not the game's look; no shipping preset, no
+  VFX or decal atlases.
+- Block, jump and parry are still bound with no move; the second-keyboard scheme in `core/input.js`
+  is dead weight to remove at M5.
+- `origin/main` `7fa25f7` (Phaser) untouched; force-push still pending.
+

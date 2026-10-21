@@ -8,24 +8,24 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 1 — test scene, combat, mouse aim](./reports/phase-1/) |
+| Latest phase | [Phase 2 — Look lab](./reports/phase-2/) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 1 closed. M1 and M3 built; M2 is next. |
+| Status | Phase 2 closed. M1, M2 and M3 built; M4 is next. |
 
 ## Milestones
 
 ```mermaid
 flowchart LR
   M1["M1 room, camera, movement<br/>done"] --> M3["M3 attacks and hit feel<br/>done"]
-  M3 --> M2["M2 Look lab<br/>next"]
-  M2 --> M4["M4 enemies and hazards"]
+  M3 --> M2["M2 Look lab<br/>done"]
+  M2 --> M4["M4 enemies and hazards<br/>next"]
   M4 --> M5["M5 heroes, co-op, moves"]
   M5 --> M6["M6 models and animation"]
   M6 --> M7["M7 effects and final look"]
 ```
 
-M3 was built before M2 so combat could be felt first; the Look lab also picks up the
-frame-rate/draw-call readout and the screenshot button. Per-milestone checks live in
+M3 was built before M2 so combat could be felt first, and M2 followed with the frame-rate /
+draw-call readout and the screenshot button it had been parked with. Per-milestone checks live in
 [the build plan](./SPEC.md#test-scene-build-plan).
 
 ## Run
@@ -68,11 +68,13 @@ src/                  ES modules, all tunables in config.js
   camera/             rig, follow, free-fly
   characters/         hero body, Vagrant stats
   combat/             move framework, moveset, hitboxes, resolve
-  core/               devices, input, aim, time, hitstop, settings
-  lights/             key and fill
+  core/               devices, input, aim, time, hitstop, settings, patch, fps
+  lights/             key, fill and brazier, all live from the panel
   render/             toon and outline materials, primitives, stage
+    passes/           post chain: atmosphere, bloom, tilt-shift, grade
+    post.js           the chain's order; the only canvas writer
   shaders/            slash, dust, outline GLSL
-  ui/                 panel, fields, presets, lab
+  ui/                 panel, fields, presets, lab, hud
   vfx/                slashes, dust, damage numbers, flash
   world/              room, collision
 assets/<character>/   reference views, then models; assets/room/ for props
@@ -87,6 +89,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | Phase | What it built | Report | End of phase |
 | --- | --- | --- | --- |
 | 1 | M1 scene, M3 combat and hit feel, mouse aim | [report](./reports/phase-1/) | [commits](./reports/README.md#phase-1) |
+| 2 | M2 Look lab: post chain, atmosphere, bloom, tilt-shift, grade, panel and presets | [report](./reports/phase-2/) | [commits](./reports/README.md#phase-2) |
 
 ## Notes
 
