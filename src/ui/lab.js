@@ -14,7 +14,7 @@ const MOVES = [
   ['Dash-strike', 'special'],
 ];
 
-export function createLab({ cameras, freefly, dummies }) {
+export function createLab({ cameras, freefly, dummies, post }) {
   const panel = createPanel('Tuning lab · M3');
   onConfigChange(stash);
 
@@ -118,11 +118,69 @@ export function createLab({ cameras, freefly, dummies }) {
     toggle({ label: 'Show hitboxes', path: 'combat.hitboxDisplay' }),
   );
 
-  // The first look control: the rest of the Look lab arrives with the post chain's own passes.
+  // The first look controls: the rest arrive as each post pass lands.
+  const shafts = panel.group('Look · shafts');
+  const stepsNote = note('March 24 steps', 'status');
+  shafts.add(
+    slider({ label: 'Key shaft strength', path: 'post.shafts.keyStrength', min: 0, max: 1, step: 0.01 }),
+    slider({ label: 'Key shaft width (deg)', path: 'post.shafts.keyAngle', min: 1, max: 40, step: 0.5, decimals: 1 }),
+    slider({ label: 'Key shaft reach (m)', path: 'post.shafts.keyReach', min: 4, max: 60, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier shaft strength', path: 'post.shafts.brazierStrength', min: 0, max: 1, step: 0.01 }),
+    slider({ label: 'Brazier shaft width (deg)', path: 'post.shafts.brazierAngle', min: 1, max: 40, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier shaft reach (m)', path: 'post.shafts.brazierReach', min: 1, max: 20, step: 0.1, decimals: 1 }),
+    slider({ label: 'Brazier shaft tilt (deg)', path: 'post.shafts.brazierTilt', min: 0, max: 90, step: 1 }),
+    slider({ label: 'Brazier lean toward x', path: 'post.shafts.brazierAim.0', min: -12, max: 12, step: 0.2, decimals: 1 }),
+    slider({ label: 'Brazier lean toward z', path: 'post.shafts.brazierAim.1', min: -12, max: 12, step: 0.2, decimals: 1 }),
+    slider({ label: 'Shaft shadows', path: 'post.shafts.shadow', min: 0, max: 1, step: 0.01 }),
+    slider({ label: 'Shaft noise scale', path: 'post.shafts.noiseScale', min: 0, max: 4, step: 0.05 }),
+    slider({ label: 'Shaft drift speed', path: 'post.shafts.noiseSpeed', min: 0, max: 3, step: 0.05 }),
+    stepsNote,
+    note('Strength 0 on both removes the cones; fog stays. Width is the cone half-angle, so wide is a pool and narrow is a beam. Shaft shadows let a dummy or the hero cut the key beam; 0 is pure air light.'),
+  );
+
   panel.group('Look · fog').add(
     slider({ label: 'Fog density', path: 'room.fogDensity', min: 0, max: 0.2, step: 0.002, decimals: 3 }),
-    note('Haze starts 1/density metres out, full at twice that. 0 removes the pass.'),
+    note('Haze starts 1/density metres out, full at twice that. 0 leaves the cones, if any, alone on the frame.'),
   );
+
+  panel.group('Look · bloom').add(
+    slider({ label: 'Bloom strength', path: 'post.bloom.strength', min: 0, max: 2, step: 0.01, decimals: 2 }),
+    slider({ label: 'Bloom threshold (display)', path: 'post.bloom.threshold', min: 0, max: 1.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Bloom radius (% of frame)', path: 'post.bloom.radius', min: 0, max: 8, step: 0.1, decimals: 1 }),
+    note('Threshold is the luma that counts as bright, radius is in half-size texels: 1 is a tight edge glow, 8 a room-wide haze. Strength 0 removes the pass.'),
+  );
+
+  panel.group('Look · depth of field').add(
+    slider({ label: 'Sharp band height', path: 'post.dof.band', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Band centre', path: 'post.dof.centre', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Blur amount', path: 'post.dof.blur', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    note('Tilt-shift: a horizontal band at Band centre stays sharp and the frame blurs above and below it. Height 1 with centre 0.5 covers the frame and switches the pass off.'),
+  );
+
+  // The brazier is a real light as well as a cone of haze: this is what lands on a dummy's face.
+  panel.group('Look · lights').add(
+    slider({ label: 'Brazier intensity', path: 'lights.brazierIntensity', min: 0, max: 60, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier reach (m)', path: 'lights.brazierDistance', min: 1, max: 40, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier falloff', path: 'lights.brazierDecay', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Key intensity', path: 'lights.keyIntensity', min: 0, max: 6, step: 0.05, decimals: 2 }),
+    slider({ label: 'Key light x (m)', path: 'lights.keyPosition.0', min: -26, max: 0, step: 0.5, decimals: 1 }),
+    slider({ label: 'Key light y (m)', path: 'lights.keyPosition.1', min: 4, max: 32, step: 0.5, decimals: 1 }),
+    slider({ label: 'Key light z (m)', path: 'lights.keyPosition.2', min: -26, max: 0, step: 0.5, decimals: 1 }),
+    slider({ label: 'Ambient (hemi)', path: 'lights.hemiIntensity', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    note('Falloff is the exponent in intensity/d^decay: 2 is a lamp, 1 a slow wash that reaches the back wall. The key light stays aimed at the room centre, so its beam starts wherever you put it.'),
+  );
+
+  // The step count the march settled on, read off the chain twice a second.
+  if (post) {
+    setInterval(() => {
+      const count = post.steps;
+      const floor = post.stepFloor;
+      const fps = Math.round(post.fps || 0);
+      const label = `March ${count} steps · ${fps} fps`;
+      stepsNote.textContent = count <= floor ? `${label} · floor` : label;
+      stepsNote.style.color = count <= floor ? '#e0a34a' : '';
+    }, 250);
+  }
 
   panel.group('Effects').add(
     toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),

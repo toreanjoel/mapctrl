@@ -6,6 +6,7 @@ import { createDevices } from './core/devices.js';
 import { createPlayerInput } from './core/input.js';
 import { createAim } from './core/aim.js';
 import { createClock } from './core/time.js';
+import { createFpsMeter } from './core/fps.js';
 import { createHitstop } from './core/hitstop.js';
 import { createLights } from './lights/lights.js';
 import { createRoom } from './world/room.js';
@@ -32,12 +33,12 @@ import { restore } from './core/settings.js';
 restore();
 
 const stage = createStage(document.getElementById('app'));
-const post = createPost({ renderer: stage.renderer, scene: stage.scene });
+const lights = createLights(stage.scene);
+const post = createPost({ renderer: stage.renderer, scene: stage.scene, lights });
 const cameras = createCameraRig();
 stage.onResize((width, height) => cameras.resize(width, height));
 stage.onResize((width, height) => post.resize(width, height));
 
-createLights(stage.scene);
 stage.scene.add(createRoom());
 
 const dummies = createDummies(stage.scene);
@@ -52,8 +53,9 @@ const resolver = createResolver({ hitstop, shake, numbers });
 const clock = createClock();
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
-const lab = createLab({ cameras, freefly, dummies });
+const lab = createLab({ cameras, freefly, dummies, post });
 const hud = createHud();
+const fpsMeter = createFpsMeter();
 
 const players = CFG.players.map((entry, index) => {
   const color = index === 0 ? PALETTE.reserved.p1 : PALETTE.reserved.p2;
@@ -137,5 +139,6 @@ stage.start(() => {
   }
 
   hud.update(lead, players[0].aim.mode, dummies.readout(), hitstop.active);
-  post.render(cameras.active());
+  lights.sync();
+  post.render(cameras.active(), fpsMeter.sample());
 });

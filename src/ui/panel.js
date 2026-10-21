@@ -22,6 +22,7 @@ export function createPanel(title) {
   document.body.append(root);
 
   const syncers = [];
+  const sections = [];
 
   function toggle(force) {
     const closed = force ?? !root.classList.contains('closed');
@@ -29,7 +30,8 @@ export function createPanel(title) {
     fold.textContent = closed ? '+' : '–';
   }
 
-  // Adds a titled group; groups are open by default and fold independently.
+  // Adds a titled group. Groups open one at a time: opening one closes the rest, so the
+  // panel never grows past a few screens while a value is being tuned.
   function group(label, options = {}) {
     const section = document.createElement('section');
     section.className = 'group';
@@ -41,14 +43,28 @@ export function createPanel(title) {
     const content = document.createElement('div');
     content.className = 'content';
 
-    if (options.open === false) section.classList.add('closed');
-    head.addEventListener('click', () => section.classList.toggle('closed'));
+    const entry = {
+      element: section,
+      isOpen: () => !section.classList.contains('closed'),
+      setOpen(open) {
+        section.classList.toggle('closed', !open);
+      },
+    };
 
+    head.addEventListener('click', () => {
+      const open = !entry.isOpen();
+      if (open) for (const other of sections) other.setOpen(false);
+      entry.setOpen(open);
+    });
+
+    if (options.open !== true) section.classList.add('closed');
+
+    sections.push(entry);
     section.append(head, content);
     body.append(section);
 
     return {
-      element: section,
+      ...entry,
       add(...nodes) {
         for (const node of nodes) {
           if (node?.sync) syncers.push(node.sync);

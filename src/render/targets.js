@@ -1,6 +1,6 @@
 // The post chain's offscreen buffers: one full-size scene target carrying depth for the atmosphere
-// and tilt-shift passes, one full-size colour buffer for the passes that read the whole frame, and
-// one half-size buffer for bloom and tilt-shift. Rebuilt in place on resize.
+// pass, two full-size colour buffers because a full-size pass reads one and writes the other, and one
+// half-size buffer for bloom. Rebuilt in place on resize.
 
 import * as THREE from 'three';
 
@@ -16,11 +16,14 @@ export function createTargets() {
     samples: 4,
   });
   const full = new THREE.WebGLRenderTarget(1, 1);
+  // A second full-size buffer: haze reads the frame and writes it back, and a target cannot be both.
+  const fullB = new THREE.WebGLRenderTarget(1, 1);
   const half = new THREE.WebGLRenderTarget(1, 1);
 
   return {
     scene,
     full,
+    fullB,
     half,
     width: 1,
     height: 1,
@@ -34,6 +37,7 @@ export function createTargets() {
       this.halfHeight = postHalfSize(this.height);
       scene.setSize(this.width, this.height);
       full.setSize(this.width, this.height);
+      fullB.setSize(this.width, this.height);
       half.setSize(this.halfWidth, this.halfHeight);
       const depth = scene.depthTexture;
       if (depth) {
@@ -44,7 +48,7 @@ export function createTargets() {
     },
 
     dispose() {
-      for (const target of [scene, full, half]) {
+      for (const target of [scene, full, fullB, half]) {
         target.depthTexture?.dispose?.();
         target.dispose();
       }

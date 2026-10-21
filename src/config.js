@@ -188,11 +188,74 @@ export const CFG = {
   toon: { bands: [0.42, 0.72, 1.0] },
   outline: { px: 2.5 },
 
+  // The chain's own knobs. Nothing here reaches a material: render/post.js and its passes read it.
+  post: {
+    // Volumetric cones: one from the brazier, one from the key light, marched against the depth
+    // texture. Strengths are per emitter; steps is where the march starts and stepFloor is the clamp
+    // post.js never drops below (under 12 the cones shimmer).
+    shafts: {
+      keyStrength: 0.5,
+      brazierStrength: 0.9,
+      keyColor: '#CFE0FF',
+      brazierColor: '#FFB066',
+      brazierPosition: [-5.5, 1.2, -6],
+      // Half-angles in degrees, so the panel can widen the beam: 7 deg pools a 3 m disc on the floor
+      // from the key light 24 m out, 22 deg lifts a soft column from the brazier to the top of the wall.
+      keyAngle: 7,
+      brazierAngle: 22,
+      // Degrees off vertical. 0 is a column straight up, which reads as a lamp on a stick; the lean is
+      // spent towards brazierAim, so 32 spills the glow over the dummies instead of over the room centre.
+      brazierTilt: 32,
+      // The floor point the brazier's cone leans towards, as [x, z]. It sits on the dummy line at
+      // x = -8.6, which is the only surface the orange is there to light.
+      brazierAim: [-8.6, 0],
+      // Metres from the emitter. The brazier's stops at the north wall's height rather than fading
+      // out in the void above it.
+      keyReach: 40,
+      brazierReach: 4.6,
+      // How much the key light's shadow map blocks the cone: 0 is pure air light, 1 lets a dummy or
+      // the hero cut a hole in the beam.
+      shadow: 0.85,
+      noiseScale: 1.4,
+      noiseSpeed: 0.6,
+      steps: 24,
+      stepFloor: 12,
+    },
+
+    // Bloom: the bright cores of the frame spill into a halo drawn at half size. threshold is the
+    // DISPLAY brightness that counts as bright, 0–2, not a linear value: the frame inside the chain is
+    // linear, where the room's brightest large surface is 0.065 (display 0.28), so a threshold meant as
+    // display has to be converted before the shader sees it. 0.3 sits just above the wall caps, so the
+    // glow, the hero and the dummies spill and the flat floor does not. strength is how much halo lands
+    // on the frame, radius how wide it is as a percent of the frame height. Strength 0 drops the pass.
+    bloom: {
+      threshold: 0.3,
+      strength: 0.45,
+      radius: 3,
+    },
+
+    // Tilt-shift depth of field: a sharp band across the middle, blur above and below it. band is the
+    // sharp height as a fraction of the frame, centre where it sits (0.5 is the middle), blur how wide
+    // the defocus reaches. Blur 0, or a band that covers the frame, drops the pass.
+    dof: {
+      band: 0.34,
+      centre: 0.5,
+      blur: 0.55,
+    },
+  },
+
   lights: {
     keyIntensity: 2.0,
     hemiIntensity: 0.65,
     keyPosition: [-11, 18, -12],
     shadowMapSize: 2048,
+    // A real point light in the brazier bowl, so its glow lands on the dummies and the floor instead
+    // of hanging in the air as haze alone. Physical units: irradiance falls as 1/d^decay, so 24 is
+    // warm at 8 m and hot within 3 m. Distance 20 caps the reach in metres.
+    brazierIntensity: 32,
+    brazierColor: '#FFB066',
+    brazierDistance: 22,
+    brazierDecay: 1.3,
   },
 
   colors: {

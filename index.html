@@ -397,11 +397,74 @@ const CFG = {
   toon: { bands: [0.42, 0.72, 1.0] },
   outline: { px: 2.5 },
 
+  // The chain's own knobs. Nothing here reaches a material: render/post.js and its passes read it.
+  post: {
+    // Volumetric cones: one from the brazier, one from the key light, marched against the depth
+    // texture. Strengths are per emitter; steps is where the march starts and stepFloor is the clamp
+    // post.js never drops below (under 12 the cones shimmer).
+    shafts: {
+      keyStrength: 0.5,
+      brazierStrength: 0.9,
+      keyColor: '#CFE0FF',
+      brazierColor: '#FFB066',
+      brazierPosition: [-5.5, 1.2, -6],
+      // Half-angles in degrees, so the panel can widen the beam: 7 deg pools a 3 m disc on the floor
+      // from the key light 24 m out, 22 deg lifts a soft column from the brazier to the top of the wall.
+      keyAngle: 7,
+      brazierAngle: 22,
+      // Degrees off vertical. 0 is a column straight up, which reads as a lamp on a stick; the lean is
+      // spent towards brazierAim, so 32 spills the glow over the dummies instead of over the room centre.
+      brazierTilt: 32,
+      // The floor point the brazier's cone leans towards, as [x, z]. It sits on the dummy line at
+      // x = -8.6, which is the only surface the orange is there to light.
+      brazierAim: [-8.6, 0],
+      // Metres from the emitter. The brazier's stops at the north wall's height rather than fading
+      // out in the void above it.
+      keyReach: 40,
+      brazierReach: 4.6,
+      // How much the key light's shadow map blocks the cone: 0 is pure air light, 1 lets a dummy or
+      // the hero cut a hole in the beam.
+      shadow: 0.85,
+      noiseScale: 1.4,
+      noiseSpeed: 0.6,
+      steps: 24,
+      stepFloor: 12,
+    },
+
+    // Bloom: the bright cores of the frame spill into a halo drawn at half size. threshold is the
+    // DISPLAY brightness that counts as bright, 0–2, not a linear value: the frame inside the chain is
+    // linear, where the room's brightest large surface is 0.065 (display 0.28), so a threshold meant as
+    // display has to be converted before the shader sees it. 0.3 sits just above the wall caps, so the
+    // glow, the hero and the dummies spill and the flat floor does not. strength is how much halo lands
+    // on the frame, radius how wide it is as a percent of the frame height. Strength 0 drops the pass.
+    bloom: {
+      threshold: 0.3,
+      strength: 0.45,
+      radius: 3,
+    },
+
+    // Tilt-shift depth of field: a sharp band across the middle, blur above and below it. band is the
+    // sharp height as a fraction of the frame, centre where it sits (0.5 is the middle), blur how wide
+    // the defocus reaches. Blur 0, or a band that covers the frame, drops the pass.
+    dof: {
+      band: 0.34,
+      centre: 0.5,
+      blur: 0.55,
+    },
+  },
+
   lights: {
     keyIntensity: 2.0,
     hemiIntensity: 0.65,
     keyPosition: [-11, 18, -12],
     shadowMapSize: 2048,
+    // A real point light in the brazier bowl, so its glow lands on the dummies and the floor instead
+    // of hanging in the air as haze alone. Physical units: irradiance falls as 1/d^decay, so 24 is
+    // warm at 8 m and hot within 3 m. Distance 20 caps the reach in metres.
+    brazierIntensity: 32,
+    brazierColor: '#FFB066',
+    brazierDistance: 22,
+    brazierDecay: 1.3,
   },
 
   colors: {
@@ -979,6 +1042,37 @@ function createClock() {
   return { tick };
 }
 
+// src/core/fps.js
+// Rolling frame rate, measured from real timestamps rather than the slowed clock: the HUD prints it
+// and render/post.js spends it on the shaft march's step budget.
+
+function createFpsMeter({ period = 0.25 } = {}) {
+  let last = performance.now();
+  let frames = 0;
+  let elapsed = 0;
+  let value = 60;
+
+  function sample() {
+    const now = performance.now();
+    elapsed += now - last;
+    last = now;
+    frames += 1;
+    if (elapsed >= period * 1000) {
+      value = (frames * 1000) / elapsed;
+      frames = 0;
+      elapsed = 0;
+    }
+    return value;
+  }
+
+  return {
+    sample,
+    get value() {
+      return value;
+    },
+  };
+}
+
 // src/core/hitstop.js
 // Freezes the simulation for a few frames on impact while presentation keeps running.
 
@@ -1002,7 +1096,9 @@ function createHitstop() {
 }
 
 // src/lights/lights.js
-// Key light and fill for the test room; brazier lights arrive in M6.
+// Key light, fill, and the brazier's own point light. The brazier cone in
+// render/passes/atmosphere.js is haze only: it brightens the air, never a surface. The surface light
+// comes from here, off the same position, so the glow in the air and the glow on a dummy agree.
 
 function createLights(scene) {
   const key = new THREE.DirectionalLight('#CFE0FF', CFG.lights.keyIntensity);
@@ -1021,8 +1117,36 @@ function createLights(scene) {
 
   const hemi = new THREE.HemisphereLight('#8899B8', '#241F26', CFG.lights.hemiIntensity);
 
-  scene.add(key, key.target, hemi);
-  return { key, hemi };
+  // The bowl sits where the atmosphere pass marches its cone from, so there is one brazier in the
+  // room rather than two that can drift apart.
+  const brazier = new THREE.PointLight(
+    CFG.lights.brazierColor,
+    CFG.lights.brazierIntensity,
+    CFG.lights.brazierDistance,
+    CFG.lights.brazierDecay,
+  );
+
+  // The panel writes CFG and this reads it back each frame, so the brazier is live while playing.
+  function sync() {
+    const lights = CFG.lights;
+    const spot = CFG.post.shafts.brazierPosition;
+    brazier.intensity = Number(lights.brazierIntensity) || 0;
+    brazier.distance = Number(lights.brazierDistance) || 0;
+    brazier.decay = Number(lights.brazierDecay) || 0;
+    brazier.color.set(lights.brazierColor);
+    brazier.position.set(spot[0], spot[1], spot[2]);
+    key.intensity = Number(lights.keyIntensity) || 0;
+    // The atmosphere pass marches the key cone from this same position, so moving the light moves the
+    // beam with it and the two can never disagree about where the light is.
+    const at = lights.keyPosition;
+    if (Array.isArray(at) && at.length >= 3) key.position.set(at[0], at[1], at[2]);
+    hemi.intensity = Number(lights.hemiIntensity) || 0;
+  }
+
+  sync();
+
+  scene.add(key, key.target, hemi, brazier);
+  return { key, hemi, brazier, sync };
 }
 
 // src/render/toon.js
@@ -1583,8 +1707,8 @@ function createHitboxView(scene) {
 
 // src/render/targets.js
 // The post chain's offscreen buffers: one full-size scene target carrying depth for the atmosphere
-// and tilt-shift passes, one full-size colour buffer for the passes that read the whole frame, and
-// one half-size buffer for bloom and tilt-shift. Rebuilt in place on resize.
+// pass, two full-size colour buffers because a full-size pass reads one and writes the other, and one
+// half-size buffer for bloom. Rebuilt in place on resize.
 
 // Half of a size, rounded down to an even number, never below 2.
 function postHalfSize(value) {
@@ -1598,11 +1722,14 @@ function createTargets() {
     samples: 4,
   });
   const full = new THREE.WebGLRenderTarget(1, 1);
+  // A second full-size buffer: haze reads the frame and writes it back, and a target cannot be both.
+  const fullB = new THREE.WebGLRenderTarget(1, 1);
   const half = new THREE.WebGLRenderTarget(1, 1);
 
   return {
     scene,
     full,
+    fullB,
     half,
     width: 1,
     height: 1,
@@ -1616,6 +1743,7 @@ function createTargets() {
       this.halfHeight = postHalfSize(this.height);
       scene.setSize(this.width, this.height);
       full.setSize(this.width, this.height);
+      fullB.setSize(this.width, this.height);
       half.setSize(this.halfWidth, this.halfHeight);
       const depth = scene.depthTexture;
       if (depth) {
@@ -1626,7 +1754,7 @@ function createTargets() {
     },
 
     dispose() {
-      for (const target of [scene, full, half]) {
+      for (const target of [scene, full, fullB, half]) {
         target.depthTexture?.dispose?.();
         target.dispose();
       }
@@ -1635,10 +1763,11 @@ function createTargets() {
 }
 
 // src/render/passes/atmosphere.js
-// Haze by depth: the scene target's depth texture turns into view distance, and the frame fades
-// toward the room's fog colour over a near/far range set by one density value. This replaces the
-// built-in THREE.Fog, which stage.js no longer attaches, so the whole look is tunable from CFG.
-// The volumetric cones join this same shader at their own goal: fog first, cones on top.
+// Atmosphere, in one shader: haze by depth, then two volumetric cones marched over the fogged frame.
+// The scene target's depth texture turns into view distance, the frame fades toward the room's fog
+// colour over a near/far range set by one density value, and the key light and the brazier each throw
+// a cone that post.js budgets the step count for. This replaces the built-in THREE.Fog, which stage.js
+// no longer attaches, so the whole look is tunable from CFG.
 
 const atmosphereVertex = /* glsl */ `
   varying vec2 vUv;
@@ -1649,6 +1778,30 @@ const atmosphereVertex = /* glsl */ `
   }
 `;
 
+// The march runs at most this many samples per pixel; `steps` is the uniform post.js adapts, and it
+// is only ever allowed below this bound, never above it.
+const ATMOSPHERE_MAX_STEPS = 32;
+
+// How far each cone reaches from its emitter by default, in metres: CFG.post.shafts.keyReach and
+// .brazierReach override both. The key light starts 25 m out and floods the room; the brazier sits in
+// a corner and lifts a short column.
+const ATMOSPHERE_KEY_REACH = 40;
+const ATMOSPHERE_BRAZIER_REACH = 4.6;
+
+// Where a cone stops when it is seen against the background, which has no surface to stop it: far
+// enough to cross either emitter's reach and the room behind it.
+const ATMOSPHERE_SKY_REACH = 60;
+
+// The march accumulates brightness in metres of cone crossed, so one unit of strength per metre
+// would blow the frame out. This turns the integral into something a 0..1 strength can steer. The
+// result is soft-saturated before it reaches the frame, so no setting can clip a shaft to flat white.
+const ATMOSPHERE_SHAFT_SCALE = 0.6;
+
+// A cone is a point at its emitter, and a point drawn in air is a bright dot with a hard edge wherever
+// it lands on a wall. The cone fades in over this fraction of its reach instead, so it reads as haze
+// gathering away from the source rather than as a beam switched on at a spot.
+const ATMOSPHERE_APEX_FRACTION = 0.15;
+
 const atmosphereFragment = /* glsl */ `
   uniform sampler2D tColor;
   uniform sampler2D tDepth;
@@ -1657,7 +1810,40 @@ const atmosphereFragment = /* glsl */ `
   uniform float fogFar;
   uniform float cameraNear;
   uniform float cameraFar;
+  uniform mat4 cameraProjectionInverse;
+  uniform mat4 cameraWorldMatrix;
+
+  // The key light's shadow map: a sample inside a shadow adds nothing, so the beam is cut by the
+  // dummies and the hero instead of being painted over them.
+  uniform sampler2D shadowMap;
+  uniform mat4 shadowMatrix;
+  uniform float shadowStrength;
+
+  uniform int steps;
+  uniform float time;
+  uniform float shaftScale;
+
+  uniform vec3 keyOrigin;
+  uniform vec3 keyAxis;
+  uniform vec3 keyColor;
+  uniform float keyTan;
+  uniform float keyStrength;
+  uniform float keyReach;
+
+  uniform vec3 brazierOrigin;
+  uniform vec3 brazierAxis;
+  uniform vec3 brazierColor;
+  uniform float brazierTan;
+  uniform float brazierStrength;
+  uniform float brazierReach;
+
+  uniform float noiseScale;
+  uniform float noiseSpeed;
+
   varying vec2 vUv;
+
+  const int ATMOSPHERE_MAX_STEPS = ${ATMOSPHERE_MAX_STEPS};
+  const float ATMOSPHERE_SKY_REACH = ${ATMOSPHERE_SKY_REACH.toFixed(1)};
 
   // The depth texture holds gl_FragCoord.z. Undo the projection to get the view distance: the same
   // depth THREE.Fog measured, so the haze lands where the built-in fog used to.
@@ -1666,15 +1852,101 @@ const atmosphereFragment = /* glsl */ `
     return (2.0 * cameraNear * cameraFar) / (cameraFar + cameraNear - ndc * (cameraFar - cameraNear));
   }
 
+  // The view-space direction of this pixel's ray, scaled so its z is -1: a point at view distance s
+  // along it is ray * s, which is exactly what the depth texture reports. Un-projecting the near plane
+  // alone gives a point at z = -cameraNear, not a direction: scaling it by -z is what makes the march
+  // reach the room instead of stopping a few centimetres in front of the camera.
+  vec3 atmosphereRay(vec2 uv) {
+    vec4 clip = vec4(uv * 2.0 - 1.0, -1.0, 1.0);
+    vec4 view = cameraProjectionInverse * clip;
+    vec3 point = view.xyz / view.w;
+    return point / max(-point.z, 0.000001);
+  }
+
+  // 1 on the cone's axis, falling to 0 at its skin, fading in from the emitter and out over its reach.
+  float atmosphereCone(vec3 point, vec3 origin, vec3 axis, float tanAngle, float reach) {
+    vec3 delta = point - origin;
+    float along = dot(delta, axis);
+    if (along <= 0.0 || along >= reach) return 0.0;
+    float radius = along * tanAngle;
+    float radial = length(delta - axis * along);
+    float edge = 1.0 - radial / max(radius, 0.0001);
+    if (edge <= 0.0) return 0.0;
+    float apex = smoothstep(0.0, reach * ${ATMOSPHERE_APEX_FRACTION}, along);
+    return edge * edge * (1.0 - along / reach) * apex;
+  }
+
+  // Smooth, cheap, and drifting with time: the cone's edges move instead of sitting still.
+  float atmosphereNoise(vec3 point, float scale, float t) {
+    float a = sin(point.x * scale + t);
+    float b = sin(point.y * scale * 1.31 - t * 0.7);
+    float c = sin(point.z * scale * 0.93 + t * 0.53);
+    return 0.55 + 0.45 * a * b * c;
+  }
+
+  // Whether the key light reaches this point of the beam, as 0 or 1. The shadow map holds depth packed
+  // into RGBA, the way three writes it, so the lookup unpacks with the same dot the built-in materials
+  // use. Outside the light's box, or with shadows off, everything is lit.
+  float atmosphereLit(vec3 viewPoint) {
+    if (shadowStrength <= 0.0) return 1.0;
+    vec4 coord = shadowMatrix * (cameraWorldMatrix * vec4(viewPoint, 1.0));
+    vec3 shadow = coord.xyz / coord.w;
+    if (shadow.x < 0.0 || shadow.x > 1.0 || shadow.y < 0.0 || shadow.y > 1.0 || shadow.z < 0.0 || shadow.z > 1.0) {
+      return 1.0;
+    }
+    vec4 packed = texture2D(shadowMap, shadow.xy);
+    float stored = dot(packed, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
+    float lit = step(shadow.z - 0.0012, stored);
+    return mix(1.0, lit, shadowStrength);
+  }
+
   void main() {
     vec4 color = texture2D(tColor, vUv);
     float depth = texture2D(tDepth, vUv).x;
     float fog = 0.0;
-    // Depth 1.0 is nothing drawn: the background keeps the colour stage.js gave it.
-    if (depth < 1.0) {
-      fog = clamp((atmosphereViewDepth(depth) - fogNear) / max(fogFar - fogNear, 0.001), 0.0, 1.0);
+    // A drawn pixel ends where its surface is; the background is nothing drawn, so a cone in front of
+    // it marches to a fixed distance instead and the beam still shows against the void.
+    float span = depth < 1.0 ? atmosphereViewDepth(depth) : ATMOSPHERE_SKY_REACH;
+    // Zero density leaves near and far equal, and no fog at all. The background keeps stage.js's colour.
+    if (depth < 1.0 && fogFar > fogNear) {
+      fog = clamp((span - fogNear) / max(fogFar - fogNear, 0.001), 0.0, 1.0);
     }
-    gl_FragColor = vec4(mix(color.rgb, fogColor, fog), color.a);
+    vec3 result = mix(color.rgb, fogColor, fog);
+
+    if (keyStrength > 0.0 || brazierStrength > 0.0) {
+      vec3 ray = atmosphereRay(vUv);
+      float key = 0.0;
+      float brazier = 0.0;
+
+      if (steps < 8) {
+        // Under the floor the march shimmers more than it explains: one additive sample keeps the
+        // cone on screen and the frame drawing.
+        vec3 mid = ray * span * 0.5;
+        float noise = atmosphereNoise(mid, noiseScale, time * noiseSpeed);
+        key = atmosphereCone(mid, keyOrigin, keyAxis, keyTan, keyReach) * noise * span * atmosphereLit(mid);
+        brazier = atmosphereCone(mid, brazierOrigin, brazierAxis, brazierTan, brazierReach) * noise * span;
+      } else {
+        float stepSize = span / float(steps);
+        // A per-pixel offset breaks the banding that even steps leave behind.
+        float jitter = atmosphereNoise(ray * span, noiseScale * 4.0, time * noiseSpeed) * stepSize;
+        for (int i = 0; i < ATMOSPHERE_MAX_STEPS; i++) {
+          if (i >= steps) break;
+          vec3 samplePoint = ray * (float(i) * stepSize + jitter);
+          float noise = atmosphereNoise(samplePoint, noiseScale, time * noiseSpeed);
+          key += atmosphereCone(samplePoint, keyOrigin, keyAxis, keyTan, keyReach) * noise * stepSize
+            * atmosphereLit(samplePoint);
+          brazier += atmosphereCone(samplePoint, brazierOrigin, brazierAxis, brazierTan, brazierReach) * noise * stepSize;
+        }
+      }
+
+      // Soft saturation, not a straight add: however far the ray runs through a cone the light it
+      // adds approaches its colour and never clips, so a wide beam cannot turn the floor flat white.
+      float keyAmount = 1.0 - exp(-key * keyStrength * shaftScale);
+      float brazierAmount = 1.0 - exp(-brazier * brazierStrength * shaftScale);
+      result += keyColor * keyAmount + brazierColor * brazierAmount;
+    }
+
+    gl_FragColor = vec4(result, color.a);
   }
 `;
 
@@ -1700,6 +1972,124 @@ function atmosphereFogAmount(distance, density) {
   return Math.min(1, Math.max(0, (distance - near) / (far - near)));
 }
 
+// A world point in the camera's space, where the shader marches. A camera matrix is a rotation plus a
+// translation, so points carry the translation and directions do not.
+function atmosphereViewPoint(world, matrixWorldInverse) {
+  const [x, y, z] = world;
+  if (!matrixWorldInverse) return { x, y, z };
+  const e = matrixWorldInverse.elements;
+  return {
+    x: e[0] * x + e[4] * y + e[8] * z + e[12],
+    y: e[1] * x + e[5] * y + e[9] * z + e[13],
+    z: e[2] * x + e[6] * y + e[10] * z + e[14],
+  };
+}
+
+function atmosphereViewDirection(world, matrixWorldInverse) {
+  const [x, y, z] = world;
+  let dir = { x, y, z };
+  if (matrixWorldInverse) {
+    const e = matrixWorldInverse.elements;
+    dir = {
+      x: e[0] * x + e[4] * y + e[8] * z,
+      y: e[1] * x + e[5] * y + e[9] * z,
+      z: e[2] * x + e[6] * y + e[10] * z,
+    };
+  }
+  const length = Math.hypot(dir.x, dir.y, dir.z) || 1;
+  return { x: dir.x / length, y: dir.y / length, z: dir.z / length };
+}
+
+// The shader's ray step, in JavaScript: the near-plane point a projection inverse gives back, scaled
+// so its z is -1. A sample at view distance s is then ray * s, the distance the depth texture reports.
+function atmosphereRayDirection(viewPoint) {
+  const z = Number(viewPoint?.z);
+  if (!Number.isFinite(z) || z >= 0) return { x: 0, y: 0, z: -1 };
+  const scale = 1 / Math.max(-z, 0.000001);
+  return { x: viewPoint.x * scale, y: viewPoint.y * scale, z: -1 };
+}
+
+// The shader's cone field in JavaScript: 1 on the axis, 0 outside the skin, fading in from the apex
+// and out over the reach.
+function atmosphereConeAmount(point, origin, axis, tanAngle, reach) {
+  const dx = point.x - origin.x;
+  const dy = point.y - origin.y;
+  const dz = point.z - origin.z;
+  const along = dx * axis.x + dy * axis.y + dz * axis.z;
+  if (along <= 0 || along >= reach) return 0;
+  const radius = along * tanAngle;
+  const rx = dx - axis.x * along;
+  const ry = dy - axis.y * along;
+  const rz = dz - axis.z * along;
+  const edge = 1 - Math.hypot(rx, ry, rz) / Math.max(radius, 0.0001);
+  if (edge <= 0) return 0;
+  return edge * edge * (1 - along / reach) * atmosphereSmoothstep(0, reach * ATMOSPHERE_APEX_FRACTION, along);
+}
+
+// The shader's smoothstep, in JavaScript, so the checks see the apex fade the frame does.
+function atmosphereSmoothstep(edge0, edge1, x) {
+  if (edge1 <= edge0) return x < edge0 ? 0 : 1;
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+// The shader's drifting noise, in JavaScript: runs 0.1 to 1, so a cone is never flat.
+function atmosphereNoiseAmount(point, scale, time) {
+  const a = Math.sin(point.x * scale + time);
+  const b = Math.sin(point.y * scale * 1.31 - time * 0.7);
+  const c = Math.sin(point.z * scale * 0.93 + time * 0.53);
+  return 0.55 + 0.45 * a * b * c;
+}
+
+function atmosphereShaftStrength(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+// How much of the key light's shadow map the march respects, 0..1, clamped where the pass can read it.
+function atmosphereShadowStrength(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.min(1, Math.max(0, number));
+}
+
+// Metres from an emitter to the end of its cone, never behind the emitter itself.
+function atmosphereReach(value, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return Number(fallback) || 0;
+  return number;
+}
+
+// The brazier's cone axis in world space: up, leaning by tiltDeg towards the aim point on the floor.
+// Tilt 0 is a column straight up, which reads as a lamp on a stick and never crosses a fighter; the lean
+// is spent towards CFG.post.shafts.brazierAim, so it can point over the dummies rather than over the
+// room centre. Aiming at the room centre used to push the beam away from the only things it lights.
+function atmosphereBrazierAxis(position, tiltDeg, aim) {
+  const tilt = ((Number(tiltDeg) || 0) * Math.PI) / 180;
+  const x = Number(position?.[0]) || 0;
+  const z = Number(position?.[2]) || 0;
+  const ax = Number(aim?.[0]);
+  const az = Number(aim?.[1]);
+  const dx = Number.isFinite(ax) ? ax - x : -x;
+  const dz = Number.isFinite(az) ? az - z : -z;
+  const flat = Math.hypot(dx, dz);
+  if (!flat) return [0, 1, 0];
+  const lean = Math.sin(tilt);
+  return [(dx / flat) * lean, Math.cos(tilt), (dz / flat) * lean];
+}
+
+// The shader's soft saturation in JavaScript: the light a beam adds, given how much cone the ray
+// crossed. It approaches the colour's own value and never exceeds it, however wide the beam.
+function atmosphereShaftAmount(integral, strength, scale = ATMOSPHERE_SHAFT_SCALE) {
+  const light = Math.max(0, Number(integral) || 0) * atmosphereShaftStrength(strength) * (Number(scale) || 0);
+  return 1 - Math.exp(-light);
+}
+
+// The cone branch runs only while one emitter has strength; with both at zero, fog alone is left.
+function atmosphereShaftActive(shafts = CFG.post?.shafts ?? {}) {
+  return atmosphereShaftStrength(shafts.keyStrength) > 0 || atmosphereShaftStrength(shafts.brazierStrength) > 0;
+}
+
 function createAtmospherePass() {
   const uniforms = {
     tColor: { value: null },
@@ -1709,6 +2099,28 @@ function createAtmospherePass() {
     fogFar: { value: 1 },
     cameraNear: { value: 0.1 },
     cameraFar: { value: 400 },
+    cameraProjectionInverse: { value: new THREE.Matrix4() },
+    cameraWorldMatrix: { value: new THREE.Matrix4() },
+    shadowMap: { value: null },
+    shadowMatrix: { value: new THREE.Matrix4() },
+    shadowStrength: { value: 0 },
+    steps: { value: CFG.post.shafts.steps },
+    time: { value: 0 },
+    shaftScale: { value: ATMOSPHERE_SHAFT_SCALE },
+    keyOrigin: { value: new THREE.Vector3() },
+    keyAxis: { value: new THREE.Vector3(0, -1, 0) },
+    keyColor: { value: new THREE.Color(CFG.post.shafts.keyColor) },
+    keyTan: { value: Math.tan((CFG.post.shafts.keyAngle * Math.PI) / 180) },
+    keyStrength: { value: 0 },
+    keyReach: { value: CFG.post.shafts.keyReach ?? ATMOSPHERE_KEY_REACH },
+    brazierOrigin: { value: new THREE.Vector3() },
+    brazierAxis: { value: new THREE.Vector3(0, 1, 0) },
+    brazierColor: { value: new THREE.Color(CFG.post.shafts.brazierColor) },
+    brazierTan: { value: Math.tan((CFG.post.shafts.brazierAngle * Math.PI) / 180) },
+    brazierStrength: { value: 0 },
+    brazierReach: { value: CFG.post.shafts.brazierReach ?? ATMOSPHERE_BRAZIER_REACH },
+    noiseScale: { value: CFG.post.shafts.noiseScale },
+    noiseSpeed: { value: CFG.post.shafts.noiseSpeed },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -1719,9 +2131,9 @@ function createAtmospherePass() {
     depthWrite: false,
   });
 
-  // Zero density is no haze at all, so the whole pass is skipped rather than drawing a no-op.
+  // No haze and no cone is no pass at all: skipped whole rather than drawn as a no-op.
   function enabled() {
-    return Number(CFG.room.fogDensity) > 0;
+    return Number(CFG.room.fogDensity) > 0 || atmosphereShaftActive();
   }
 
   function bind({ color, depth }) {
@@ -1729,28 +2141,382 @@ function createAtmospherePass() {
     uniforms.tDepth.value = depth;
   }
 
+  // The adaptive count lives in post.js; the pass only wears the number it is handed.
+  function setSteps(count) {
+    uniforms.steps.value = Math.max(0, Math.round(Number(count) || 0));
+  }
+
   // Read the live values and the camera every frame; the pass never writes CFG.
-  function update(camera) {
+  function update(camera, time = 0, lights = null) {
     const range = atmosphereFogRange(CFG.room.fogDensity);
     uniforms.fogNear.value = range.near;
     uniforms.fogFar.value = range.far;
     uniforms.fogColor.value.set(CFG.room.fogColor);
-    if (camera) {
-      uniforms.cameraNear.value = camera.near ?? 0.1;
-      uniforms.cameraFar.value = camera.far ?? 400;
+    uniforms.time.value = time;
+
+    const shafts = CFG.post.shafts;
+    uniforms.keyStrength.value = atmosphereShaftStrength(shafts.keyStrength);
+    uniforms.brazierStrength.value = atmosphereShaftStrength(shafts.brazierStrength);
+    uniforms.keyColor.value.set(shafts.keyColor);
+    uniforms.brazierColor.value.set(shafts.brazierColor);
+    uniforms.keyTan.value = Math.tan((Number(shafts.keyAngle) * Math.PI) / 180);
+    uniforms.brazierTan.value = Math.tan((Number(shafts.brazierAngle) * Math.PI) / 180);
+    uniforms.keyReach.value = atmosphereReach(shafts.keyReach, ATMOSPHERE_KEY_REACH);
+    uniforms.brazierReach.value = atmosphereReach(shafts.brazierReach, ATMOSPHERE_BRAZIER_REACH);
+    uniforms.noiseScale.value = Number(shafts.noiseScale) || 0;
+    uniforms.noiseSpeed.value = Number(shafts.noiseSpeed) || 0;
+    uniforms.shadowStrength.value = atmosphereShadowStrength(shafts.shadow);
+
+    // No shadow map yet (the first frame, or a light without castShadow) means nothing blocks a
+    // beam; the pass stays on rather than vanishing.
+    const shadow = lights?.key?.shadow;
+    const map = shadow?.map?.texture ?? null;
+    uniforms.shadowMap.value = map;
+    if (map && shadow.matrix) uniforms.shadowMatrix.value.copy(shadow.matrix);
+    if (!map) uniforms.shadowStrength.value = 0;
+
+    if (!camera) return;
+    uniforms.cameraNear.value = camera.near ?? 0.1;
+    uniforms.cameraFar.value = camera.far ?? 400;
+    if (camera.projectionMatrixInverse) uniforms.cameraProjectionInverse.value = camera.projectionMatrixInverse;
+    if (camera.matrixWorld) uniforms.cameraWorldMatrix.value.copy(camera.matrixWorld);
+
+    // Emitters are marched in view space, so their world placement is mapped once a frame here
+    // rather than per pixel in the shader.
+    const matrix = camera.matrixWorldInverse ?? null;
+    const key = CFG.lights.keyPosition;
+    uniforms.keyOrigin.value.copy(atmosphereViewPoint(key, matrix));
+    uniforms.keyAxis.value.copy(atmosphereViewDirection([-key[0], -key[1], -key[2]], matrix));
+    const brazier = shafts.brazierPosition;
+    uniforms.brazierOrigin.value.copy(atmosphereViewPoint(brazier, matrix));
+    uniforms.brazierAxis.value.copy(
+      atmosphereViewDirection(atmosphereBrazierAxis(brazier, shafts.brazierTilt, shafts.brazierAim), matrix),
+    );
+  }
+
+  return { name: 'atmosphere', material, uniforms, bind, update, enabled, setSteps };
+}
+
+// src/render/passes/bloom.js
+// Bloom, at half size: the bright cores of the frame are thresholded, blurred on a spiral of taps and
+// written into the half-size buffer. The chain adds that halo back over the full-size image at the end,
+// so the only thing this pass ever draws is the light that spilled off the bright parts. One draw, and
+// skipped whole while the strength is zero.
+//
+// Units matter here, and getting them wrong once made this pass draw nothing at all. The frame inside
+// the chain is LINEAR light, but a threshold read off a panel is a DISPLAY brightness: the room's
+// brightest large surface sits at 0.065 linear, which displays as 0.28. A 0.6 threshold compared
+// against linear values was four times above anything in the room, so nothing ever spilled. The
+// threshold is converted to linear before it reaches the shader, and the radius is a share of the
+// frame height rather than a pixel count, so the halo keeps its shape at any window size.
+
+// Taps per pixel on a golden-angle spiral, weighted towards the centre. Sixteen covers a halo three
+// percent of the frame wide without ringing, and stays cheap enough to run every frame at half size.
+const BLOOM_TAPS = 16;
+
+// The bright mask is a soft step, not a hard cut: a threshold with no knee puts a visible edge on every
+// highlight it crosses. In LINEAR light, so it is added to the already-converted threshold.
+const BLOOM_KNEE = 0.08;
+
+// The radius is a percentage of the half-size buffer's height: 3 draws a halo about 32 pixels across on
+// a 1080-high frame, 8 about 86. A pixel count would shrink to nothing on a small window.
+const BLOOM_MAX_RADIUS = 8;
+
+const bloomVertex = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const bloomFragment = /* glsl */ `
+  uniform sampler2D tColor;
+  uniform vec2 texel;
+  uniform float halfHeight;
+  uniform float threshold;
+  uniform float radius;
+  uniform float strength;
+  varying vec2 vUv;
+
+  float bloomLuma(vec3 color) {
+    return dot(color, vec3(0.2126, 0.7152, 0.0722));
+  }
+
+  void main() {
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    // Golden angle: consecutive taps never line up, so a dozen of them cover a disc evenly.
+    for (int i = 0; i < ${BLOOM_TAPS}; i++) {
+      float index = float(i) + 0.5;
+      float t = index / ${BLOOM_TAPS.toFixed(1)};
+      float angle = index * 2.39996323;
+      // The reach is a share of the buffer height, so the halo keeps its shape on any window.
+      float reach = sqrt(t) * radius * 0.01 * halfHeight;
+      vec2 offset = vec2(cos(angle), sin(angle)) * reach * texel;
+      // The source is full size and the target half, so a bilinear fetch at a half-texel step does the
+      // downsample on the way in and the loop never needs its own mip chain.
+      vec3 sample0 = texture2D(tColor, vUv + offset).rgb;
+      float weight = 1.0 - 0.75 * t;
+      float bright = smoothstep(threshold, threshold + ${BLOOM_KNEE.toFixed(3)}, bloomLuma(sample0));
+      sum += sample0 * bright * weight;
+      total += weight;
+    }
+    gl_FragColor = vec4(sum / max(total, 0.0001) * strength, 1.0);
+  }
+`;
+
+// Strength 0 is the pass turning itself off, not a dim halo: the chain drops it from the order whole.
+function bloomStrength(value) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+// Display brightness as the panel shows it. The shader wants it in linear light.
+function bloomThreshold(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.min(2, Math.max(0, number));
+}
+
+// The sRGB transfer, in JavaScript, so a check can compare a threshold with a measured surface.
+function bloomSRGBToLinear(value) {
+  const v = Math.max(0, value);
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+}
+
+function bloomThresholdLinear(value) {
+  return bloomSRGBToLinear(bloomThreshold(value));
+}
+
+// Percent of the half-size height, so 1 is one percent of the buffer's height.
+function bloomRadius(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return 0;
+  return Math.min(BLOOM_MAX_RADIUS, number);
+}
+
+// How far the outermost tap reaches, in half-size texels, at a given buffer height.
+function bloomReach(radius, halfHeight) {
+  return bloomRadius(radius) * 0.01 * Math.max(1, Number(halfHeight) || 1);
+}
+
+// The shader's soft step, in JavaScript: how much of a linear colour spills at a display threshold.
+function bloomBrightness(color, threshold) {
+  const luma = 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2];
+  const edge = bloomThresholdLinear(threshold);
+  return bloomSmoothstep(edge, edge + BLOOM_KNEE, luma);
+}
+
+// What a uniform patch of that colour adds to one tap: its own linear value, scaled by spill and strength.
+function bloomSpill(color, threshold, strength) {
+  const amount = bloomBrightness(color, threshold) * bloomStrength(strength);
+  return color.map((channel) => Math.max(0, channel) * amount);
+}
+
+function bloomSmoothstep(edge0, edge1, value) {
+  if (edge1 <= edge0) return value < edge0 ? 0 : 1;
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function createBloomPass() {
+  const uniforms = {
+    tColor: { value: null },
+    texel: { value: new THREE.Vector2(1, 1) },
+    halfHeight: { value: 1 },
+    threshold: { value: 0 },
+    radius: { value: 0 },
+    strength: { value: 0 },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: bloomVertex,
+    fragmentShader: bloomFragment,
+    depthTest: false,
+    depthWrite: false,
+  });
+
+  // It reads the full-size colour and writes the half-size buffer, which the chain allocates.
+  function bind({ color, sizes }) {
+    uniforms.tColor.value = color;
+    if (sizes) {
+      uniforms.texel.value.set(1 / Math.max(1, sizes.halfWidth), 1 / Math.max(1, sizes.halfHeight));
+      uniforms.halfHeight.value = Math.max(1, sizes.halfHeight);
     }
   }
 
-  return { name: 'atmosphere', material, uniforms, bind, update, enabled };
+  // Read the live values every frame; the pass never writes CFG.
+  function update() {
+    const bloom = CFG.post?.bloom ?? {};
+    uniforms.threshold.value = bloomThresholdLinear(bloom.threshold);
+    uniforms.radius.value = bloomRadius(bloom.radius);
+    uniforms.strength.value = bloomStrength(bloom.strength);
+  }
+
+  function enabled() {
+    return bloomStrength(CFG.post?.bloom?.strength) > 0;
+  }
+
+  return { name: 'bloom', material, uniforms, bind, update, enabled };
+}
+
+// src/render/passes/dof.js
+// Tilt-shift depth of field: a horizontal band across the middle of the frame stays sharp and the top
+// and the bottom blur, so the isometric fighting plane keeps its edges while the floor near the camera
+// and the far wall soften. It is a band, not a camera focus: nothing here tracks a distance, and depth
+// is not read at all. The blur taps run on the half-size grid for the price of a half-size blur, but
+// the pass writes the full frame, so the sharp band is never upscaled.
+
+// Taps per pixel on a golden-angle spiral, so a dozen cover the disc without banding into rings.
+const DOF_TAPS = 12;
+
+// Blur 1 reaches this many half-size texels, which is twice as many pixels of the frame: wide enough to
+// read as defocus and short enough not to smear the room into soup.
+const DOF_MAX_BLUR = 12;
+
+// The band's edge fades over this much of the frame height, in uv. A hard edge looks like a cut.
+const DOF_FEATHER = 0.06;
+
+const dofVertex = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const dofFragment = /* glsl */ `
+  uniform sampler2D tColor;
+  uniform vec2 texel;
+  uniform float band;
+  uniform float centre;
+  uniform float blur;
+  varying vec2 vUv;
+
+  // 0 inside the sharp band, 1 out where the frame is fully blurred, faded between the two.
+  float dofMask(float y) {
+    // Not "half": that is a reserved word in GLSL ES and would not compile.
+    float halfBand = band * 0.5;
+    float outside = abs(y - centre) - halfBand;
+    return smoothstep(0.0, ${DOF_FEATHER.toFixed(2)}, outside);
+  }
+
+  void main() {
+    vec3 sharp = texture2D(tColor, vUv).rgb;
+    float amount = dofMask(vUv.y);
+    // Inside the band there is nothing to do, and no taps are spent on pixels that stay sharp.
+    if (amount <= 0.001) {
+      gl_FragColor = vec4(sharp, 1.0);
+      return;
+    }
+    vec3 sum = sharp;
+    float total = 1.0;
+    for (int i = 0; i < ${DOF_TAPS}; i++) {
+      float index = float(i);
+      float t = (index + 0.5) / ${DOF_TAPS.toFixed(1)};
+      float angle = index * 2.39996323;
+      float reach = sqrt(t) * blur * ${DOF_MAX_BLUR.toFixed(1)};
+      vec2 offset = vec2(cos(angle), sin(angle)) * reach * texel;
+      sum += texture2D(tColor, vUv + offset).rgb;
+      total += 1.0;
+    }
+    gl_FragColor = vec4(mix(sharp, sum / total, amount), 1.0);
+  }
+`;
+
+// Height of the sharp band as a fraction of the frame, 0 (a line) to 1 (the whole height).
+function dofBand(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.min(1, Math.max(0, number));
+}
+
+// Where the band sits, 0 at the bottom of the frame and 1 at the top.
+function dofCentre(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) return 0;
+  return Math.min(1, number);
+}
+
+// 0 is a pass that does nothing at all, and the chain drops it from the order.
+function dofBlur(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) return 0;
+  return Math.min(1, number);
+}
+
+// The shader's mask in JavaScript: 0 inside the band, 1 above and below it, feathered at the edge.
+function dofBandMask(y, centre, band) {
+  const half = dofBand(band) * 0.5;
+  const outside = Math.abs(y - dofCentre(centre)) - half;
+  return dofSmoothstep(0, DOF_FEATHER, outside);
+}
+
+// A band tall enough and placed so that nothing is left blurred: the pass has no work, so it skips.
+function dofCoversFrame(centre, band) {
+  const half = dofBand(band) * 0.5;
+  const middle = dofCentre(centre);
+  return middle - half <= 0 && middle + half >= 1;
+}
+
+function dofSmoothstep(edge0, edge1, value) {
+  if (edge1 <= edge0) return value < edge0 ? 0 : 1;
+  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function createDofPass() {
+  const uniforms = {
+    tColor: { value: null },
+    texel: { value: new THREE.Vector2(1, 1) },
+    band: { value: 0 },
+    centre: { value: 0.5 },
+    blur: { value: 0 },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: dofVertex,
+    fragmentShader: dofFragment,
+    depthTest: false,
+    depthWrite: false,
+  });
+
+  // It reads and writes the full frame: the taps are spaced on the half-size grid, but the pixels the
+  // sharp band covers never leave full resolution.
+  function bind({ color, sizes }) {
+    uniforms.tColor.value = color;
+    if (sizes) uniforms.texel.value.set(1 / Math.max(1, sizes.halfWidth), 1 / Math.max(1, sizes.halfHeight));
+  }
+
+  // Read the live values every frame; the pass never writes CFG.
+  function update() {
+    const dof = CFG.post?.dof ?? {};
+    uniforms.band.value = dofBand(dof.band);
+    uniforms.centre.value = dofCentre(dof.centre);
+    uniforms.blur.value = dofBlur(dof.blur);
+  }
+
+  function enabled() {
+    const dof = CFG.post?.dof ?? {};
+    return dofBlur(dof.blur) > 0 && !dofCoversFrame(dof.centre, dof.band);
+  }
+
+  return { name: 'dof', material, uniforms, bind, update, enabled };
 }
 
 // src/render/post.js
 // The post chain: the scene renders into an offscreen target, then each pass runs in order and the
-// last one writes straight to the canvas. Today that is haze by depth and the copy; bloom,
-// tilt-shift and grade slot in between at their own goals.
+// last one writes straight to the canvas. Today that is haze and volumetric cones, bloom at half size,
+// tilt-shift depth of field, then the copy; the grade slots in before the copy at its own goal.
 
-// Pass names in the order they run. The last one draws to the canvas.
-const postOrder = ['atmosphere', 'copy'];
+// Pass names in the order they run. The last one draws to the canvas, and each pass says which buffer
+// it writes: the full frame, the half-size one, or the canvas itself.
+const postOrder = ['atmosphere', 'bloom', 'dof', 'copy'];
 
 const postCopyVertex = /* glsl */ `
   varying vec2 vUv;
@@ -1763,9 +2529,13 @@ const postCopyVertex = /* glsl */ `
 
 // The scene target holds linear values: three encodes nothing on the way into a render target, it only
 // encodes the canvas. So the copy that reaches the canvas does the same sRGB transfer a direct
-// renderer.render gets, or the frame reads dark.
+// renderer.render gets, or the frame reads dark. It is also where bloom is added back over the
+// full-size image: the halo is the only thing the bloom pass draws, and this is the one place that
+// lifts it onto the frame.
 const postCopyFragment = /* glsl */ `
   uniform sampler2D tDiffuse;
+  uniform sampler2D tBloom;
+  uniform float bloomAmount;
   varying vec2 vUv;
 
   vec3 postSRGB(vec3 value) {
@@ -1778,9 +2548,30 @@ const postCopyFragment = /* glsl */ `
 
   void main() {
     vec3 linear = max(texture2D(tDiffuse, vUv).rgb, vec3(0.0));
+    if (bloomAmount > 0.0) {
+      linear += max(texture2D(tBloom, vUv).rgb, vec3(0.0)) * bloomAmount;
+    }
     gl_FragColor = vec4(postSRGB(linear), 1.0);
   }
 `;
+
+// The march's step budget, which post.js owns: it starts at CFG's count, drops by four when the frame
+// sags, climbs back by two when there is room, and never goes under the floor.
+const POST_FPS_LOW = 50;
+const POST_FPS_HIGH = 58;
+const POST_STEP_SAMPLES = 20;
+
+function postAdaptSteps(current, fps, floor = 12, ceiling = 24) {
+  const low = Math.max(1, Math.round(Number(floor) || 12));
+  const high = Math.max(low, Math.round(Number(ceiling) || low));
+  const value = Math.min(high, Math.max(low, Math.round(Number(current) || high)));
+  let next = value;
+  if (Number.isFinite(fps) && fps > 0) {
+    if (fps < POST_FPS_LOW) next = value - 4;
+    else if (fps > POST_FPS_HIGH) next = value + 2;
+  }
+  return Math.min(high, Math.max(low, next));
+}
 
 // Full drawing-buffer pixels from a CSS window size, at the pixel ratio the stage set.
 function postBufferSize(renderer, width, height) {
@@ -1793,9 +2584,13 @@ function postBufferSize(renderer, width, height) {
   };
 }
 
-function createPost({ renderer, scene }) {
+function createPost({ renderer, scene, lights = null }) {
   const copyMaterial = new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: null } },
+    uniforms: {
+      tDiffuse: { value: null },
+      tBloom: { value: null },
+      bloomAmount: { value: 0 },
+    },
     vertexShader: postCopyVertex,
     fragmentShader: postCopyFragment,
     depthTest: false,
@@ -1803,24 +2598,45 @@ function createPost({ renderer, scene }) {
   });
 
   const atmosphere = createAtmospherePass();
+  const bloom = createBloomPass();
+  const dof = createDofPass();
 
   // Each pass brings its own material and binds the texture it reads; the chain owns the targets,
   // the quad and the order. `prepare` runs once per frame before the draw, `enabled` lets a pass
-  // skip itself whole.
+  // skip itself whole, and `writes` says which buffer it fills: 'full' the frame, 'half' the
+  // half-size one, 'canvas' the screen.
   const passes = new Map([
     ['atmosphere', {
       material: atmosphere.material,
       enabled: atmosphere.enabled,
-      prepare: atmosphere.update,
+      prepare: (camera, time) => atmosphere.update(camera, time, lights),
       bind: atmosphere.bind,
+      writes: 'full',
+    }],
+    ['bloom', {
+      material: bloom.material,
+      enabled: bloom.enabled,
+      prepare: () => bloom.update(),
+      bind: bloom.bind,
+      writes: 'half',
+    }],
+    ['dof', {
+      material: dof.material,
+      enabled: dof.enabled,
+      prepare: () => dof.update(),
+      bind: dof.bind,
+      writes: 'full',
     }],
     ['copy', {
       material: copyMaterial,
       enabled: () => true,
       prepare: null,
-      bind: ({ color }) => {
+      bind: ({ color, bloom: halo }) => {
         copyMaterial.uniforms.tDiffuse.value = color;
+        copyMaterial.uniforms.tBloom.value = halo;
+        copyMaterial.uniforms.bloomAmount.value = halo ? 1 : 0;
       },
+      writes: 'canvas',
     }],
   ]);
 
@@ -1834,6 +2650,10 @@ function createPost({ renderer, scene }) {
   let targets = null;
   let size = { width: 1, height: 1 };
   let warned = false;
+  let steps = Number(CFG.post.shafts.steps) || 24;
+  let lastFps = 0;
+  const fpsSamples = [];
+  const started = performance.now();
 
   // A target that cannot be allocated is not fatal: drop the chain and draw the plain frame.
   function fallback(error) {
@@ -1854,13 +2674,39 @@ function createPost({ renderer, scene }) {
     }
   }
 
-  function render(camera) {
+  // The step budget follows the floor and start the config names, so a preset that moves them takes
+  // effect without a reload, and the floor is never crossed whatever the frame rate says.
+  function stepRange() {
+    const shafts = CFG.post?.shafts ?? {};
+    const floor = Math.max(1, Math.round(Number(shafts.stepFloor) || 12));
+    const ceiling = Math.max(floor, Math.round(Number(shafts.steps) || 24));
+    return { floor, ceiling };
+  }
+
+  function adapt(fps) {
+    const { floor, ceiling } = stepRange();
+    steps = Math.min(ceiling, Math.max(floor, steps));
+    if (Number.isFinite(fps) && fps > 0) {
+      lastFps = fps;
+      fpsSamples.push(fps);
+    }
+    if (fpsSamples.length < POST_STEP_SAMPLES) return;
+    const average = fpsSamples.reduce((sum, value) => sum + value, 0) / fpsSamples.length;
+    fpsSamples.length = 0;
+    steps = postAdaptSteps(steps, average, floor, ceiling);
+  }
+
+  function render(camera, fps) {
     if (!targets) {
       api.mode = 'plain';
       api.chain = [];
       renderer.render(scene, camera);
       return;
     }
+
+    adapt(fps);
+    atmosphere.setSteps(steps);
+    const time = (performance.now() - started) / 1000;
 
     api.mode = 'chain';
     api.chain = [];
@@ -1869,24 +2715,34 @@ function createPost({ renderer, scene }) {
       renderer.render(scene, camera);
 
       // Everything the shaders see of this frame comes from the scene target: its colour and its
-      // depth. Intermediate passes ping-pong through the full and half buffers; the last pass, the
-      // copy, owns the canvas and the sRGB encode.
+      // depth. A pass that fills the frame takes the next of the two full-size buffers, so it never
+      // reads and writes the same one; bloom fills the half-size buffer and hands its halo to the copy,
+      // which is the last pass and owns the canvas and the sRGB encode.
       const running = postOrder.filter((name) => passes.get(name).enabled());
       const last = running[running.length - 1];
-      const between = [targets.full, targets.half];
+      const fulls = [targets.full, targets.fullB];
+      const sizes = {
+        width: targets.width,
+        height: targets.height,
+        halfWidth: targets.halfWidth,
+        halfHeight: targets.halfHeight,
+      };
       let color = targets.scene.texture;
       const depth = targets.scene.depthTexture;
-      let used = 0;
+      let halo = null;
+      let turn = 0;
 
       for (const name of running) {
         const pass = passes.get(name);
-        if (pass.prepare) pass.prepare(camera);
-        pass.bind({ color, depth });
-        const target = name === last ? null : between[used++ % between.length];
+        if (pass.prepare) pass.prepare(camera, time);
+        pass.bind({ color, depth, bloom: halo, sizes });
+        let target = null;
+        if (name !== last) target = pass.writes === 'half' ? targets.half : fulls[turn++ % fulls.length];
         quad.material = pass.material;
         renderer.setRenderTarget(target);
         renderer.render(quadScene, quadCamera);
-        if (target) color = target.texture;
+        if (pass.writes === 'half') halo = target.texture;
+        else if (target) color = target.texture;
         api.chain.push(name);
       }
     } catch (error) {
@@ -1897,7 +2753,24 @@ function createPost({ renderer, scene }) {
     }
   }
 
-  const api = { order: postOrder, chain: [], mode: 'chain', render, resize };
+  const api = {
+    order: postOrder,
+    chain: [],
+    mode: 'chain',
+    render,
+    resize,
+    // The panel prints the count the march settled on, and where the floor sits.
+    get steps() {
+      return steps;
+    },
+    get stepFloor() {
+      return stepRange().floor;
+    },
+    // The frame rate the budget is adapting to, so the panel can say why the count moved.
+    get fps() {
+      return lastFps;
+    },
+  };
 
   try {
     targets = createTargets();
@@ -2946,6 +3819,7 @@ function createPanel(title) {
   document.body.append(root);
 
   const syncers = [];
+  const sections = [];
 
   function toggle(force) {
     const closed = force ?? !root.classList.contains('closed');
@@ -2953,7 +3827,8 @@ function createPanel(title) {
     fold.textContent = closed ? '+' : '–';
   }
 
-  // Adds a titled group; groups are open by default and fold independently.
+  // Adds a titled group. Groups open one at a time: opening one closes the rest, so the
+  // panel never grows past a few screens while a value is being tuned.
   function group(label, options = {}) {
     const section = document.createElement('section');
     section.className = 'group';
@@ -2965,14 +3840,28 @@ function createPanel(title) {
     const content = document.createElement('div');
     content.className = 'content';
 
-    if (options.open === false) section.classList.add('closed');
-    head.addEventListener('click', () => section.classList.toggle('closed'));
+    const entry = {
+      element: section,
+      isOpen: () => !section.classList.contains('closed'),
+      setOpen(open) {
+        section.classList.toggle('closed', !open);
+      },
+    };
 
+    head.addEventListener('click', () => {
+      const open = !entry.isOpen();
+      if (open) for (const other of sections) other.setOpen(false);
+      entry.setOpen(open);
+    });
+
+    if (options.open !== true) section.classList.add('closed');
+
+    sections.push(entry);
     section.append(head, content);
     body.append(section);
 
     return {
-      element: section,
+      ...entry,
       add(...nodes) {
         for (const node of nodes) {
           if (node?.sync) syncers.push(node.sync);
@@ -3467,7 +4356,7 @@ const MOVES = [
   ['Dash-strike', 'special'],
 ];
 
-function createLab({ cameras, freefly, dummies }) {
+function createLab({ cameras, freefly, dummies, post }) {
   const panel = createPanel('Tuning lab · M3');
   onConfigChange(stash);
 
@@ -3571,11 +4460,69 @@ function createLab({ cameras, freefly, dummies }) {
     toggle({ label: 'Show hitboxes', path: 'combat.hitboxDisplay' }),
   );
 
-  // The first look control: the rest of the Look lab arrives with the post chain's own passes.
+  // The first look controls: the rest arrive as each post pass lands.
+  const shafts = panel.group('Look · shafts');
+  const stepsNote = note('March 24 steps', 'status');
+  shafts.add(
+    slider({ label: 'Key shaft strength', path: 'post.shafts.keyStrength', min: 0, max: 1, step: 0.01 }),
+    slider({ label: 'Key shaft width (deg)', path: 'post.shafts.keyAngle', min: 1, max: 40, step: 0.5, decimals: 1 }),
+    slider({ label: 'Key shaft reach (m)', path: 'post.shafts.keyReach', min: 4, max: 60, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier shaft strength', path: 'post.shafts.brazierStrength', min: 0, max: 1, step: 0.01 }),
+    slider({ label: 'Brazier shaft width (deg)', path: 'post.shafts.brazierAngle', min: 1, max: 40, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier shaft reach (m)', path: 'post.shafts.brazierReach', min: 1, max: 20, step: 0.1, decimals: 1 }),
+    slider({ label: 'Brazier shaft tilt (deg)', path: 'post.shafts.brazierTilt', min: 0, max: 90, step: 1 }),
+    slider({ label: 'Brazier lean toward x', path: 'post.shafts.brazierAim.0', min: -12, max: 12, step: 0.2, decimals: 1 }),
+    slider({ label: 'Brazier lean toward z', path: 'post.shafts.brazierAim.1', min: -12, max: 12, step: 0.2, decimals: 1 }),
+    slider({ label: 'Shaft shadows', path: 'post.shafts.shadow', min: 0, max: 1, step: 0.01 }),
+    slider({ label: 'Shaft noise scale', path: 'post.shafts.noiseScale', min: 0, max: 4, step: 0.05 }),
+    slider({ label: 'Shaft drift speed', path: 'post.shafts.noiseSpeed', min: 0, max: 3, step: 0.05 }),
+    stepsNote,
+    note('Strength 0 on both removes the cones; fog stays. Width is the cone half-angle, so wide is a pool and narrow is a beam. Shaft shadows let a dummy or the hero cut the key beam; 0 is pure air light.'),
+  );
+
   panel.group('Look · fog').add(
     slider({ label: 'Fog density', path: 'room.fogDensity', min: 0, max: 0.2, step: 0.002, decimals: 3 }),
-    note('Haze starts 1/density metres out, full at twice that. 0 removes the pass.'),
+    note('Haze starts 1/density metres out, full at twice that. 0 leaves the cones, if any, alone on the frame.'),
   );
+
+  panel.group('Look · bloom').add(
+    slider({ label: 'Bloom strength', path: 'post.bloom.strength', min: 0, max: 2, step: 0.01, decimals: 2 }),
+    slider({ label: 'Bloom threshold (display)', path: 'post.bloom.threshold', min: 0, max: 1.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Bloom radius (% of frame)', path: 'post.bloom.radius', min: 0, max: 8, step: 0.1, decimals: 1 }),
+    note('Threshold is the luma that counts as bright, radius is in half-size texels: 1 is a tight edge glow, 8 a room-wide haze. Strength 0 removes the pass.'),
+  );
+
+  panel.group('Look · depth of field').add(
+    slider({ label: 'Sharp band height', path: 'post.dof.band', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Band centre', path: 'post.dof.centre', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Blur amount', path: 'post.dof.blur', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    note('Tilt-shift: a horizontal band at Band centre stays sharp and the frame blurs above and below it. Height 1 with centre 0.5 covers the frame and switches the pass off.'),
+  );
+
+  // The brazier is a real light as well as a cone of haze: this is what lands on a dummy's face.
+  panel.group('Look · lights').add(
+    slider({ label: 'Brazier intensity', path: 'lights.brazierIntensity', min: 0, max: 60, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier reach (m)', path: 'lights.brazierDistance', min: 1, max: 40, step: 0.5, decimals: 1 }),
+    slider({ label: 'Brazier falloff', path: 'lights.brazierDecay', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Key intensity', path: 'lights.keyIntensity', min: 0, max: 6, step: 0.05, decimals: 2 }),
+    slider({ label: 'Key light x (m)', path: 'lights.keyPosition.0', min: -26, max: 0, step: 0.5, decimals: 1 }),
+    slider({ label: 'Key light y (m)', path: 'lights.keyPosition.1', min: 4, max: 32, step: 0.5, decimals: 1 }),
+    slider({ label: 'Key light z (m)', path: 'lights.keyPosition.2', min: -26, max: 0, step: 0.5, decimals: 1 }),
+    slider({ label: 'Ambient (hemi)', path: 'lights.hemiIntensity', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    note('Falloff is the exponent in intensity/d^decay: 2 is a lamp, 1 a slow wash that reaches the back wall. The key light stays aimed at the room centre, so its beam starts wherever you put it.'),
+  );
+
+  // The step count the march settled on, read off the chain twice a second.
+  if (post) {
+    setInterval(() => {
+      const count = post.steps;
+      const floor = post.stepFloor;
+      const fps = Math.round(post.fps || 0);
+      const label = `March ${count} steps · ${fps} fps`;
+      stepsNote.textContent = count <= floor ? `${label} · floor` : label;
+      stepsNote.style.color = count <= floor ? '#e0a34a' : '';
+    }, 250);
+  }
 
   panel.group('Effects').add(
     toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),
@@ -3715,12 +4662,12 @@ async function probeModels() {
 restore();
 
 const stage = createStage(document.getElementById('app'));
-const post = createPost({ renderer: stage.renderer, scene: stage.scene });
+const lights = createLights(stage.scene);
+const post = createPost({ renderer: stage.renderer, scene: stage.scene, lights });
 const cameras = createCameraRig();
 stage.onResize((width, height) => cameras.resize(width, height));
 stage.onResize((width, height) => post.resize(width, height));
 
-createLights(stage.scene);
 stage.scene.add(createRoom());
 
 const dummies = createDummies(stage.scene);
@@ -3735,8 +4682,9 @@ const resolver = createResolver({ hitstop, shake, numbers });
 const clock = createClock();
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
-const lab = createLab({ cameras, freefly, dummies });
+const lab = createLab({ cameras, freefly, dummies, post });
 const hud = createHud();
+const fpsMeter = createFpsMeter();
 
 const players = CFG.players.map((entry, index) => {
   const color = index === 0 ? PALETTE.reserved.p1 : PALETTE.reserved.p2;
@@ -3820,7 +4768,8 @@ stage.start(() => {
   }
 
   hud.update(lead, players[0].aim.mode, dummies.readout(), hitstop.active);
-  post.render(cameras.active());
+  lights.sync();
+  post.render(cameras.active(), fpsMeter.sample());
 });
 
 </script>
