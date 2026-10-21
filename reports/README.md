@@ -25,7 +25,7 @@ A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#p
 | Phase | Report | Commits | Closed |
 | --- | --- | --- | --- |
 | [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
-| [2](#phase-2) | [phase-2/](./phase-2/) | 3 | 2026-10-21 |
+| [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
 
 ---
 
@@ -86,12 +86,16 @@ Closed 2026-10-21 · [report](./phase-2/) · [back to top](#phase-index)
 | `7c8104b` | spec: post-skeleton | 5, +339 |
 | `a4adc17` | spec: haze-by-depth | 6, +371 |
 | `5e49b73` | spec: volumetric-cones | 13, +2,053 |
+| `c6d92bd` | feat: add the look lab post chain | 17, +2,476 |
+| `fbe4fe9` | chore: add the room texture set | 43, binaries |
+| `13bf418` | chore: add settings update and the session ledger | 6, +327 |
+| `84f1f4d` | docs: add the phase 2 report | 6, +329 |
 
-Three commits, one per goal, cut at goal boundaries rather than at the phase boundary: goals 4 to
-10 — bloom, tilt-shift, grade, shading and outlines, the look panel, the two presets, the readout
-and capture, and the rewritten phase-1 checks — are in the working tree at the time of writing.
-The build commit and the commit that records the report follow. `64eea89` (settings export) and
-`ce92ead` (phase-1 video) landed between the phases and belong to the phase-1 record.
+Three commits carry one goal each, cut at goal boundaries; `c6d92bd` carries goals 4 to 10 in one
+piece — bloom, tilt-shift, grade, shading and outlines, the look panel, the two presets, the
+readout and capture, and the rewritten phase-1 checks. `fbe4fe9` is the room texture set, committed
+unused. `64eea89` (settings export) and `ce92ead` (phase-1 video) landed between the phases and
+belong to the phase-1 record.
 
 ### Phase 2 state
 

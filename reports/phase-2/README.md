@@ -6,7 +6,7 @@
 | --- | --- |
 | Project | mapctrl (`nullhaven`) |
 | Phase | 2 — M2 Look lab: chain, atmosphere, bloom, tilt-shift, grade, shading, panel, presets, readout |
-| Commit | look-lab work **uncommitted** at time of writing; `HEAD` is `5e49b73` (`spec: volumetric-cones`) |
+| Commit | `c6d92bd` (`feat: add the look lab post chain`), with the assets, chores and this report after it |
 | Branch | `main` |
 | Score recorded | 2026-10-21, by nullrouter |
 | Score source | [`score-e58e33f3.svg`](./score-e58e33f3.svg) |
@@ -202,9 +202,9 @@ a stray `renderer.render`, a moved import map and a stale artifact each fail the
   data with the report. The phase-2 spec is likewise out of the repository
   (`.nullrouter/specs/spec-e58e33.md`); `SPEC.md` remains the design record for the room and the
   game, and carries one changelog row for this phase.
-- **The build is uncommitted.** Every file this phase touched is in the working tree; the last
-  commit is the goal-3 spec. The build commit and this report were not committed at the time of
-  writing.
+- **The build landed as one commit.** Goals 4 to 10 were in the working tree when the phase was
+  written up; they were committed afterwards, in phase 1's order: the build, the assets, the
+  chores, this report, and this record.
 - **No clip is recorded** for phase 2. The fixed-shot comparison of Bright and Gloom was judged
   in the browser at the user's own camera (fov 40, 16 m), which is not the shipped default (59,
   19 m); take any later capture at one or the other and say which.
@@ -247,10 +247,14 @@ red. `CFG.lights.brazierColor` `#FFB066` already satisfies it, B 102 and G 176 a
 | `7c8104b` | spec: post-skeleton | 5, +339 |
 | `a4adc17` | spec: haze-by-depth | 6, +371 |
 | `5e49b73` | spec: volumetric-cones | 13, +2,053 |
+| `c6d92bd` | feat: add the look lab post chain | 17, +2,476 |
+| `fbe4fe9` | chore: add the room texture set | 43, binaries |
+| `13bf418` | chore: add settings update and the session ledger | 6, +327 |
+| `84f1f4d` | docs: add the phase 2 report | 6, +329 |
 
-The three commits carry the goals they are named for, but they are cut at goal boundaries rather
-than at the phase boundary: goals 4 to 10 are in the working tree, not in history. The build
-commit and the commit that records this report follow.
+The first three are cut at goal boundaries; `c6d92bd` carries goals 4 to 10 in one piece, because
+they were built in a single stretch and never separated cleanly. `fbe4fe9` is the room texture set,
+committed unused. `13bf418` holds the browser's settings export and the session ledger.
 
 `64eea89` (settings export) and `ce92ead` (phase-1 video) landed between phase 1's close and this
 phase's first goal, and belong to the phase-1 record.
