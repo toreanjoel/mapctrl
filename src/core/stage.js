@@ -1,4 +1,5 @@
-// Renderer, scene, fog and resize fan-out; cameras are owned by camera/camera.js.
+// Renderer, scene, background and resize fan-out; cameras are owned by camera/camera.js. Fog lives in
+// the post chain now (render/passes/atmosphere.js), so the scene carries none of its own.
 
 import * as THREE from 'three';
 import { CFG, PALETTE } from '../config.js';
@@ -13,7 +14,7 @@ export function createStage(container) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.room.void);
-  scene.fog = new THREE.Fog(PALETTE.room.void, CFG.room.width * 1.6, CFG.room.width * 3.4);
+  scene.fog = null;
 
   const camera = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.1, 260);
 

@@ -118,6 +118,12 @@ export function createLab({ cameras, freefly, dummies }) {
     toggle({ label: 'Show hitboxes', path: 'combat.hitboxDisplay' }),
   );
 
+  // The first look control: the rest of the Look lab arrives with the post chain's own passes.
+  panel.group('Look · fog').add(
+    slider({ label: 'Fog density', path: 'room.fogDensity', min: 0, max: 0.2, step: 0.002, decimals: 3 }),
+    note('Haze starts 1/density metres out, full at twice that. 0 removes the pass.'),
+  );
+
   panel.group('Effects').add(
     toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),
     slider({ label: 'Slash life (s)', path: 'vfx.slash.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),

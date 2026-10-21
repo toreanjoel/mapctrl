@@ -221,6 +221,9 @@ const CFG = {
     gateWidth: 4,
     pillarSize: 1,
     pillarHeight: 2,
+    fogColor: '#0E0F14',
+    // Haze starts 1/density metres out and is full at 2/density: 0.026 matches phase 1's Fog(38.4, 81.6).
+    fogDensity: 0.026,
     pillars: [
       { x: -3, z: -2.2 },
       { x: 3, z: -2.2 },
@@ -498,7 +501,8 @@ function addOutline(mesh) {
 }
 
 // src/core/stage.js
-// Renderer, scene, fog and resize fan-out; cameras are owned by camera/camera.js.
+// Renderer, scene, background and resize fan-out; cameras are owned by camera/camera.js. Fog lives in
+// the post chain now (render/passes/atmosphere.js), so the scene carries none of its own.
 
 function createStage(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -509,7 +513,7 @@ function createStage(container) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PALETTE.room.void);
-  scene.fog = new THREE.Fog(PALETTE.room.void, CFG.room.width * 1.6, CFG.room.width * 3.4);
+  scene.fog = null;
 
   const camera = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.1, 260);
 
@@ -1630,13 +1634,123 @@ function createTargets() {
   };
 }
 
+// src/render/passes/atmosphere.js
+// Haze by depth: the scene target's depth texture turns into view distance, and the frame fades
+// toward the room's fog colour over a near/far range set by one density value. This replaces the
+// built-in THREE.Fog, which stage.js no longer attaches, so the whole look is tunable from CFG.
+// The volumetric cones join this same shader at their own goal: fog first, cones on top.
+
+const atmosphereVertex = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const atmosphereFragment = /* glsl */ `
+  uniform sampler2D tColor;
+  uniform sampler2D tDepth;
+  uniform vec3 fogColor;
+  uniform float fogNear;
+  uniform float fogFar;
+  uniform float cameraNear;
+  uniform float cameraFar;
+  varying vec2 vUv;
+
+  // The depth texture holds gl_FragCoord.z. Undo the projection to get the view distance: the same
+  // depth THREE.Fog measured, so the haze lands where the built-in fog used to.
+  float atmosphereViewDepth(float depth) {
+    float ndc = depth * 2.0 - 1.0;
+    return (2.0 * cameraNear * cameraFar) / (cameraFar + cameraNear - ndc * (cameraFar - cameraNear));
+  }
+
+  void main() {
+    vec4 color = texture2D(tColor, vUv);
+    float depth = texture2D(tDepth, vUv).x;
+    float fog = 0.0;
+    // Depth 1.0 is nothing drawn: the background keeps the colour stage.js gave it.
+    if (depth < 1.0) {
+      fog = clamp((atmosphereViewDepth(depth) - fogNear) / max(fogFar - fogNear, 0.001), 0.0, 1.0);
+    }
+    gl_FragColor = vec4(mix(color.rgb, fogColor, fog), color.a);
+  }
+`;
+
+// The shader's depth-to-distance step, in JavaScript: window depth in, metres along the camera axis
+// out. The same projection inverse, so the checks prove the haze lands where THREE.Fog measured.
+function atmosphereViewDistance(depth, near, far) {
+  const ndc = depth * 2 - 1;
+  return (2 * near * far) / (far + near - ndc * (far - near));
+}
+
+// One density value, two distances: haze starts 1/density metres out and is full at 2/density. The
+// default density reproduces phase 1's Fog(38.4, 81.6) from the 24 m room.
+function atmosphereFogRange(density) {
+  const value = Number(density) > 0 ? Number(density) : 0;
+  if (value === 0) return { near: 0, far: 0 };
+  return { near: 1 / value, far: 2 / value };
+}
+
+// The shader's fog factor, in JavaScript: the checks and the panel read it without a GL context.
+function atmosphereFogAmount(distance, density) {
+  const { near, far } = atmosphereFogRange(density);
+  if (!(far > near)) return 0;
+  return Math.min(1, Math.max(0, (distance - near) / (far - near)));
+}
+
+function createAtmospherePass() {
+  const uniforms = {
+    tColor: { value: null },
+    tDepth: { value: null },
+    fogColor: { value: new THREE.Color(CFG.room.fogColor) },
+    fogNear: { value: 0 },
+    fogFar: { value: 1 },
+    cameraNear: { value: 0.1 },
+    cameraFar: { value: 400 },
+  };
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: atmosphereVertex,
+    fragmentShader: atmosphereFragment,
+    depthTest: false,
+    depthWrite: false,
+  });
+
+  // Zero density is no haze at all, so the whole pass is skipped rather than drawing a no-op.
+  function enabled() {
+    return Number(CFG.room.fogDensity) > 0;
+  }
+
+  function bind({ color, depth }) {
+    uniforms.tColor.value = color;
+    uniforms.tDepth.value = depth;
+  }
+
+  // Read the live values and the camera every frame; the pass never writes CFG.
+  function update(camera) {
+    const range = atmosphereFogRange(CFG.room.fogDensity);
+    uniforms.fogNear.value = range.near;
+    uniforms.fogFar.value = range.far;
+    uniforms.fogColor.value.set(CFG.room.fogColor);
+    if (camera) {
+      uniforms.cameraNear.value = camera.near ?? 0.1;
+      uniforms.cameraFar.value = camera.far ?? 400;
+    }
+  }
+
+  return { name: 'atmosphere', material, uniforms, bind, update, enabled };
+}
+
 // src/render/post.js
 // The post chain: the scene renders into an offscreen target, then each pass runs in order and the
-// last one writes straight to the canvas. Today that is one copy pass; the haze, bloom, tilt-shift
-// and grade passes slot in between at their own goals.
+// last one writes straight to the canvas. Today that is haze by depth and the copy; bloom,
+// tilt-shift and grade slot in between at their own goals.
 
 // Pass names in the order they run. The last one draws to the canvas.
-const postOrder = ['copy'];
+const postOrder = ['atmosphere', 'copy'];
 
 const postCopyVertex = /* glsl */ `
   varying vec2 vUv;
@@ -1647,12 +1761,24 @@ const postCopyVertex = /* glsl */ `
   }
 `;
 
+// The scene target holds linear values: three encodes nothing on the way into a render target, it only
+// encodes the canvas. So the copy that reaches the canvas does the same sRGB transfer a direct
+// renderer.render gets, or the frame reads dark.
 const postCopyFragment = /* glsl */ `
   uniform sampler2D tDiffuse;
   varying vec2 vUv;
 
+  vec3 postSRGB(vec3 value) {
+    return mix(
+      pow(value, vec3(0.4166666667)) * 1.055 - 0.055,
+      value * 12.92,
+      vec3(lessThanEqual(value, vec3(0.0031308)))
+    );
+  }
+
   void main() {
-    gl_FragColor = texture2D(tDiffuse, vUv);
+    vec3 linear = max(texture2D(tDiffuse, vUv).rgb, vec3(0.0));
+    gl_FragColor = vec4(postSRGB(linear), 1.0);
   }
 `;
 
@@ -1675,7 +1801,32 @@ function createPost({ renderer, scene }) {
     depthTest: false,
     depthWrite: false,
   });
+
+  const atmosphere = createAtmospherePass();
+
+  // Each pass brings its own material and binds the texture it reads; the chain owns the targets,
+  // the quad and the order. `prepare` runs once per frame before the draw, `enabled` lets a pass
+  // skip itself whole.
+  const passes = new Map([
+    ['atmosphere', {
+      material: atmosphere.material,
+      enabled: atmosphere.enabled,
+      prepare: atmosphere.update,
+      bind: atmosphere.bind,
+    }],
+    ['copy', {
+      material: copyMaterial,
+      enabled: () => true,
+      prepare: null,
+      bind: ({ color }) => {
+        copyMaterial.uniforms.tDiffuse.value = color;
+      },
+    }],
+  ]);
+
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copyMaterial);
+  // The vertex shader places it in clip space itself, so no camera test may cull it.
+  quad.frustumCulled = false;
   const quadScene = new THREE.Scene();
   quadScene.add(quad);
   const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -1717,10 +1868,27 @@ function createPost({ renderer, scene }) {
       renderer.setRenderTarget(targets.scene);
       renderer.render(scene, camera);
 
-      copyMaterial.uniforms.tDiffuse.value = targets.scene.texture;
-      renderer.setRenderTarget(null);
-      renderer.render(quadScene, quadCamera);
-      api.chain.push('copy');
+      // Everything the shaders see of this frame comes from the scene target: its colour and its
+      // depth. Intermediate passes ping-pong through the full and half buffers; the last pass, the
+      // copy, owns the canvas and the sRGB encode.
+      const running = postOrder.filter((name) => passes.get(name).enabled());
+      const last = running[running.length - 1];
+      const between = [targets.full, targets.half];
+      let color = targets.scene.texture;
+      const depth = targets.scene.depthTexture;
+      let used = 0;
+
+      for (const name of running) {
+        const pass = passes.get(name);
+        if (pass.prepare) pass.prepare(camera);
+        pass.bind({ color, depth });
+        const target = name === last ? null : between[used++ % between.length];
+        quad.material = pass.material;
+        renderer.setRenderTarget(target);
+        renderer.render(quadScene, quadCamera);
+        if (target) color = target.texture;
+        api.chain.push(name);
+      }
     } catch (error) {
       fallback(error);
       api.mode = 'plain';
@@ -3401,6 +3569,12 @@ function createLab({ cameras, freefly, dummies }) {
     slider({ label: 'Move while attacking', path: 'combat.attackMove', min: 0, max: 1, step: 0.05, decimals: 2 }),
     toggle({ label: 'Damage numbers', path: 'combat.damageNumbers' }),
     toggle({ label: 'Show hitboxes', path: 'combat.hitboxDisplay' }),
+  );
+
+  // The first look control: the rest of the Look lab arrives with the post chain's own passes.
+  panel.group('Look · fog').add(
+    slider({ label: 'Fog density', path: 'room.fogDensity', min: 0, max: 0.2, step: 0.002, decimals: 3 }),
+    note('Haze starts 1/density metres out, full at twice that. 0 removes the pass.'),
   );
 
   panel.group('Effects').add(

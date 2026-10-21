@@ -12,6 +12,9 @@ export const CFG = {
     gateWidth: 4,
     pillarSize: 1,
     pillarHeight: 2,
+    fogColor: '#0E0F14',
+    // Haze starts 1/density metres out and is full at 2/density: 0.026 matches phase 1's Fog(38.4, 81.6).
+    fogDensity: 0.026,
     pillars: [
       { x: -3, z: -2.2 },
       { x: 3, z: -2.2 },
