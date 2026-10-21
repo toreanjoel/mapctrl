@@ -255,10 +255,12 @@ red. `CFG.lights.brazierColor` `#FFB066` already satisfies it, B 102 and G 176 a
 | `fbe4fe9` | chore: add the room texture set | 43, binaries |
 | `13bf418` | chore: add settings update and the session ledger | 6, +327 |
 | `84f1f4d` | docs: add the phase 2 report | 6, +329 |
+| `17aad20` | docs: close the session ledger | 4, +59 −14 |
 
 The first three are cut at goal boundaries; `c6d92bd` carries goals 4 to 10 in one piece, because
 they were built in a single stretch and never separated cleanly. `fbe4fe9` is the room texture set,
-committed unused. `13bf418` holds the browser's settings export and the session ledger.
+committed unused. `13bf418` holds the browser's settings export and the session ledger, and
+`17aad20` closes it — the spend, the eight delivered items and the eight carried forward.
 
 `64eea89` (settings export) and `ce92ead` (phase-1 video) landed between phase 1's close and this
 phase's first goal, and belong to the phase-1 record.

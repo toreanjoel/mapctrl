@@ -90,6 +90,7 @@ Closed 2026-10-21 · [report](./phase-2/) · [back to top](#phase-index)
 | `fbe4fe9` | chore: add the room texture set | 43, binaries |
 | `13bf418` | chore: add settings update and the session ledger | 6, +327 |
 | `84f1f4d` | docs: add the phase 2 report | 6, +329 |
+| `17aad20` | docs: close the session ledger | 4, +59 −14 |
 
 Three commits carry one goal each, cut at goal boundaries; `c6d92bd` carries goals 4 to 10 in one
 piece — bloom, tilt-shift, grade, shading and outlines, the look panel, the two presets, the
