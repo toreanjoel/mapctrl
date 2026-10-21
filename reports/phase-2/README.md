@@ -205,18 +205,22 @@ a stray `renderer.render`, a moved import map and a stale artifact each fail the
 - **The build landed as one commit.** Goals 4 to 10 were in the working tree when the phase was
   written up; they were committed afterwards, in phase 1's order: the build, the assets, the
   chores, this report, and this record.
-- **No clip is recorded** for phase 2. The fixed-shot comparison of Bright and Gloom was judged
-  in the browser at the user's own camera (fov 40, 16 m), which is not the shipped default (59,
-  19 m); take any later capture at one or the other and say which.
+- **The clip** is `phase-2.mov`, 81 MB, in this folder and in the report commit. The fixed-shot
+  comparison of Bright and Gloom was judged in the browser at the user's own camera (fov 40,
+  16 m), which is not the shipped default (59, 19 m); take any later capture at one or the other
+  and say which.
 - **Frame rate.** The user reads about 55 fps at their view. That sits inside the step budget's
   dead band (50–58), so the march holds the full 24 steps and returns nothing; at 60 Hz it means
   roughly one frame in twelve is missed. The heaviest items are the atmosphere march (~50M
   fetches at 1080p) and the separable tilt-shift (two half-size draws over ~60% of the frame).
 - **Cost of the lab is paid every frame.** Bloom and tilt-shift each cost two draws; the chain is
   eight draws per frame against phase 1's one. The readout now shows it.
-- The sessions ledger (`sessions/data/s02.json`) is still open with no entries. The captured score
-  is **$2.02 against a $1.00 cap** — the run overran its cap by roughly double, which the ledger
-  will show once it is closed.
+- The sessions ledger is closed: `s02` books **$2.02 against a $1.00 cap**, 1,014 turns, **8
+  delivered** at $0.25 each and **8 carried**, verdict `overrun`. The spend is split $1.73 on the
+  main model and $0.29 on escalation, 14% of the total against a 25% soft cap. The score's own
+  table is rounded in source, so it reads $2.03 in one place and $2.02 in the other; the ledger
+  takes $2.02, the figure the headline uses. `sessions/index.md` carries both sessions and a
+  $2.95 total.
 - Unchanged and still deferred: lighting a surface *from* a beam is M7 work; the pillars' visible
   faces point away from the brazier, so they stay dark in the orange; block, jump and parry are
   bound but have no move (M5).

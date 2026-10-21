@@ -8,8 +8,8 @@ worth beating, and it moves independently of `$/turn`.
 | Session | Goal | Spend / cap | Turns | $/turn | Delivered | $/delivered | Carried | Verdict | State |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `s01` | phase 1: rebuild the prototype as a toon 3D action game | $0.93 / $1.00 | 366 | 0.003 | 6 | $0.15 | 6 | hit | closed |
-| `s02` | phase 2: M2 look lab, then phase-2 report | $0.00 / $1.00 | 0 | 0 | 0 | — | 0 | — | open |
-| **Total** | | **$0.93** | **366** | | **6** | **$0.15** | **6** | | |
+| `s02` | phase 2: M2 look lab, then phase-2 report | $2.02 / $1.00 | 1014 | 0.002 | 8 | $0.25 | 8 | overrun | closed |
+| **Total** | | **$2.95** | **1380** | | **14** | **$0.21** | **14** | | |
 
 Baseline — `s01`: $0.93 over 366 turns, $0.003/turn.
-Cost vs outcome — $0.93 over 2 sessions bought 6 delivered items at $0.15 each, with 6 carried forward.
+Cost vs outcome — $2.95 over 2 sessions bought 14 delivered items at $0.21 each, with 14 carried forward.

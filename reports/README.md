@@ -119,7 +119,8 @@ belong to the phase-1 record.
 - **Checks** — six commands, 354 assertions. `harness.mjs` and `bundle.check.mjs` were rebuilt this
   phase: both now assert, and neither is a snapshot any more.
 - **Score** — $2.02, 56.3M tokens, 1,014 turns, $0.0020 a turn. [Source](./phase-2/score-e58e33f3.svg).
-  The captured cost is roughly double the $1.00 session cap; the ledger (`sessions/`) is still open.
+  The captured cost is roughly double the $1.00 session cap; the ledger is closed, verdict
+  `overrun`, 8 delivered at $0.25 each and 8 carried.
 
 ### Phase 2 carried forward
 

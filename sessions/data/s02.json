@@ -22,9 +22,49 @@
     "animation from",
     "push to origin"
   ],
-  "state": "open",
+  "state": "closed",
   "started": "2026-10-21",
-  "closed": null,
-  "entries": [],
-  "close": null
+  "closed": "2026-10-21",
+  "entries": [
+    {
+      "t": "2026-10-21T21:51:27.337Z",
+      "cost": 1.73,
+      "turns": 1014,
+      "model": "ollama/deepseek-v4.1-flash",
+      "note": "phase 2, all ten goals plus the report; 56.3M tokens, turn split across models not recorded beyond the escalation entry"
+    },
+    {
+      "t": "2026-10-21T21:51:29.658Z",
+      "cost": 0.29,
+      "turns": 0,
+      "model": "anthropic/claude-opus-5-5",
+      "note": "escalation and model switches"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "atmosphere pass with depth fog and two volumetric shafts",
+      "bloom and tilt-shift blur at half size",
+      "grade pass with exposure contrast saturation temperature tint vignette and grain",
+      "live look panel of 52 controls in 8 groups bound to one range table",
+      "live toon bands and softness plus outline width colour and on/off",
+      "Bright and Gloom presets as complete 48-path look patches",
+      "fps and draw-call readout with a PNG screenshot button",
+      "phase-2 report with the score and the measured texture set"
+    ],
+    "left": [
+      "room textures measured but not wired",
+      "banner plane on a 1 by 3 m quad",
+      "lighting a surface from a beam is M7 work",
+      "pillars point their south faces away from the brazier so they stay dark in the orange",
+      "fog is camera depth so haze around the player needs height fog",
+      "rim light and shadow-map reallocation never judged in GL",
+      "55 fps at the user view sits in the step budget dead band and returns no steps",
+      "push to origin not done and the user pushes"
+    ],
+    "flag": "All ten goals shipped but the run spent $2.02 against a $1.00 cap. Goal 10's test verified nothing - harness.mjs printed without asserting and bundle.check.mjs was a stale phase-1 snapshot that died on a bare three import - so both were rewritten into real checks that exit 1 on failure and the spec's goal-phase-1-holds test line was amended to match. Three dead controls were caught the same way: bloom thresholded linear light against a display number, tilt-shift spaced its taps in texels not a share of the frame, and both blurs stamped one copy per tap. ui/lab.js stashes every change so stale slider values return on reload until Presets then Reset to spec.",
+    "spent": 2.02,
+    "turns": 1014
+  }
 }
