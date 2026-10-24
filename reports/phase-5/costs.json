@@ -1,0 +1,202 @@
+{
+  "phase": 5,
+  "title": "The playable pass",
+  "source": "perf-budget.mjs, kit-tris.mjs and the check suite; modelled from CFG, not measured in a browser",
+  "money": {
+    "note": "score taken by the user on 2026-10-24, from score-d8a195e4.svg",
+    "total": 11.46,
+    "tokens": 148600000,
+    "turns": 1627,
+    "readPerWritten": 135,
+    "costPerMOutput": 10.5,
+    "costPer100Lines": 0.09,
+    "perDelivered": 0.82,
+    "delivered": 14,
+    "carried": 9,
+    "verdict": "overrun",
+    "escalation": 3.35,
+    "escalationShare": 0.29,
+    "buckets": {
+      "output": 4.05,
+      "cacheReads": 3.97,
+      "newContext": 2.25,
+      "uncachedInput": 0.77,
+      "modelSwitches": 0.42
+    },
+    "models": {
+      "claude-opus-5-5": 8.11,
+      "ollama/deepseek-v4.1-flash": 3.21,
+      "claude-sonnet-5-5": 0.14
+    },
+    "session": "s05",
+    "booked": true
+  },
+  "build": {
+    "bundleKb": 442.2,
+    "modules": 78,
+    "sourceLines": 11251,
+    "newModules": 21,
+    "newLines": 3718,
+    "changedFiles": 29,
+    "insertions": 1559,
+    "deletions": 293,
+    "newFiles": 21
+  },
+  "frame": {
+    "pixelsAt1920x1080": {
+      "drawingBufferMpx": 4.6656,
+      "pixelRatio": 1.5
+    },
+    "marchFetchesM": 56.0,
+    "rasterWorkM": 17.5,
+    "bladeTrianglesM": 0.1,
+    "totalWorkM": 73.5,
+    "beforeQualityWorkM": 433.4,
+    "shareOfBefore": 0.17,
+    "postChainDraws": 8,
+    "haze": {
+      "frame": "half",
+      "stepsMax": 24,
+      "stepsFloor": 12
+    }
+  },
+  "budgets": {
+    "scenePointLights": 7,
+    "boltPool": 24,
+    "boltLit": 3,
+    "boltFxDraws": 1,
+    "gunPool": 96,
+    "gunFxDraws": 1,
+    "smokeCells": 12288,
+    "smokeGrid": [
+      128,
+      96
+    ],
+    "smokeMetres": [
+      32,
+      24
+    ]
+  },
+  "kit": {
+    "file": "assets/mapctrl_kit.glb",
+    "mb": 14,
+    "pieces": 20,
+    "primitives": 73,
+    "triangles": 371510,
+    "heaviest": {
+      "tree": 247310,
+      "tile_gravel": 34082,
+      "tile_moss": 27094,
+      "reeds": 12672,
+      "bush": 8766
+    }
+  },
+  "blades": {
+    "count": 30000,
+    "perSquareMetre": 7.0,
+    "areaSquareMetres": 4298,
+    "nearShare": 0.64
+  },
+  "smoke": {
+    "coverage": {
+      "frameBottom": 0.35,
+      "frameMiddle": 0.43,
+      "frameTop": 0.46
+    },
+    "bankHeightMetres": 2.1,
+    "emptyAirInBank": 0.23,
+    "laneAfterWalk": 0.26,
+    "ridgeAtLaneEdge": 1.27,
+    "laneAt6s": 0.7,
+    "laneAt60s": 1.0
+  },
+  "weapons": {
+    "gun": {
+      "interval": 0.07,
+      "perSecond": 14.3,
+      "damage": 3,
+      "magazine": null,
+      "reload": null,
+      "speed": 40,
+      "range": 16,
+      "sizeMetres": 0.11
+    },
+    "bolt": {
+      "headMetresAtFullCharge": 0.089,
+      "speed": 30,
+      "damageAtFullCharge": 16,
+      "chargeTime": 0.9,
+      "minPower": 0.28
+    }
+  },
+  "panel": {
+    "controls": 173,
+    "lookControls": 102,
+    "lookGroups": 16,
+    "settingsVersion": 6
+  },
+  "checks": [
+    {
+      "name": "bolt-check",
+      "passed": 14,
+      "of": 14
+    },
+    {
+      "name": "smoke-check",
+      "passed": 21,
+      "of": 21
+    },
+    {
+      "name": "world-check",
+      "passed": 27,
+      "of": 27
+    },
+    {
+      "name": "portal-check",
+      "passed": 13,
+      "of": 13
+    },
+    {
+      "name": "xray-check",
+      "passed": 9,
+      "of": 9
+    },
+    {
+      "name": "wind-check",
+      "passed": 13,
+      "of": 13
+    },
+    {
+      "name": "gun-check",
+      "passed": 16,
+      "of": 16
+    },
+    {
+      "name": "look-range-check",
+      "passed": 102,
+      "of": 102
+    },
+    {
+      "name": "panel-check",
+      "passed": 51,
+      "of": 51
+    }
+  ],
+  "assertions": 266,
+  "video": {
+    "file": "phase-5.mov",
+    "seconds": 19.7,
+    "width": 1920,
+    "height": 1000,
+    "fps": 60,
+    "codec": "hevc",
+    "mb": 33
+  },
+  "unverified": [
+    "no browser in the harness; the two shader faults were found by the user",
+    "no GLSL compile",
+    "draw calls not counted",
+    "feel judged by the user only",
+    "last build after the magazine removal not confirmed running"
+  ]
+}

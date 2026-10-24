@@ -26,6 +26,11 @@ reports/
     README.md         the phase report (kit in the game)
     score-ef7f7685.svg  raw score data the report quotes
     phase-4.mov       the kit arena in the game
+  phase-5/
+    README.md         the phase report (the playable pass)
+    costs.json        what each system costs to run, measured
+    score-d8a195e4.svg  raw score data the report quotes
+    phase-5.mov       the playable pass in the game
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -50,6 +55,7 @@ asked for, every item is done, not just the report:
 | [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
 | [3](#phase-3) | [phase-3/](./phase-3/) | 4 | 3b scored 2026-10-23; 3a open |
 | [4](#phase-4) | [phase-4/](./phase-4/) | 4 | scored 2026-10-24 |
+| [5](#phase-5) | [phase-5/](./phase-5/) | — | scored 2026-10-24 |
 
 ---
 
@@ -243,3 +249,76 @@ The record commit after these fills in this table, so it is named in the commit 
   Opus stays for asset generation.
 - **Void** — fall and respawn only; health loss and knockback are M4, which comes after the characters.
 - **Performance** — frame rate with the kit unmeasured; the 247k-triangle tree kept unless it is slow.
+
+---
+
+## Phase 5
+
+**The playable pass · machine gun and roll · the charged bolt · smoke as a moving volume · wind,
+portal, ground, sky and camera**
+
+Feel work in place of new milestones: the shooting, the roll, the effects and the look that M3
+and M7 had parked, plus the room and ground the kit left rough. M6b (characters) still comes
+next, and M4 (enemies) still waits on it. Part of the pass was an Opus pass the user ran
+themselves, which added some of the post-processing, particles, effects, shooting, shake and
+zoom; it sits inside the opus money line.
+Scored 2026-10-24 · [report](./phase-5/) · [score](./phase-5/score-d8a195e4.svg) ·
+[video](./phase-5/phase-5.mov) · [cost data](./phase-5/costs.json) · [back to top](#phase-index)
+
+### Phase 5 commits
+
+None yet: the pass is uncommitted — 37 modified files and 21 new ones. The table is filled when
+it is committed, and the record commit after these names it.
+
+| Commit | Subject | Files |
+| --- | --- | --- |
+| — | — | — |
+
+### Phase 5 state
+
+- **Shooting** — the sword is gone. LMB is a pulse gun: 14.3 pulses a second, 3 damage, no magazine
+  and no reload, since the interval is the only thing between shots; E or the right button winds up
+  and fires the charged bolt, power scaling speed, size, damage and light from 0.28 to 1. Both go
+  through the resolver.
+- **Panel** — one `Shooting` group holds both weapons side by side: the gun's shot, the gun's
+  pulse, the bolt's charge and the bolt's flight, each a labelled half. The charged bolt's own
+  numbers are sliders for the first time, and its damage is edited here rather than in the move.
+- **Movement** — Space rolls: a forward somersault, 3.8 m over 0.42 s, knees tucked. It replaces
+  the dash. The gun comes up level to fire and falls back to the carry when the trigger is let go.
+- **Hit feedback** — a hit body flashes pink and fades back to its own colour; numbers are 21 px
+  and pop.
+- **Smoke** — a 3D volume with holes and a rolling lid, marched front to back, holding mass and
+  velocity in a 128 × 96 grid, so walking opens a lane with a ridge along its edge and the flow
+  keeps travelling after it stops. Nothing moves it but bodies, shots and wind.
+- **World** — portal in the north arch, north wall filled either side of it, a 29 m ground apron
+  each side with grass, one wall course at 2.60–2.68 m, no gates and no gaps. Battleground and its
+  trees deleted.
+- **Costs** — the frame is 73.5M of work, 17% of what it was before the quality levers; 7 point
+  lights, 24 bolts of which 3 are lit, 96 gun pulses, one instanced draw for bolt and charge FX,
+  30,000 blades at 7.0 / m². [Data](./phase-5/costs.json).
+- **Checks** — nine with totals, 266 assertions, plus `grass-check`, `floor-check` and
+  `lean-check`. The build is clean.
+- **Not seen running by the harness** — no browser and no GLSL compiler here. Two shader faults
+  were caught in the user's browser and fixed (a float times an integer constant, three panel
+  sliders with no range). The last build, after the magazine and reload were removed, has not been
+  confirmed running.
+- **Score** — $11.46, 148.6M tokens, 1,627 turns, $0.0070 a turn and $0.82 a delivered item.
+  [Source](./phase-5/score-d8a195e4.svg). Ledger `s05` closed, verdict `overrun`, 14 delivered and
+  8 carried. Escalation is 29% of the spend, the first phase over the 25% soft cap: opus carried
+  71%, the user's own Opus pass on post, particles, shooting, shake and zoom included.
+- **Video** — [`phase-5.mov`](./phase-5/phase-5.mov), 19.7 s of the pass being played, shot by the
+  user at 1920 × 1000 and 60 fps.
+
+### Phase 5 carried forward
+
+- **The bolt is fired by a move** — its damage is the move's, scaled by charge, so the frames stay
+  under `Move · Shot` while the damage now sits under `Shooting`. If the move framework goes, the
+  damage has to follow it into the bolt.
+- **Effects → Slash is dead** — no move carries a hitbox any more, so nothing spawns a swing.
+- **Dummies has one button** — reset, plus a note. Armour and the DPS window want sliders.
+- **Two readings unconfirmed** — "remove the walls" as removing their height, "move to the
+  centre" as centring the ground rather than the camera framing.
+- **Tuning** — the first felt pass is in; the bolt, the smoke and the camera kick are still
+  expected to move with play.
+- **Before this phase** — the room rearrange, low broken side walls, void edge without health
+  loss; M6b characters and M4 enemies not started.
