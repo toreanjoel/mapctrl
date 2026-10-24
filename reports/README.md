@@ -22,9 +22,26 @@ reports/
     score-82e93b0c.svg  raw score data for 3b
     showcase.png      asset lineup, front view
     showcase-iso.png  asset lineup, isometric view
+  phase-4/
+    README.md         the phase report (kit in the game)
+    score-ef7f7685.svg  raw score data, new card layout
+    phase-4.mov       the kit arena in the game
 ```
 
-A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#phase-N` and
+A new phase adds `phase-N/README.md` and one row to the table below.
+
+**Closing a phase always covers all of these together.** When a phase is scored or its report is
+asked for, every item is done, not just the report:
+
+1. Copy the score SVG from `.nullrouter/` into `phase-N/` and fill the report's score tables.
+2. Write `phase-N/README.md`: what was built, what cost more than it should have, score, ledger,
+   still open, snapshot checklist.
+3. Book and close the session in the ledger with `.nullrouter/tools/session.mjs` (`new`, `log`,
+   `close`, `index`), so `sessions/index.md` and `sessions/data/sNN.json` gain the row, then quote
+   it in the report's Ledger section.
+4. Add the phase entry here, and update the root `README.md` (status, milestones, phase table) and
+   `SPEC.md` (milestones, changelog).
+5. Fill the commit tables once committed. Anchors `#phase-N` and
 `#phase-N-commits` stay stable so old links keep working.
 
 | Phase | Report | Commits | Closed |
@@ -32,6 +49,7 @@ A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#p
 | [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
 | [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
 | [3](#phase-3) | [phase-3/](./phase-3/) | 4 | 3b scored 2026-10-23; 3a open |
+| [4](#phase-4) | [phase-4/](./phase-4/) | — | scored 2026-10-24 |
 
 ---
 
@@ -180,5 +198,41 @@ The record commit after these fills in this table, so it is named in the commit 
 - **Export** — per-asset render views and the tile colour and height textures are not exported.
 - **Look** — ground tiles not signed off; floor cracks and wall moss missing.
 - **Game** — nothing wired in; `src/world/room.js` still builds the floor from flat boxes.
+  *Done in [phase 4](#phase-4): the arena is now built from the kit.*
 - **Tooling** — raise the MCP step limits before 3a.
 - **The .blend** lives only on the Blender machine; save it before anything else.
+
+---
+
+## Phase 4
+
+**M6a environment models, in the game · the 3b environment exported as one GLB and built into the arena · camera yaw**
+
+Models now come before enemies: M6a (environment) is done, M6b (characters) is next, and M4
+(enemies and hazards) has not started.
+Scored 2026-10-24 · [report](./phase-4/) · [back to top](#phase-index)
+
+### Phase 4 commits
+
+Not committed yet; this table is filled in by the record commit.
+
+### Phase 4 state
+
+- **Kit** — `assets/mapctrl_kit.glb`, 20 named pieces, loaded once at run time; the page is now
+  served, not opened from disk.
+- **Room** — 12 × 8 floor with a cobble lane from gate to ledge, trim and panel walls at modelled
+  height with the arch centred, three pillars and one fallen, four corner braziers, two banners,
+  nature hugging the walls.
+- **Collision** — measured from the placed pieces; the south ledge drops and respawns the player.
+- **Lab** — Room switch (kit or placeholder) and a camera Yaw slider; movement turns with the camera.
+- **Score** — $5.55, 16.5M tokens, 212 turns, $0.026 a turn. [Source](./phase-4/score-ef7f7685.svg).
+  Score cards redesigned in nullrouter this phase for readability. Ledger `s04` closed, verdict
+  `overrun`, 9 delivered at $0.62 each and 5 carried.
+
+### Phase 4 carried forward
+
+- **Layout** — first pass only; the rearrange, including low broken side walls, is still to come.
+- **Characters** — next. Technical execution moves to `deepseek-v4.1-flash` as an experiment;
+  Opus stays for asset generation.
+- **Void** — fall and respawn only; health loss and knockback are M4, which comes after the characters.
+- **Performance** — frame rate with the kit unmeasured; the 247k-triangle tree kept unless it is slow.

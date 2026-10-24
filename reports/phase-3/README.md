@@ -78,6 +78,7 @@ The six ground tiles also exist as seamless 1024 px images with height and norma
 - Floor slabs have no cracks; wall bricks have no moss.
 - Per-asset render views and the tile colour and height textures are not exported yet.
 - None of it is in the game: `src/world/room.js` still builds the floor from flat boxes.
+  *Done in [phase 4](../phase-4/), which builds the arena from the exported kit.*
 
 ### To change next time
 

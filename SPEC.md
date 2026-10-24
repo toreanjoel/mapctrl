@@ -458,7 +458,9 @@ All effects are white shapes on transparency, tinted in engine, so one set serve
 
 ## Asset pipeline
 
-Tripo makes the models, Claude does the setup through code (and the Blender connector when needed); no 3D experience is required for the first pass.
+Tripo makes the character models, Claude does the setup through code; no 3D experience is required for the first pass.
+
+**Environment (changed in phases 3b and 4).** The room, ground and nature are not made in Tripo. They are built as geometry in Blender through MCP for Blender, driven by Claude from the reference views. The source file is `assets/mapctrl.blend`, and the "MapCtrl Kit" export preset writes every piece into one `assets/mapctrl_kit.glb`: 20 named pieces at modelled size, with no lights or cameras. To get MCP for Blender working, Blender runs on a second machine and the files were moved into `assets/` at the project root. The steps below are for the characters only.
 
 **Steps per character**
 
@@ -479,7 +481,7 @@ Tripo makes the models, Claude does the setup through code (and the Blender conn
 | Tripo | Models, retopology, rigging, preset animations | Free tier is non-commercial; paid plan needed to ship | Multi View takes up to 4 views |
 | Mixamo | Idle, run, hit, death, revive | Free with Adobe ID | Humanoids only |
 | Cascadeur | Custom attack animations | Free version can't export; Indie about $8/month (annual) | Indie allows commercial use under $100k revenue |
-| Blender + connector | Cleanup, merging clips, fracture, export | Free | Needs Claude desktop app and Blender 5.1+ open; runs code without safeguards |
+| Blender + MCP for Blender | Environment models and the kit export; cleanup, merging clips, fracture, export | Free | Blender 5.1+ open, here on a second machine; runs code without safeguards |
 
 **Export conventions**
 
@@ -497,6 +499,9 @@ project/
   SPEC.md                 this spec, exported as Markdown
   index.html              the test scene
   assets/
+    mapctrl.blend         environment source (room, ground, nature)
+    mapctrl_kit.glb       environment kit the arena is built from
+    ground/               seamless ground tile images
     vagrant/              reference views, vagrant.glb, vagrant_blade.glb
     warden/               reference views, warden.glb, warden_hammer.glb, warden_shield.glb
     binder/               reference views, binder.glb, binder_staff.glb
@@ -505,7 +510,7 @@ project/
 ```
 
 - The test scene loads each character's GLB from its folder automatically when the file exists, and falls back to the placeholder body when it doesn't. Drag-and-drop still overrides it for quick tests.
-- Run the scene through a local web server (for example `npx serve` in the project folder). Browsers block loading model files when the HTML is opened directly from disk.
+- Run the scene through a local web server (for example `python3 -m http.server` or `npx serve` in the project folder). Browsers block loading model files when the HTML is opened directly from disk.
 
 Sources: [Tripo Family guide](https://help.scenario.com/articles/4692888910-tripo-family-the-complete-guide), [Mixamo and alternatives](https://app.cinevva.com/guides/free-character-animations-rigging), [Cascadeur review 2026](https://aisotools.com/blog/cascadeur-review-2026), [Blender MCP comparison](https://www.strayspark.studio/blog/official-blender-mcp-server-comparison-2026).
 
@@ -549,12 +554,19 @@ A side panel where every value changes live while playing, with no reload. It is
 
 **Milestones** (each is done when its check passes)
 
-- [ ] **M1 Room, camera and movement:** room blockout, one hero running and dashing, the tuning lab with Camera, Movement, Time and presets. Check: movement feels responsive at 7 m/s with no sliding, and camera changes show instantly.
-- [ ] **M2 Look lab:** lighting, fog, light shafts, bloom, depth of field, color grade, vignette, shading and outline controls. Check: the room can go from bright to deep gloom using only the panel.
-- [ ] **M3 Attacks and hit feel:** move framework, full Vagrant moveset, hitstop, shake, damage numbers, dummies, Combat feel group. Check: a 3-hit combo on a dummy reads clearly with sound off.
-- [ ] **M4 Enemies and hazards:** Creeps with telegraphs, spike traps, void, breakables. Check: every Creep hit can be avoided by watching the telegraph.
+**Build order.** The milestones keep their numbers, but they are not built in number order. After
+M2 the work moved to models first: the environment models for the main scene (built in phase 3b,
+put into the game in phase 4), then the character models. Enemy work (M4) has not started and
+comes after the characters. Order so far and planned: M1 → M3 → M2 → M6a → M6b → M4 → M5 → M7.
+
+- [x] **M1 Room, camera and movement:** room blockout, one hero running and dashing, the tuning lab with Camera, Movement, Time and presets. Check: movement feels responsive at 7 m/s with no sliding, and camera changes show instantly.
+- [x] **M2 Look lab:** lighting, fog, light shafts, bloom, depth of field, color grade, vignette, shading and outline controls. Check: the room can go from bright to deep gloom using only the panel.
+- [x] **M3 Attacks and hit feel:** move framework, full Vagrant moveset, hitstop, shake, damage numbers, dummies, Combat feel group. Check: a 3-hit combo on a dummy reads clearly with sound off.
+- [ ] **M4 Enemies and hazards:** Creeps with telegraphs, spike traps, void, breakables. Check: every Creep hit can be avoided by watching the telegraph. *Not started; comes after the character models. Only the void fall and respawn exist (phase 4).*
 - [ ] **M5 All heroes, co-op and universal moves:** Warden and Binder movesets, Player 2, downed and revive, roll, jump, block, parry, optional stamina. Check: Bind followed by Vagrant dash-strike kills a group of 3 Creeps, and a parry staggers a lunging Creep.
-- [ ] **M6 Real models and animation:** Tripo GLBs replace placeholders, weapons attached, clips mapped, Animation group live. Check: all four models animate in the room with team tint, and clips can be scrubbed frame by frame.
+- [ ] **M6 Real models and animation**, in two parts, built before M4 and M5:
+  - [x] **M6a Environment models:** the room, ground and nature built in Blender and exported as one kit (`assets/mapctrl_kit.glb`) that builds the arena at run time, with collision measured from the pieces. Check: the arena is built from the kit at modelled size, walls and pillars block, and the lab switches back to the placeholder room. *Phase 3b (models) and phase 4 (in the game); the layout is a first pass, to be rearranged.*
+  - [ ] **M6b Character models and animation:** Tripo GLBs replace the placeholder bodies, weapons attached, clips mapped, Animation group live. Check: all four models animate in the room with team tint, and clips can be scrubbed frame by frame. *Next.*
 - [ ] **M7 Effects and final look:** VFX and decal atlases, final lighting preset. Check: a 2-player fight against 6 Creeps stays readable from the camera.
 
 ## Open decisions and changelog
@@ -572,6 +584,7 @@ A side panel where every value changes live while playing, with no reload. It is
 
 | Date | Change |
 | --- | --- |
+| 2026-10-24 | Build order changed: models come before enemies. Environment models (M6a) are done across phase 3b and phase 4, which builds the arena from `assets/mapctrl_kit.glb` at run time, with a camera yaw control. Character models (M6b) are next, and enemies and hazards (M4) have not started apart from the void fall. The environment pipeline is now Blender through MCP for Blender, not Tripo; the Blender files were moved into `assets/` to get it working. M1–M3 are marked done. |
 | 2026-10-21 | M2 Look lab delivered as phase 2: the frame is now built by a post chain (atmosphere fog and volumetric shafts, bloom, tilt-shift, grade) instead of a direct render, the shadows and outlines are live, every look value is a panel control in 8 groups, and Bright/Gloom exist as lab presets rather than a shipping look. Fog is no longer `THREE.Fog`; haze comes from the scene depth. Lighting a surface *from* a beam is left to M7. Phase 2 ran to its own goal-by-goal spec, kept outside the repo in `.nullrouter/specs/spec-e58e33.md`; this file remains the design record for the room, the heroes and the game. |
 | 2026-10-23 | Phase 3b: every non-character asset (nature, six ground tiles, the room props and the floor, wall and trim tiles) built as geometry in Blender, which is now the export source for non-character assets. Built in nullrouter non-spec mode through MCP for Blender. Nothing is wired into the game yet; `src/world/room.js` still builds the floor from flat boxes. Characters (3a) are planned through Tripo. |
 | 2026-10-21 | Attacks no longer root the hero: the held direction keeps him moving through every attack frame at the lab's new Move while attacking scale (default 1 = full speed, 0 = the old rooted feel), and starting an attack no longer kills existing momentum. The move's scripted travel still adds on top; dash is unchanged because its travel is its whole movement. This departs from the Death's Door "committed attacks" reference in favour of always-on footwork, tunable rather than fixed. |
