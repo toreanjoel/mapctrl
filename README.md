@@ -110,7 +110,8 @@ the index: one entry per phase, with its commits and the state the phase closed 
   together; the checklist is in [`reports/README.md`](./reports/README.md#layout).
 - Phase 5 is scored: $11.46 over 1,627 turns, 148.6M tokens, 14 delivered at $0.82 each. The
   ledger row `s05` is closed and the commit list is what is left. Its cost data, what each system
-  costs to run, is in [`reports/phase-5/costs.json`](./reports/phase-5/costs.json).
+  costs to run, is in [`reports/phase-5/costs.json`](./reports/phase-5/costs.json); the money is
+  in the ledger, [`sessions/data/s05.json`](./sessions/data/s05.json), not in both.
 - Every phase's score card uses the new, easier-to-read layout designed in nullrouter during phase
   4. The phase 1–3 cards were redrawn from their original figures by
   `.nullrouter/tools/score_card.py`; only the design changed.

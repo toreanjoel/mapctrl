@@ -2,18 +2,13 @@
   "phase": 5,
   "title": "The playable pass",
   "source": "perf-budget.mjs, kit-tris.mjs and the check suite; modelled from CFG, not measured in a browser",
-  "money": {
-    "note": "score taken by the user on 2026-10-24, from score-d8a195e4.svg",
-    "total": 11.46,
-    "tokens": 148600000,
-    "turns": 1627,
+  "score": {
+    "note": "score taken by the user on 2026-10-24 from score-d8a195e4.svg; the ledger in sessions/data/s05.json owns the totals, turns, tokens, model split and the delivered/carried counts, so they are not repeated here",
+    "session": "s05",
     "readPerWritten": 135,
     "costPerMOutput": 10.5,
     "costPer100Lines": 0.09,
     "perDelivered": 0.82,
-    "delivered": 14,
-    "carried": 9,
-    "verdict": "overrun",
     "escalation": 3.35,
     "escalationShare": 0.29,
     "buckets": {
@@ -22,14 +17,7 @@
       "newContext": 2.25,
       "uncachedInput": 0.77,
       "modelSwitches": 0.42
-    },
-    "models": {
-      "claude-opus-5-5": 8.11,
-      "ollama/deepseek-v4.1-flash": 3.21,
-      "claude-sonnet-5-5": 0.14
-    },
-    "session": "s05",
-    "booked": true
+    }
   },
   "build": {
     "bundleKb": 442.2,

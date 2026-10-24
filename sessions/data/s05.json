@@ -1,10 +1,11 @@
 {
   "id": "s05",
-  "goal": "phase 5: the playable pass \u2014 gun, roll, charged bolt, smoke volume, wind",
+  "goal": "phase 5: the playable pass — gun, roll, charged bolt, smoke volume, wind",
   "harness": "nullrouter",
   "model": "claude-opus-5-5",
   "cap": 1,
   "escalationShare": 0.25,
+  "tokens": 148600000,
   "scope": [
     "src/combat/*",
     "src/vfx/*",
@@ -49,11 +50,11 @@
   "close": {
     "verdict": "overrun",
     "shipped": [
-      "pulse gun on the attack key \u2014 one pulse per interval with no magazine",
+      "pulse gun on the attack key — one pulse per interval with no magazine",
       "visible pulses that can be walked out of and are sized and pierced from the panel",
       "charged bolt on the alternate key with its own flight sliders",
       "gun arm that comes up on the trigger",
-      "roll replacing the dash \u2014 a tucked somersault",
+      "roll replacing the dash — a tucked somersault",
       "dummy flashes pink and the damage numbers are bigger",
       "smoke as a 3D volume with insides and holes",
       "smoke that flows like water when pushed and stays pushed",

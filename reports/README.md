@@ -28,7 +28,7 @@ reports/
     phase-4.mov       the kit arena in the game
   phase-5/
     README.md         the phase report (the playable pass)
-    costs.json        what each system costs to run, measured
+    costs.json        what each system costs to run, measured (not money — that is the ledger)
     score-d8a195e4.svg  raw score data the report quotes
     phase-5.mov       the playable pass in the game
 ```

@@ -11,7 +11,7 @@
 | Score recorded | 2026-10-24, taken by the user, recorded here |
 | Score source | [`score-d8a195e4.svg`](./score-d8a195e4.svg) |
 | Video | [`phase-5.mov`](./phase-5.mov) — 19.7 s, 1920 × 1000 at 60 fps, HEVC, 33 MB |
-| Cost data | [`costs.json`](./costs.json) — what each system costs to run, measured |
+| Cost data | [`costs.json`](./costs.json) — what each system costs to run, measured. Money is not here: the ledger [`sessions/data/s05.json`](../../sessions/data/s05.json) owns it |
 
 Phase 5 turns the room from a model with a combat prototype in it into the thing the game is
 meant to be: something you can play badly and enjoy. The sword is gone. The attack key is now a
@@ -186,7 +186,12 @@ $0.60 each and 33 carried.
 
 Not money — the frame. Figures from `.nullrouter/tools/perf-budget.mjs` and `kit-tris.mjs`,
 which model the frame from `CFG` rather than a browser, and from the checks' own measurements.
-Machine-readable copy in [`costs.json`](./costs.json).
+Machine-readable copy in [`costs.json`](./costs.json), which is the only machine-readable
+record of the frame. The money tables above are the ledger's and are not copied there: the
+totals, turns, tokens, model split and the delivered and carried counts all live in
+[`sessions/data/s05.json`](../../sessions/data/s05.json), and the score block in `costs.json`
+holds only the measures the ledger cannot derive — the per-unit figures, the buckets and the
+escalation share.
 
 | Thing | Figure |
 | --- | --- |
