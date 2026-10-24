@@ -8,9 +8,9 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 2 — Look lab](./reports/phase-2/) |
+| Latest phase | [Phase 3 — Models](./reports/phase-3/) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 2 closed. M1, M2 and M3 built; M4 is next. |
+| Status | Phase 3b (environment models) scored; 3a (characters) not started. M1, M2 and M3 built; M4 is next. |
 
 ## Milestones
 
@@ -90,6 +90,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | --- | --- | --- | --- |
 | 1 | M1 scene, M3 combat and hit feel, mouse aim | [report](./reports/phase-1/) | [commits](./reports/README.md#phase-1) |
 | 2 | M2 Look lab: post chain, atmosphere, bloom, tilt-shift, grade, panel and presets | [report](./reports/phase-2/) | [commits](./reports/README.md#phase-2) |
+| 3 | Models: 3b environment in Blender (nature, ground, room); 3a characters to come | [report](./reports/phase-3/) | [commits](./reports/README.md#phase-3) |
 
 ## Notes
 

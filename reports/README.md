@@ -17,6 +17,11 @@ reports/
   phase-2/
     README.md         the phase report
     score-e58e33f3.svg  raw score data the report quotes
+  phase-3/
+    README.md         the phase report (3a characters, 3b environment)
+    score-82e93b0c.svg  raw score data for 3b
+    showcase.png      asset lineup, front view
+    showcase-iso.png  asset lineup, isometric view
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#phase-N` and
@@ -26,6 +31,7 @@ A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#p
 | --- | --- | --- | --- |
 | [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
 | [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
+| [3](#phase-3) | [phase-3/](./phase-3/) | not yet committed | 3b scored 2026-10-23; 3a open |
 
 ---
 
@@ -137,3 +143,37 @@ belong to the phase-1 record.
   is dead weight to remove at M5.
 - `origin/main` `7fa25f7` (Phaser) untouched; force-push still pending.
 
+---
+
+## Phase 3
+
+**Models · 3a characters (not started) · 3b environment: nature, ground and room assets in Blender**
+3b scored 2026-10-23 · [report](./phase-3/) · [back to top](#phase-index)
+
+### Phase 3 commits
+
+None yet. The phase-3 report, its images and score, `assets/ground/tiled/`, the `s03` ledger
+entry and this section are in the working tree, uncommitted.
+
+### Phase 3 state
+
+- **Where it was built** — a live Blender session on a second machine (Ryzen 9 7945HX, 96 GB,
+  RX 7900 XTX), driven through MCP for Blender, with nullrouter in non-spec execution mode on
+  `claude-opus-5-5`.
+- **Nature** — tree, dead tree, reeds, bush, log and stump, boulders.
+- **Ground** — six 2×2 m wrapping tiles, plus seamless 1024 px colour, height and normal images in
+  `assets/ground/tiled/`.
+- **Room** — broken pillar, brazier, banner, gate arch, rubble; floor, wall and wall-trim tiles.
+- **Showcase** — a `Showcase` scene laying every asset along a path of the ground tiles, front and
+  isometric cameras.
+- **Score** — $8.72, 23.4M tokens, 241 turns, $0.036 a turn. [Source](./phase-3/score-82e93b0c.svg).
+  Ledger `s03` closed, verdict `overrun`, 11 delivered at $0.79 each and 6 carried.
+
+### Phase 3 carried forward
+
+- **3a characters** — Tripo for models and animations, not used yet; rigging still to look at.
+- **Export** — per-asset render views and the tile colour and height textures are not exported.
+- **Look** — ground tiles not signed off; floor cracks and wall moss missing.
+- **Game** — nothing wired in; `src/world/room.js` still builds the floor from flat boxes.
+- **Tooling** — raise the MCP step limits before 3a.
+- **The .blend** lives only on the Blender machine; save it before anything else.
