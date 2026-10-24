@@ -1,6 +1,6 @@
 # Phase 5 — The playable pass
 
-[Phase index](../README.md#phase-5) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: scored, ready to commit
+[Phase index](../README.md#phase-5) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed, 2026-10-24
 
 | | |
 | --- | --- |
@@ -223,8 +223,8 @@ Machine-readable copy in [`costs.json`](./costs.json).
   still expected to move with play.
 - **Phase 4 leftovers still open:** the room rearrange, low broken side walls, and the void edge
   dropping without health loss. M6b characters and M4 enemies not started.
-- **Nothing here is committed.** 50 files under `src/` — 29 changed and 21 new — plus the bundle,
-  settings and docs. The video is in, so the commit is the last thing left.
+- **Committed.** 50 files under `src/` — 29 changed and 21 new — plus the bundle, settings, docs
+  and the video, in four commits listed below.
 
 ## Snapshot checklist
 
@@ -232,13 +232,16 @@ Machine-readable copy in [`costs.json`](./costs.json).
 - [x] Video added to this folder.
 - [x] `s05` booked and closed in `sessions/index.md`.
 - [x] Phase row and score in `reports/README.md`.
-- [ ] Commits listed below, and the commit table in the reports index.
+- [x] Commits listed below, and the commit table in the reports index.
 - [ ] Last build opened in a browser, no shader errors.
 
 ## Commits
 
-None yet. This pass is uncommitted; the table is filled when it is committed.
-
 | Commit | Subject | Files |
 | --- | --- | --- |
-| — | — | — |
+| `6fb4ffb` | feat: the playable pass — pulse gun, roll, charged bolt, smoke volume | 53, +10,582 −649 |
+| `255db34` | chore: add settings update and book session s05 | 3, +433 −145 |
+| `b33e4b0` | docs: add the phase 5 report | 7, +550 −14 |
+
+A fourth commit records these three in this table and in the reports index, so it can only name
+itself after it lands.

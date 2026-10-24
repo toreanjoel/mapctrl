@@ -55,7 +55,7 @@ asked for, every item is done, not just the report:
 | [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
 | [3](#phase-3) | [phase-3/](./phase-3/) | 4 | 3b scored 2026-10-23; 3a open |
 | [4](#phase-4) | [phase-4/](./phase-4/) | 4 | scored 2026-10-24 |
-| [5](#phase-5) | [phase-5/](./phase-5/) | — | scored 2026-10-24 |
+| [5](#phase-5) | [phase-5/](./phase-5/) | 4 | scored 2026-10-24 |
 
 ---
 
@@ -267,12 +267,15 @@ Scored 2026-10-24 · [report](./phase-5/) · [score](./phase-5/score-d8a195e4.sv
 
 ### Phase 5 commits
 
-None yet: the pass is uncommitted — 37 modified files and 21 new ones. The table is filled when
-it is committed, and the record commit after these names it.
+The pass landed in three commits: the code and the rebuilt bundle, the settings export with the
+`s05` ledger, then the report with the video and the score card. The record commit after these
+fills in this table, so it is named in the commit after it.
 
 | Commit | Subject | Files |
 | --- | --- | --- |
-| — | — | — |
+| `6fb4ffb` | feat: the playable pass — pulse gun, roll, charged bolt, smoke volume | 53, +10,582 −649 |
+| `255db34` | chore: add settings update and book session s05 | 3, +433 −145 |
+| `b33e4b0` | docs: add the phase 5 report | 7, +550 −14 |
 
 ### Phase 5 state
 
