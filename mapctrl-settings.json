@@ -12,11 +12,16 @@
       "west": 1.2,
       "south": 0
     },
-    "gateWidth": 4,
+    "apron": {
+      "x": 39,
+      "north": -29,
+      "south": 29
+    },
+    "archWidth": 4,
     "pillarSize": 1,
     "pillarHeight": 2,
-    "fogColor": "#0E0F14",
-    "fogDensity": 0.062,
+    "fogColor": "#52617a",
+    "fogDensity": 0.056,
     "mode": "kit",
     "kitPieces": 20,
     "pillars": [
@@ -58,13 +63,13 @@
   },
   "camera": {
     "projection": "perspective",
-    "fov": 43,
-    "pitch": 42,
+    "fov": 61,
+    "pitch": 49,
     "yaw": -15,
-    "distance": 21,
+    "distance": 19,
     "distanceMin": 16,
     "distanceMax": 24,
-    "lag": 0.2,
+    "lag": 0.18,
     "lookAhead": 1.1,
     "focusHeight": 1,
     "freeFly": {
@@ -101,12 +106,34 @@
     "accelTime": 0.08,
     "decelTime": 0.08,
     "turnRate": 10,
-    "dash": {
-      "distance": 4.5,
-      "time": 0.15,
-      "invuln": 0.12,
-      "cooldown": 0.35,
+    "roll": {
+      "distance": 3.8,
+      "time": 0.42,
+      "invuln": 0.3,
+      "cooldown": 0.45,
       "wishMemory": 0.2
+    }
+  },
+  "gun": {
+    "interval": 0.33,
+    "mag": 20,
+    "reload": 0.75,
+    "damage": 8,
+    "spread": 1.9,
+    "speed": 27,
+    "range": 23,
+    "size": 0.105,
+    "hitRadius": 0.21,
+    "pierce": 1,
+    "impact": 2.2,
+    "knockback": 0.44,
+    "pool": 48,
+    "kick": 0.035,
+    "shake": 0.035,
+    "muzzle": {
+      "height": 1.42,
+      "side": -0.26,
+      "forward": 1.12
     }
   },
   "input": {
@@ -115,7 +142,7 @@
     "sprintStick": 0.85
   },
   "aim": {
-    "assist": 12,
+    "assist": 0,
     "faceCursor": true,
     "dashTowardCursor": false,
     "soft": {
@@ -131,14 +158,18 @@
   "combat": {
     "fps": 60,
     "attacksEnabled": true,
-    "heavyHold": 0.4,
+    "charge": {
+      "time": 3,
+      "min": 0.55,
+      "slow": 0.21
+    },
     "comboWindow": 0.35,
     "attackMove": 1,
     "hitstopScale": 1,
-    "shakeScale": 1,
+    "shakeScale": 1.95,
     "knockbackScale": 1,
     "damageNumbers": true,
-    "hitboxDisplay": false,
+    "hitboxDisplay": true,
     "hitboxColor": "#D8D8D8",
     "shakeAmplitude": 0.5,
     "traumaDecay": 1.5,
@@ -154,8 +185,15 @@
         "shake": 0.35,
         "knockback": 2,
         "flash": 3
+      },
+      "gun": {
+        "hitstop": 0,
+        "shake": 0.02,
+        "knockback": 0.2,
+        "flash": 7
       }
     },
+    "hitFlash": "#FF5FA8",
     "kill": {
       "hitstop": 0.03,
       "shake": 0.1
@@ -171,7 +209,7 @@
   "vfx": {
     "slash": {
       "enabled": true,
-      "life": 0.35,
+      "life": 0.13,
       "thickness": 0.36,
       "opacity": 1,
       "lift": 1.05,
@@ -181,8 +219,8 @@
       "enabled": true,
       "color": "#CFC9BC",
       "opacity": 0.41,
-      "life": 0.14,
-      "size": 0.33,
+      "life": 0.55,
+      "size": 0.4,
       "height": 0.1,
       "grow": 1.9,
       "rise": 0.5,
@@ -203,102 +241,45 @@
   },
   "moves": {
     "vagrant": {
-      "light1": {
+      "shot": {
         "frames": {
-          "startup": 4,
-          "active": 3,
-          "recovery": 10
+          "startup": 0,
+          "active": 4,
+          "recovery": 0
         },
-        "damage": 8,
+        "damage": 51,
         "hit": "light",
         "move": {
-          "distance": 0.35,
+          "distance": 0.3,
           "ease": "out"
         },
-        "hitbox": {
-          "radius": 2.3,
-          "arc": 110
-        },
-        "next": "light2"
-      },
-      "light2": {
-        "frames": {
-          "startup": 5,
-          "active": 3,
-          "recovery": 10
-        },
-        "damage": 8,
-        "hit": "light",
-        "move": {
-          "distance": 0.25,
-          "ease": "out"
-        },
-        "hitbox": {
-          "radius": 2.3,
-          "arc": 110
-        },
-        "next": "light3"
-      },
-      "light3": {
-        "frames": {
-          "startup": 7,
-          "active": 5,
-          "recovery": 18
-        },
-        "damage": 14,
-        "hit": "light",
-        "knockback": 0.9,
-        "move": {
-          "distance": 0.5,
-          "ease": "out"
-        },
-        "hitbox": {
-          "radius": 2.6,
-          "arc": 200
-        },
-        "next": null
-      },
-      "heavy": {
-        "frames": {
-          "startup": 24,
-          "active": 6,
-          "recovery": 20
-        },
-        "damage": 24,
-        "hit": "heavy",
-        "move": {
-          "distance": 3,
-          "ease": "in"
-        },
-        "hitbox": {
-          "radius": 2.6,
-          "arc": 120
-        },
-        "next": null
-      },
-      "special": {
-        "frames": {
-          "startup": 6,
-          "active": 9,
-          "recovery": 14
-        },
-        "damage": 18,
-        "hit": "heavy",
-        "knockback": 1.2,
-        "falloff": 0.75,
-        "move": {
-          "distance": 5,
-          "ease": "out",
-          "phasing": true
-        },
-        "hitbox": {
-          "radius": 1.7,
-          "arc": 360
-        },
-        "cooldown": 4,
         "next": null
       }
     }
+  },
+  "bolt": {
+    "speed": 27,
+    "life": 1.95,
+    "size": 0.12,
+    "radius": 0.24,
+    "damage": 16,
+    "light": 60,
+    "lightRange": 20,
+    "lights": 3,
+    "pool": 24,
+    "muzzle": {
+      "height": 1.24,
+      "side": -0.26,
+      "forward": 0.42
+    },
+    "trail": 3.05,
+    "flare": 2.4,
+    "flash": 0.22,
+    "sparks": 48,
+    "split": 3,
+    "kick": 0.69,
+    "hit": 0.94,
+    "pull": 0.255
   },
   "dummies": {
     "radius": 0.35,
@@ -347,23 +328,233 @@
       "creep": []
     }
   },
+  "render": {
+    "scale": 0.65,
+    "ratioCap": 1,
+    "samples": 2,
+    "shaftsHalf": false
+  },
   "toon": {
     "bands": [
-      0,
-      0.47,
-      0.42
+      0.63,
+      0.59,
+      0.46
     ],
     "count": 3,
-    "softness": 1
+    "softness": 0
   },
   "outline": {
-    "px": 0.6,
-    "color": "#22293f",
+    "px": 2.9,
+    "color": "#1c1c1c",
     "on": true
+  },
+  "floor": {
+    "metres": 2
+  },
+  "wind": {
+    "dir": 15,
+    "breakScale": 0.92
+  },
+  "grass": {
+    "count": 313000,
+    "height": 0.69,
+    "width": 0.3,
+    "wind": 0.35,
+    "chunk": 4,
+    "fade": 44,
+    "reach": 0,
+    "detail": 69,
+    "receiveShadow": true
+  },
+  "portal": {
+    "scale": 3.2,
+    "model": {
+      "width": 4,
+      "height": 2.65,
+      "depth": 0.92,
+      "opening": {
+        "x": 0.15,
+        "half": 0.73,
+        "spring": 1.84,
+        "crown": 2.14,
+        "profile": [
+          [
+            -0.73,
+            1.1
+          ],
+          [
+            -0.67,
+            1.44
+          ],
+          [
+            -0.61,
+            1.8
+          ],
+          [
+            -0.55,
+            1.88
+          ],
+          [
+            -0.49,
+            1.94
+          ],
+          [
+            -0.43,
+            2
+          ],
+          [
+            -0.37,
+            2.04
+          ],
+          [
+            -0.31,
+            2.06
+          ],
+          [
+            -0.25,
+            2.1
+          ],
+          [
+            -0.19,
+            2.12
+          ],
+          [
+            -0.13,
+            2.12
+          ],
+          [
+            -0.07,
+            2.14
+          ],
+          [
+            -0.01,
+            2.14
+          ],
+          [
+            0.05,
+            2.14
+          ],
+          [
+            0.11,
+            2.12
+          ],
+          [
+            0.17,
+            2.12
+          ],
+          [
+            0.23,
+            2.1
+          ],
+          [
+            0.29,
+            2.08
+          ],
+          [
+            0.35,
+            2.04
+          ],
+          [
+            0.41,
+            2
+          ],
+          [
+            0.47,
+            1.96
+          ],
+          [
+            0.53,
+            1.9
+          ],
+          [
+            0.59,
+            1.8
+          ],
+          [
+            0.65,
+            1.44
+          ],
+          [
+            0.71,
+            1.44
+          ]
+        ]
+      }
+    },
+    "x": 0,
+    "z": -7.3,
+    "reach": 6.4,
+    "flow": 1.69,
+    "brightness": 0.35,
+    "glow": 9
+  },
+  "daynight": {
+    "hours": 5.612824999794708,
+    "speed": 0.92,
+    "on": true,
+    "factor": 0.0064269506540077384,
+    "night": {
+      "key": "#8FB4FF",
+      "keyScale": 1,
+      "hemi": "#8899B8",
+      "hemiScale": 1,
+      "sky": "#0E0F14",
+      "brazier": 1
+    },
+    "day": {
+      "key": "#FFE9C8",
+      "keyScale": 2.1,
+      "hemi": "#CFE2F5",
+      "hemiScale": 1.9,
+      "sky": "#7FA6C8",
+      "brazier": 0.15
+    },
+    "reach": 34
+  },
+  "gust": {
+    "max": 10,
+    "held": 2,
+    "ease": 0.18,
+    "scale": 1.65,
+    "life": 1.21,
+    "reach": 1.6,
+    "spread": 1.1
+  },
+  "xray": {
+    "strength": 0.66,
+    "radius": 0.18,
+    "near": 1.1
+  },
+  "smoke": {
+    "on": true,
+    "density": 0.05,
+    "height": 0.75,
+    "scale": 0.5,
+    "vertical": 2.95,
+    "erode": 0.06,
+    "drift": 0,
+    "steps": 5,
+    "colour": "#ffffff",
+    "glow": 3.85,
+    "glowReach": 5,
+    "dayScale": 0.06,
+    "stir": {
+      "cell": 0.25,
+      "margin": 4,
+      "reach": 3,
+      "damp": 2.6,
+      "viscosity": 0.8,
+      "settle": 0.65,
+      "refill": 0.08,
+      "blur": 2.5,
+      "walk": 3,
+      "shot": 3,
+      "wind": 3
+    }
   },
   "post": {
     "shafts": {
-      "keyStrength": 0.13,
+      "keyStrength": 0.46,
       "brazierStrength": 0.23,
       "keyColor": "#8FB4FF",
       "brazierColor": "#FFE2A8",
@@ -372,63 +563,63 @@
         1.25,
         -5.5
       ],
-      "keyAngle": 9,
+      "keyAngle": 18,
       "brazierAngle": 29.5,
       "brazierTilt": 21,
       "brazierAim": [
         -8.6,
         0
       ],
-      "keyReach": 33.5,
+      "keyReach": 23,
       "brazierReach": 7.4,
-      "shadow": 0.85,
-      "noiseScale": 1.4,
+      "shadow": 0.65,
+      "noiseScale": 0.05,
       "noiseSpeed": 0.6,
       "steps": 8,
       "stepFloor": 12
     },
     "bloom": {
-      "threshold": 0.27,
-      "strength": 0.15,
-      "radius": 2.2
+      "threshold": 0.16,
+      "strength": 0,
+      "radius": 1
     },
     "dof": {
-      "band": 0.51,
-      "centre": 0.33,
-      "blur": 0.1
+      "band": 0.62,
+      "centre": 0.31,
+      "blur": 0
     },
     "grade": {
-      "exposure": 0.25,
-      "contrast": 1.32,
-      "saturation": 0.93,
-      "temperature": 0.27,
-      "tint": 0.19,
-      "vignette": 0.74,
+      "exposure": 0.95,
+      "contrast": 1.17,
+      "saturation": 1.3,
+      "temperature": 0.44,
+      "tint": 0.54,
+      "vignette": 0.72,
       "grain": 0
     }
   },
   "lights": {
-    "keyIntensity": 4.4,
-    "keyColor": "#CFE0FF",
-    "hemiIntensity": 1.4,
+    "keyIntensity": 3.8,
+    "keyColor": "#29457a",
+    "hemiIntensity": 2,
     "keyPosition": [
-      -19,
-      20.5,
+      -11.5,
+      18,
       -9.5
     ],
     "shadowMapSize": 2048,
-    "shadowSoftness": -0.5,
-    "rimIntensity": 3.15,
-    "rimColor": "#8FB4FF",
+    "shadowSoftness": 0.5,
+    "rimIntensity": 1.95,
+    "rimColor": "#565671",
     "rimPosition": [
       11,
       12,
-      10
+      24
     ],
-    "brazierIntensity": 27,
-    "brazierColor": "#FFE2A8",
-    "brazierDistance": 5.5,
-    "brazierDecay": 2.55,
+    "brazierIntensity": 17,
+    "brazierColor": "#8f9447",
+    "brazierDistance": 2,
+    "brazierDecay": 0.3,
     "brazierHeight": 1.25
   },
   "colors": {
@@ -450,8 +641,13 @@
       "void": "#0E0F14",
       "apron": "#262A22",
       "moss": "#4E5A3E",
+      "blade": "#4C5B3A",
       "wood": "#6B4A32",
       "oxblood": "#6E2A2E"
+    },
+    "bolt": {
+      "core": "#FFFFFF",
+      "halo": 0.85
     },
     "vagrant": {
       "tunic": "#2F4A4F",
@@ -460,7 +656,6 @@
       "metal": "#B8925A",
       "skin": "#C98F6B",
       "hair": "#D9D4CC",
-      "blade": "#9AA6AD",
       "trousers": "#2B2E33",
       "eye": "#1B1D22"
     },
@@ -470,6 +665,17 @@
       "stone": "#4B4F58",
       "iron": "#3B3A3F",
       "trim": "#B8925A"
+    },
+    "portal": {
+      "stone": "#2B2F36",
+      "trim": "#3C424B",
+      "light": "#DCE8F5",
+      "water": [
+        "#3A3F47",
+        "#565D66",
+        "#8A929B",
+        "#E9F1F8"
+      ]
     }
   }
 }

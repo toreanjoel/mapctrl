@@ -1,0 +1,81 @@
+{
+  "id": "s05",
+  "goal": "phase 5: the playable pass \u2014 gun, roll, charged bolt, smoke volume, wind",
+  "harness": "nullrouter",
+  "model": "claude-opus-5-5",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/combat/*",
+    "src/vfx/*",
+    "src/render/*",
+    "src/world/*",
+    "src/camera/*",
+    "src/ui/*",
+    "src/config.js",
+    "reports/phase-5/*"
+  ],
+  "stop": [
+    "cap",
+    "user",
+    "browser-only"
+  ],
+  "state": "closed",
+  "started": "2026-10-24",
+  "closed": "2026-10-24",
+  "entries": [
+    {
+      "t": "2026-10-24T21:48:02.761Z",
+      "cost": 8.11,
+      "turns": 1627,
+      "model": "claude-opus-5-5",
+      "note": "phase 5 in plain execution; 148.6M tokens and 1,627 turns for the whole phase, not split by model; includes the user Opus pass that added post, particles, shooting feel, shake and zoom"
+    },
+    {
+      "t": "2026-10-24T21:48:02.985Z",
+      "cost": 3.21,
+      "turns": 0,
+      "model": "ollama/deepseek-v4.1-flash",
+      "note": "recorded against the flash model"
+    },
+    {
+      "t": "2026-10-24T21:48:03.210Z",
+      "cost": 0.14,
+      "turns": 0,
+      "model": "claude-sonnet-5-5",
+      "note": "sonnet calls"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "pulse gun on the attack key \u2014 one pulse per interval with no magazine",
+      "visible pulses that can be walked out of and are sized and pierced from the panel",
+      "charged bolt on the alternate key with its own flight sliders",
+      "gun arm that comes up on the trigger",
+      "roll replacing the dash \u2014 a tucked somersault",
+      "dummy flashes pink and the damage numbers are bigger",
+      "smoke as a 3D volume with insides and holes",
+      "smoke that flows like water when pushed and stays pushed",
+      "charge wind vortex with a tail that curls",
+      "north wall filled either side of the portal with one wall course and a 29 m apron",
+      "portal that stands and flows and collides",
+      "walls that see through to the hero",
+      "sky that runs from midnight to noon",
+      "one Shooting panel group with every bolt number a slider"
+    ],
+    "left": [
+      "bolt damage is still carried by a move so its frames sit apart from the damage",
+      "Effects Slash is a dead panel group with no move to spawn it",
+      "Dummies has one button and armour and the DPS window are config-only",
+      "room rearrange and low broken side walls",
+      "void edge drops with no health loss (M4)",
+      "M6b characters and M4 enemies not started",
+      "two brief readings unconfirmed: wall height and ground centring",
+      "bolt smoke and camera kick still to be judged from play"
+    ],
+    "flag": "Phase 5 in nullrouter plain execution, mostly on claude-opus-5-5, and the largest phase in the series: 148.6M tokens, 8.6x phase 4, and 1,627 turns. It spent $11.46 against a $1.00 cap. Escalation to deepseek-v4.1-flash and sonnet came to $3.35, 29% of spend against the 25% soft cap: the plan after s04 was to move technical execution to the flash model, and it partly did, but opus still carried 71%, with the user own Opus pass on post, particles, shooting, shake and zoom folded into the phase. Cost per M output fell to $10.50 from $32.59 and per 100 lines to $0.09 from $0.31 because far more output left the session for the money; spend split almost evenly between output ($4.05) and cache reads ($3.97). Read per written is 135:1, the highest yet, since most of the pass was reading prior code to change it. What cost more than it should have: no browser and no GLSL compiler in the harness, so the browser found a shader that could not compile (a float times an integer constant) and three look sliders with no range, each fault taking the whole page; a cached bundle made a fixed bug look unfixed twice; and the gun and the bolt grew separately, so the charged shot had no panel numbers at all until the two were merged into one Shooting group.",
+    "spent": 11.46,
+    "turns": 1627
+  }
+}
