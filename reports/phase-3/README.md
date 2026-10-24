@@ -155,4 +155,14 @@ For the end-of-phase snapshot:
 - [ ] Save the `.blend`. The showcase is the scene named `Showcase`; F12 re-renders it.
 - [x] Score taken, SVG copied here, tables filled.
 - [x] `s03` in `sessions/index.md`; phase row in `reports/README.md`.
-- [ ] List the phase's commits.
+- [x] Commits listed below.
+
+## Commits
+
+| Commit | Subject | Files |
+| --- | --- | --- |
+| `7951df5` | chore: add the seamless ground tiles | 18, binaries |
+| `5cb2aa9` | chore: book session s03 | 2, +72 −2 |
+| `767f794` | docs: add the phase 3 report | 7, +203 −2 |
+
+The record commit after these fills in this table, so it is named in the commit after it.

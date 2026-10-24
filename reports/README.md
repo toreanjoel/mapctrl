@@ -31,7 +31,7 @@ A new phase adds `phase-N/README.md` and one row to the table below. Anchors `#p
 | --- | --- | --- | --- |
 | [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
 | [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
-| [3](#phase-3) | [phase-3/](./phase-3/) | not yet committed | 3b scored 2026-10-23; 3a open |
+| [3](#phase-3) | [phase-3/](./phase-3/) | 4 | 3b scored 2026-10-23; 3a open |
 
 ---
 
@@ -152,8 +152,13 @@ belong to the phase-1 record.
 
 ### Phase 3 commits
 
-None yet. The phase-3 report, its images and score, `assets/ground/tiled/`, the `s03` ledger
-entry and this section are in the working tree, uncommitted.
+| Commit | Subject | Files |
+| --- | --- | --- |
+| `7951df5` | chore: add the seamless ground tiles | 18, binaries |
+| `5cb2aa9` | chore: book session s03 | 2, +72 −2 |
+| `767f794` | docs: add the phase 3 report | 7, +203 −2 |
+
+The record commit after these fills in this table, so it is named in the commit after it.
 
 ### Phase 3 state
 
