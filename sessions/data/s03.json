@@ -1,0 +1,69 @@
+{
+  "id": "s03",
+  "goal": "phase 3b: environment models in Blender (non-spec mode)",
+  "harness": "nullrouter",
+  "model": "claude-opus-5-5",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "assets/ground/tiled/*",
+    "reports/phase-3/*"
+  ],
+  "stop": [
+    "cap",
+    "user"
+  ],
+  "state": "closed",
+  "started": "2026-10-23",
+  "closed": "2026-10-23",
+  "entries": [
+    {
+      "t": "2026-10-23T19:00:03.984Z",
+      "cost": 8.39,
+      "turns": 241,
+      "model": "claude-opus-5-5",
+      "note": "phase 3b in nullrouter non-spec execution mode via MCP for Blender; 23.4M tokens; turns not split by model in the score"
+    },
+    {
+      "t": "2026-10-23T19:00:04.032Z",
+      "cost": 0.19,
+      "turns": 0,
+      "model": "ollama/deepseek-v4.1-flash",
+      "note": "101 calls recorded against the flash model"
+    },
+    {
+      "t": "2026-10-23T19:00:04.078Z",
+      "cost": 0.14,
+      "turns": 0,
+      "model": "claude-sonnet-5-5",
+      "note": "sonnet calls"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "dead tree rebuilt from front and top refs with bark streaks",
+      "six wrapping 2x2 m ground tiles in Blender",
+      "seamless ground textures with height and normal maps",
+      "broken pillar matched to its refs",
+      "brazier in bronze with heaped embers",
+      "banner with the ref emblem and border",
+      "gate arch rebuilt from front and top refs",
+      "rubble pile",
+      "floor flagstone tile with grout and pebbles",
+      "wall brick and wall trim tiles",
+      "asset lineup showcase in front and iso views"
+    ],
+    "left": [
+      "ground tile look not signed off",
+      "per-asset render views and tile textures not exported",
+      "floor cracks and wall moss",
+      "assets not wired into the game",
+      "3a characters via Tripo with rigging still to look at",
+      "raise the MCP step limits"
+    ],
+    "flag": "Run in nullrouter non-spec execution mode on claude-opus-5-5 driving a live Blender on a second machine through MCP for Blender. .72 against a .00 cap: the cap was set for the spec loop and this was open-ended look work with images read on most turns (108:1 read per written). Earlier prop builds had been left broken in the unsaved .blend - pillar band on the floor and rocks 60 m away and trim offset 56 m and bricks behind their backing - and were repaired here.",
+    "spent": 8.72,
+    "turns": 241
+  }
+}
