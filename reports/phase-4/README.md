@@ -133,4 +133,16 @@ spend against the 25% soft cap. The $1.00 cap is kept so the row compares with `
 - [x] Score taken, SVG copied here, tables filled.
 - [x] Video added to this folder (`phase-4.mov`).
 - [x] `s04` booked and closed in `sessions/index.md`.
-- [ ] Phase row and commits in `reports/README.md` once committed.
+- [x] Phase row and commits in `reports/README.md`.
+- [x] Commits listed below.
+
+## Commits
+
+| Commit | Subject | Files |
+| --- | --- | --- |
+| `4792e03` | chore: add the environment kit | 2, binaries |
+| `52b5001` | feat: build the arena from the environment kit | 15, +1,454 −153 |
+| `634b0de` | chore: add settings update and book session s04 | 3, +180 −83 |
+| `a627f5a` | docs: add the phase 4 report | 7, +235 −19 |
+
+The record commit after these fills in this table, so it is named in the commit after it.

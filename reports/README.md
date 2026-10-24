@@ -49,7 +49,7 @@ asked for, every item is done, not just the report:
 | [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
 | [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
 | [3](#phase-3) | [phase-3/](./phase-3/) | 4 | 3b scored 2026-10-23; 3a open |
-| [4](#phase-4) | [phase-4/](./phase-4/) | — | scored 2026-10-24 |
+| [4](#phase-4) | [phase-4/](./phase-4/) | 4 | scored 2026-10-24 |
 
 ---
 
@@ -214,7 +214,14 @@ Scored 2026-10-24 · [report](./phase-4/) · [back to top](#phase-index)
 
 ### Phase 4 commits
 
-Not committed yet; this table is filled in by the record commit.
+| Commit | Subject | Files |
+| --- | --- | --- |
+| `4792e03` | chore: add the environment kit | 2, binaries |
+| `52b5001` | feat: build the arena from the environment kit | 15, +1,454 −153 |
+| `634b0de` | chore: add settings update and book session s04 | 3, +180 −83 |
+| `a627f5a` | docs: add the phase 4 report | 7, +235 −19 |
+
+The record commit after these fills in this table, so it is named in the commit after it.
 
 ### Phase 4 state
 
