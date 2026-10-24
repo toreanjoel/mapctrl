@@ -40,7 +40,7 @@ export function createDummies(scene) {
         dummy.wobbleX = dirX;
         dummy.wobbleZ = dirZ;
         dummy.wobblePhase = 0;
-        flash.flash('#FFFFFF', seconds);
+        flash.flash(CFG.combat.hitFlash ?? '#FF5FA8', seconds);
         lastHit = dummy;
         return { killed: false };
       },

@@ -9,7 +9,7 @@ export function createSlashes(scene) {
   const live = [];
 
   // The whole cut shows at once as a thin streak, then fades where it was made.
-  function spawn({ x, z, facing, radius, arc, color, strength = 1 }) {
+  function spawn({ x, y = 0, z, facing, radius, arc, color, strength = 1 }) {
     const cfg = CFG.vfx.slash;
     if (!cfg.enabled) return;
 
@@ -20,7 +20,7 @@ export function createSlashes(scene) {
     mesh.position.y = cfg.lift + cfg.liftPerStrength * (strength - 1);
 
     const pivot = new THREE.Group();
-    pivot.position.set(x, 0, z);
+    pivot.position.set(x, y, z);
     pivot.rotation.y = facing;
     pivot.add(mesh);
     scene.add(pivot);

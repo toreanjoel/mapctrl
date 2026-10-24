@@ -58,15 +58,67 @@ export function buildVagrant(teamColor) {
     rig.add(box([0.06, 0.05, 0.16], P.hair, { position: [(i - 2) * 0.065, 1.735, -0.06], rotation: [0.35, 0, 0] }));
   }
 
-  // blade points forward (+Z) out of the fist, tip slightly above the hand
-  const blade = group([0, -0.62, 0.02]);
-  blade.rotation.x = 1.28;
-  blade.add(cylinder(0.028, 0.03, 0.2, P.leather, { position: [0, 0.1, 0] }));
-  blade.add(box([0.2, 0.04, 0.07], P.metal, { position: [0, 0.215, 0] }));
-  blade.add(box([0.1, 0.7, 0.03], P.blade, { position: [0, 0.575, 0] }));
-  blade.add(box([0.085, 0.2, 0.03], P.blade, { position: [0.035, 0.975, 0], rotation: [0, 0, -0.25] }));
-  blade.add(box([0.012, 0.66, 0.006], PALETTE.teamZone, { position: [0.048, 0.575, 0], material: team, outline: false }));
-  armRight.add(blade);
+  // The shot leaves this hand. There is no blade: the attack is a bolt of light thrown from the palm
+  // (combat/bolts.js), so what the body carries is a small emissive core that swells with the charge and
+  // goes out when the hand is empty.
+  const emitter = group([0, -0.62, 0.06]);
+  const coreMaterial = new THREE.MeshBasicMaterial({ color: PALETTE.bolt.core });
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), coreMaterial);
+  core.castShadow = false;
+  core.receiveShadow = false;
+  emitter.add(core);
+  const glowMaterial = new THREE.MeshBasicMaterial({
+    color: teamColor,
+    transparent: true,
+    opacity: 0.4,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), glowMaterial);
+  glow.castShadow = false;
+  glow.receiveShadow = false;
+  emitter.add(glow);
+  armRight.add(emitter);
+
+  // The wind-up, drawn on the hand: a tap shows almost nothing, a full charge is a bright ball in the
+  // palm with the team's colour in its halo.
+  let chargeShown = -1;
+  rig.userData.charge = (value) => {
+    const level = Math.min(1, Math.max(0, Number(value) || 0));
+    if (Math.abs(level - chargeShown) < 0.004) return;
+    chargeShown = level;
+    core.scale.setScalar(0.6 + level * 2.6);
+    glow.scale.setScalar(0.05 + level * 0.16);
+    glowMaterial.opacity = 0.12 + level * 0.5;
+    emitter.visible = level > 0.02;
+  };
+  rig.userData.charge(0);
+
+  // The machine gun, in the right hand. Built with +z down the barrel and +y up, then turned so its
+  // barrel runs down the arm: with the arm raised level, the barrel points where the body faces.
+  const gun = group([0, -0.6, 0.02]);
+  gun.rotation.x = Math.PI / 2;
+  gun.add(box([0.075, 0.11, 0.4], P.metal, { position: [0, 0.05, 0.14] }));
+  gun.add(cylinder(0.022, 0.022, 0.26, P.metal, { position: [0, 0.07, 0.46], rotation: [Math.PI / 2, 0, 0] }));
+  gun.add(cylinder(0.034, 0.034, 0.06, P.leather, { position: [0, 0.07, 0.36], rotation: [Math.PI / 2, 0, 0] }));
+  gun.add(box([0.05, 0.13, 0.06], P.leather, { position: [0, -0.04, -0.01], rotation: [-0.25, 0, 0] }));
+  gun.add(box([0.055, 0.09, 0.2], P.leather, { position: [0, 0.03, -0.15] }));
+  // The housing under the barrel: shape only, since the gun has no magazine to spend or swap.
+  gun.add(box([0.05, 0.17, 0.08], P.metal, { position: [0, -0.09, 0.17], rotation: [0.15, 0, 0] }));
+  armRight.add(gun);
+
+  // How the gun is held, written each frame by main.js from combat/gun.js: `up` 0 lowered to 1 levelled.
+  let gunUp = 0;
+  rig.userData.gunPose = ({ up = 0 } = {}) => {
+    gunUp = up;
+  };
+
+  // The roll: arms and legs tuck in and the ground ring hides, since it turns with the body.
+  let tuck = 0;
+  rig.userData.roll = (share) => {
+    tuck = share > 0 ? Math.sin(Math.PI * Math.min(1, share * 1.1)) : 0;
+    ring.visible = share <= 0;
+  };
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.4, 40),
@@ -88,28 +140,24 @@ export function buildVagrant(teamColor) {
 
     let targetX = Math.sin(phase) * swing * 0.35;
     let targetY = 0;
+    // The gun: carried low and a little forward, raised level while it fires.
+    targetX = lerp(-0.45 + Math.sin(phase) * swing * 0.15, -1.52, gunUp);
 
     if (move) {
-      const t = EASE.out(move.swing);
-      if (move.id === 'light1') {
-        targetY = lerp(-1.3, 1.1, t);
-        targetX = -0.35;
-      } else if (move.id === 'light2') {
-        targetY = lerp(1.1, -1.3, t);
-        targetX = -0.3;
-      } else if (move.id === 'light3') {
-        targetY = lerp(-1.9, 1.8, t);
-        targetX = -0.2;
-      } else if (move.id === 'heavy') {
-        targetX =
-          move.progress < 0.48 ? lerp(-0.4, -2.4, move.progress / 0.48) : lerp(-2.4, 1, (move.progress - 0.48) / 0.52);
+      if (move.id === 'shot') {
+        // Wind up: the arm comes back and up. Let go: it snaps forward and the bolt leaves the palm.
+        if (move.swing < 0.62) {
+          const wind = move.swing / 0.62;
+          targetX = lerp(0, -1.55, EASE.out(wind));
+          targetY = 0.25 * wind;
+        } else {
+          const throwOut = (move.swing - 0.62) / 0.38;
+          targetX = lerp(-1.55, 0.55, EASE.out(throwOut));
+          targetY = lerp(0.25, -0.1, throwOut);
+        }
+      } else if (move.id === 'roll') {
+        targetX = -1.2;
         targetY = 0;
-      } else if (move.id === 'special') {
-        targetY = 0.25;
-        targetX = lerp(-1.5, -0.3, t);
-      } else if (move.id === 'dash') {
-        targetY = 0.4;
-        targetX = 0.5;
       }
     }
 
@@ -117,9 +165,10 @@ export function buildVagrant(teamColor) {
     armX += (targetX - armX) * follow;
     armY += (targetY - armY) * follow;
 
-    legLeft.rotation.x = Math.sin(phase) * swing;
-    legRight.rotation.x = -Math.sin(phase) * swing;
-    armLeft.rotation.x = -Math.sin(phase) * swing * 0.5;
+    // Tucked, the knees come up to the chest and the free arm wraps in; the gun arm stays on the gun.
+    legLeft.rotation.x = lerp(Math.sin(phase) * swing, -1.5, tuck);
+    legRight.rotation.x = lerp(-Math.sin(phase) * swing, -1.5, tuck);
+    armLeft.rotation.x = lerp(lerp(-Math.sin(phase) * swing * 0.5, -1.1, gunUp * 0.6), -1.3, tuck);
     armRight.rotation.x = armX;
     armRight.rotation.y = armY;
   };

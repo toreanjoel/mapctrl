@@ -63,7 +63,10 @@ function softTarget(position, facing, targets) {
   return best;
 }
 
-export function createAim({ cameras, scene, color }) {
+export function createAim({ cameras, scene, color, ground = null }) {
+  // The reticle sits on the ground the body is standing on, which is flat at zero. aim.point itself stays
+  // on that plane, because it is what the cursor ray is intersected against and what a move direction is
+  // measured on.
   const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const raycaster = new THREE.Raycaster();
   const point = new THREE.Vector3();
@@ -120,7 +123,7 @@ export function createAim({ cameras, scene, color }) {
     if (reach > 1e-3) direction.multiplyScalar(1 / reach);
     if (mode === 'cursor' && reach < 0.15 && last.lengthSq() > 1e-6) direction.copy(last);
 
-    reticle.position.set(point.x, 0.03, point.z);
+    reticle.position.set(point.x, (ground ? ground(point.x, point.z) : 0) + 0.03, point.z);
     reticle.visible = mode === 'cursor' || mode === 'stick';
 
     aim.mode = mode;

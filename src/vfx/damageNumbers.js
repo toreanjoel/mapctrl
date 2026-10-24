@@ -49,7 +49,8 @@ export function createDamageNumbers() {
 
       const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
       const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
-      const scale = 0.85 + t * 0.35;
+      // A pop on arrival that settles, so each number lands rather than fades in.
+      const scale = 1 + 0.45 * (1 - t) ** 4 + t * 0.12;
       item.element.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
       item.element.style.opacity = String(Math.min(1, (1 - t) * 2.2));
     }

@@ -31,7 +31,7 @@ export function createHitboxView(scene) {
         mesh.geometry = arcGeometry(box.radius * 0.94, box.radius, box.arc);
         built = key;
       }
-      mesh.position.set(origin.x, 0.04, origin.z);
+      mesh.position.set(origin.x, (origin.y ?? 0) + 0.04, origin.z);
       mesh.rotation.y = facing;
       mesh.material.opacity = active ? 0.32 : 0.12;
       mesh.visible = true;

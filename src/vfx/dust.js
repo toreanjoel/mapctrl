@@ -15,14 +15,14 @@ export function createDust(scene) {
   }
 
   // One puff: a flat soft disc on the floor that spreads, lifts a little and fades.
-  function puff({ x, z, dirX, dirZ, size = 1, speed = 1 }) {
+  function puff({ x, y = 0, z, dirX, dirZ, size = 1, speed = 1 }) {
     const cfg = CFG.vfx.dust;
     const material = dustMaterial(cfg.color, cfg.opacity);
     const mesh = new THREE.Mesh(puffGeometry, material);
     const spread = cfg.spread;
     mesh.position.set(
       x + (Math.random() - 0.5) * spread,
-      cfg.height * (0.6 + Math.random() * 0.8),
+      y + cfg.height * (0.6 + Math.random() * 0.8),
       z + (Math.random() - 0.5) * spread,
     );
     mesh.scale.setScalar(size);
@@ -43,7 +43,7 @@ export function createDust(scene) {
   }
 
   // A flat ground streak laid along the dash, sold as light rather than smoke.
-  function streak({ x, z, dirX, dirZ }) {
+  function streak({ x, y = 0, z, dirX, dirZ }) {
     const cfg = CFG.vfx.dust.streak;
     const material = new THREE.MeshBasicMaterial({
       color: cfg.color,
@@ -54,7 +54,7 @@ export function createDust(scene) {
       toneMapped: false,
     });
     const mesh = new THREE.Mesh(streakGeometry, material);
-    mesh.position.set(x - dirX * cfg.length * 0.4, 0.06, z - dirZ * cfg.length * 0.4);
+    mesh.position.set(x - dirX * cfg.length * 0.4, y + 0.06, z - dirZ * cfg.length * 0.4);
     mesh.rotation.y = Math.atan2(dirX, dirZ);
     mesh.scale.set(cfg.width, 1, cfg.length);
 

@@ -47,8 +47,8 @@ function createNorthWall() {
   const room = CFG.room;
   const wall = new THREE.Group();
   const height = room.wallHeight.north;
-  const segment = (room.width - room.gateWidth) / 2;
-  const offset = room.gateWidth / 2 + segment / 2;
+  const segment = (room.width - room.archWidth) / 2;
+  const offset = room.archWidth / 2 + segment / 2;
 
   for (const side of [-1, 1]) {
     wall.add(
@@ -62,14 +62,14 @@ function createNorthWall() {
       box(
         [0.3, height, 0.4],
         PALETTE.brass,
-        { position: [side * (room.gateWidth / 2 - 0.15), height / 2, -room.depth / 2 + 0.2] },
+        { position: [side * (room.archWidth / 2 - 0.15), height / 2, -room.depth / 2 + 0.2] },
       ),
     );
   }
 
   wall.add(
     box(
-      [room.gateWidth + 0.6, 0.6, 0.5],
+      [room.archWidth + 0.6, 0.6, 0.5],
       PALETTE.room.wallCap,
       { position: [0, height - 0.3, -room.depth / 2 + 0.25] },
     ),
@@ -78,8 +78,7 @@ function createNorthWall() {
   return wall;
 }
 
-function createSideWall(side) {
-  const room = CFG.room;
+function createSideWall(side) {  const room = CFG.room;
   const height = side < 0 ? room.wallHeight.west : room.wallHeight.east;
   const wall = new THREE.Group();
   const x = side * (room.width / 2 + room.wallThickness / 2);
@@ -93,6 +92,32 @@ function createSideWall(side) {
     ),
   );
 
+  return wall;
+}
+
+// The south wall: the one that closes the blockout. It spans the whole width, stands taller than the
+// side walls, and its cap is the line the sky meets, so the arena reads as a room and not as a floor with
+// an open edge.
+function createSouthWall() {
+  const room = CFG.room;
+  const wall = new THREE.Group();
+  const height = room.wallHeight.south;
+  if (!height) return wall;
+
+  wall.add(
+    box(
+      [room.width, height, room.wallThickness],
+      PALETTE.room.wall,
+      { position: [0, height / 2, room.depth / 2 + room.wallThickness / 2] },
+    ),
+  );
+  wall.add(
+    box(
+      [room.width + 0.3, 0.36, room.wallThickness + 0.3],
+      PALETTE.room.wallCap,
+      { position: [0, height + 0.18, room.depth / 2 + room.wallThickness / 2] },
+    ),
+  );
   return wall;
 }
 
@@ -150,6 +175,7 @@ export function createRoom() {
   room.add(createNorthWall());
   room.add(createSideWall(-1));
   room.add(createSideWall(1));
+  room.add(createSouthWall());
   room.add(createLedge());
   room.add(createPillars());
   return room;

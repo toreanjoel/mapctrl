@@ -54,10 +54,16 @@ export function createPost({ renderer, scene, lights = null }) {
   // quad and the order. `prepare` runs once per frame before the draws and gets the stage index,
   // `enabled` lets a pass skip itself whole, and `stageWrites` says which buffer each draw fills:
   // 'full' the frame, 'half' the half-size one, 'canvas' the screen. A blur runs one draw per axis.
+  // `stages` and `stageWrites` may be getters: the haze marches at half size, then stretches itself
+  // over the frame, and that is two stages today and one if the switch is closed.
   const passes = new Map([
     ['atmosphere', {
-      stages: [atmosphere.material],
-      stageWrites: ['full'],
+      get stages() {
+        return atmosphere.stages();
+      },
+      get stageWrites() {
+        return atmosphere.writes();
+      },
       enabled: atmosphere.enabled,
       prepare: (camera, time) => atmosphere.update(camera, time, lights),
       bind: atmosphere.bind,
@@ -218,6 +224,7 @@ export function createPost({ renderer, scene, lights = null }) {
           const writes = pass.stageWrites[stage];
           let target = null;
           if (final && name === last) target = null;
+          else if (writes === 'march') target = targets.march;
           else if (writes === 'half') target = halfs[halfTurn++ % halfs.length];
           else target = fulls[fullTurn++ % fulls.length];
           pass.bind({ color: stageColor, source, depth, bloom: halo, sizes, stage });
@@ -271,6 +278,14 @@ export function createPost({ renderer, scene, lights = null }) {
     get triangles() {
       return frameTriangles;
     },
+    // The drawing buffer the chain renders into, so the panel can say what a resolution change did.
+    get size() {
+      return { width: targets?.width ?? 0, height: targets?.height ?? 0 };
+    },
+    // What the march's half-size buffer holds where the driver can render to one.
+    get marchType() {
+      return targets?.marchType ?? 'plain';
+    },
     // The panel prints the count the march settled on, and where the floor sits.
     get steps() {
       return steps;
@@ -285,7 +300,7 @@ export function createPost({ renderer, scene, lights = null }) {
   };
 
   try {
-    targets = createTargets();
+    targets = createTargets(renderer);
     targets.resize(size.width, size.height);
   } catch (error) {
     fallback(error);

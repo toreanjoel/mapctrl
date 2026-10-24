@@ -26,3 +26,10 @@ export function ease(kind) {
 export function lerp(from, to, t) {
   return from + (to - from) * t;
 }
+
+// The shader's smoothstep, in JavaScript. One copy for every module that needs a soft edge, because the
+// bundle shares one scope: a second declaration of this name anywhere in it stops the whole page.
+export function smoothstep(edge0, edge1, x) {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}

@@ -27,8 +27,8 @@ export function createHud({ capture = null } = {}) {
   const hint = document.createElement('div');
   hint.id = 'hint';
   hint.innerHTML =
-    '<b>WASD</b> walk · <b>Shift</b> run · <b>LMB</b> attack, hold heavy · <b>RMB</b> dash-strike · ' +
-    '<b>Space</b> dash · <b>T</b> attacks on/off · <b>F</b> free-fly · <b>`</b> panel' +
+    '<b>WASD</b> walk · <b>Shift</b> run · <b>LMB</b> hold to fire · <b>E</b>/<b>RMB</b> hold to charge a bolt · ' +
+    '<b>Space</b> roll · <b>T</b> attacks on/off · <b>F</b> free-fly · <b>`</b> panel' +
     '<span class="muted">mouse turns the hero · jump and block land in M5</span>';
 
   const models = document.createElement('div');
@@ -52,11 +52,35 @@ export function createHud({ capture = null } = {}) {
   dummy.id = 'dummy';
   dummy.textContent = 'dummy · hit one to read damage';
 
+  // The portal's own line: it appears only while a body is close enough to cross, sits over the scene
+  // where the eye already is, and is empty the rest of the time so it never takes a line away.
+  const prompt = document.createElement('div');
+  prompt.id = 'prompt';
+  prompt.style.cssText = [
+    'position:fixed',
+    'left:50%',
+    'bottom:22%',
+    'transform:translateX(-50%)',
+    'padding:6px 14px',
+    'border:1px solid rgba(210,226,244,0.45)',
+    'border-radius:3px',
+    'background:rgba(9,12,18,0.55)',
+    'color:#EAF2FB',
+    'font-size:13px',
+    'letter-spacing:0.04em',
+    'opacity:0',
+    'transition:opacity 160ms ease',
+    'pointer-events:none',
+    'z-index:15',
+  ].join(';');
+  document.body.append(prompt);
+
   root.append(hint, models, readout, stats, shot, dummy);
   document.body.append(root);
 
   let lastWrite = -Infinity;
   let pending = stats.textContent;
+  let shownPrompt = null;
 
   // Throttled to HUD_STATS_PERIOD: the frame rate is sampled every frame but only shown twice a second.
   function showStats(text) {
@@ -81,6 +105,14 @@ export function createHud({ capture = null } = {}) {
   });
 
   return {
+    // The portal's line, or '' for nothing. Written only when it changes, so a still frame is free.
+    setPrompt(text) {
+      if (text === shownPrompt) return;
+      shownPrompt = text;
+      prompt.textContent = text;
+      prompt.style.opacity = text ? '1' : '0';
+    },
+
     setModels(results) {
       const found = results.filter((entry) => entry.found).map((entry) => entry.name);
       const blocked = results.some((entry) => entry.blocked);

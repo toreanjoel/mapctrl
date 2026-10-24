@@ -43,7 +43,9 @@ const body = order
   .join('\n\n');
 
 // Every module shares one scope in the bundle, so two modules declaring the same top-level name is fatal.
-const topLevel = /^(?:const|let|var|function|class|async function)\s+([A-Za-z_$][\w$]*)/;
+// `export` is matched too: an exported declaration takes the same slot, and missing it once let a second
+// `smoothstep` reach the page as a SyntaxError.
+const topLevel = /^(?:export\s+(?:default\s+)?)?(?:const|let|var|function|class|async function)\s+([A-Za-z_$][\w$]*)/;
 
 function checkCollisions() {
   const owner = new Map();

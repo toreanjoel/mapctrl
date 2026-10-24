@@ -17,14 +17,20 @@ export function createFollowCamera(rig) {
     distance = CFG.camera.distance;
   }
 
-  function update(dt, point, facing, offset = still) {
+  // `pull` draws the camera in by that share of its distance — a charge winding up leans the frame in on
+  // the body — and eases out again with the same lag as a distance change.
+  function update(dt, point, facing, offset = still, pull = 0) {
     const cam = CFG.camera;
-    const wanted = THREE.MathUtils.clamp(cam.distance, cam.distanceMin, cam.distanceMax);
+    const wanted = THREE.MathUtils.clamp(cam.distance, cam.distanceMin, cam.distanceMax) * (1 - pull);
     distance += (wanted - distance) * (1 - Math.exp(-dt / 0.12));
 
+    // The focus rides the ground the body stands on. The floor is flat at zero, so nothing moves — but a
+    // body lifted by anything (a step, a future slope) takes the frame with it instead of climbing out of
+    // the top of it.
+    const lift = Math.max(0, Number(point.y) || 0);
     desired.set(
       point.x + Math.sin(facing) * cam.lookAhead,
-      cam.focusHeight,
+      cam.focusHeight + lift,
       point.z + Math.cos(facing) * cam.lookAhead,
     );
 

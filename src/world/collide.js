@@ -13,8 +13,8 @@ const VOID_FLOOR = -8;
 let active = null;
 const falls = new WeakMap();
 
-// The blockout's collision, unchanged from the blockout itself apart from the south edge, which is the
-// open ledge rather than a wall.
+// The blockout's collision: the pillars, and a box of walls. The south edge used to be the open ledge
+// over the void; the room is closed there now, so a body is held inside all four walls.
 export function placeholderCollision() {
   const room = CFG.room;
   const half = room.pillarSize / 2;
@@ -27,9 +27,8 @@ export function placeholderCollision() {
       minZ: pillar.z - half,
       maxZ: pillar.z + half,
     })),
-    bounds: { x: room.width / 2, north: -room.depth / 2 },
+    bounds: { x: room.width / 2, north: -room.depth / 2, south: room.depth / 2 },
     floor: { minX: -room.width / 2, maxX: room.width / 2, minZ: -room.depth / 2, maxZ: room.depth / 2 },
-    voidEdge: { z: room.depth / 2 },
     spawn: CFG.players[0]?.spawn ?? { x: 0, z: 1 },
   };
 }
@@ -91,9 +90,25 @@ export function resolveCollision(position, radius, obstacles = []) {
   const set = roomCollision();
 
   if (set.bounds) {
-    const limitX = set.bounds.x - radius;
-    position.x = Math.max(-limitX, Math.min(limitX, position.x));
-    position.z = Math.max(set.bounds.north + radius, position.z);
+    // A room is held by a rectangle, and a circle is supported too, so one resolver holds either.
+    if (set.bounds.radius) {
+      const limit = set.bounds.radius - radius;
+      const distance = Math.hypot(position.x, position.z);
+      if (distance > limit) {
+        position.x *= limit / distance;
+        position.z *= limit / distance;
+      }
+    }
+    if (typeof set.bounds.x === 'number') {
+      const limitX = set.bounds.x - radius;
+      position.x = Math.max(-limitX, Math.min(limitX, position.x));
+    }
+    if (typeof set.bounds.north === 'number') {
+      position.z = Math.max(set.bounds.north + radius, position.z);
+    }
+    if (typeof set.bounds.south === 'number') {
+      position.z = Math.min(set.bounds.south - radius, position.z);
+    }
   }
 
   for (const box of set.boxes) pushOutOfBox(position, radius, box);
@@ -107,6 +122,10 @@ export function resolveCollision(position, radius, obstacles = []) {
     position.x += (dx / distance) * (reach - distance);
     position.z += (dz / distance) * (reach - distance);
   }
+
+  // A set with a ground function puts the feet on it. The room's has none, so its bodies stay at zero
+  // and the void still takes them; a set with a ground function walks its bodies over hills.
+  if (set.ground) position.y = set.ground(position.x, position.z);
 
   fallThroughVoid(position, set);
 }

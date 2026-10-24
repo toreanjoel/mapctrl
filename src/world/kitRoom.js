@@ -7,9 +7,10 @@
 
 import * as THREE from 'three';
 import { CFG, PALETTE } from '../config.js';
-import { toonMaterial } from '../render/toon.js';
 import { clearance, localBox, upperBox, worldBox } from './measure.js';
 import { kitLayout } from './kitLayout.js';
+import { createGroundFloor } from './floor.js';
+import { xrayMaterial } from '../render/xray.js';
 
 // Vertices below this height decide where the gate arch is solid: its posts stop a body, its lane has
 // nothing under the lintel.
@@ -17,18 +18,24 @@ const ARCH_CLEAR_HEIGHT = 1.7;
 // The broken pillar's debris spreads out below this; only what stands above it blocks.
 const PILLAR_SHAFT = 0.8;
 
-export function createKitRoom(templates) {
+export function createKitRoom(templates, renderer) {
   const group = new THREE.Group();
   group.name = 'kit-room';
 
   const { width, depth } = CFG.room;
   const halfWidth = width / 2;
   const halfDepth = depth / 2;
-  const { floor, walls, props, nature } = kitLayout();
+  const { walls, props, nature } = kitLayout();
   const colliders = [];
   const missing = new Set();
 
-  function place(entry, { castShadow = true } = {}) {
+  // `cover` marks a piece as something a body can hide behind: its material is cloned and patched so the
+  // fragment dithers away where it covers the hero (see render/xray.js). Cloned because the kit shares one
+  // material between every piece cut from it — patching the template would dissolve every wall at once.
+  // The walls are patched too: the south wall used to be dropped wholesale when the camera swung behind
+  // it, which took the room's back away for as long as the fight was down there. It stays now, and the
+  // hero is seen through it instead.
+  function place(entry, { castShadow = true, cover = false } = {}) {
     const template = templates[entry.name];
     if (!template) {
       if (!missing.has(entry.name)) console.warn(`kit room · no piece named "${entry.name}"`);
@@ -42,6 +49,10 @@ export function createKitRoom(templates) {
       if (!node.isMesh) return;
       node.castShadow = castShadow;
       node.receiveShadow = true;
+      if (!cover) return;
+      node.material = Array.isArray(node.material)
+        ? node.material.map((one) => xrayMaterial(one.clone()))
+        : xrayMaterial(node.material.clone());
     });
     group.add(piece);
     return piece;
@@ -62,6 +73,11 @@ export function createKitRoom(templates) {
     if (entry.face === 'north') {
       x = entry.run;
       z = -halfDepth - shape.maxZ;
+    } else if (entry.face === 'south') {
+      // Turned to face into the room: its room-side face lands on the floor's south edge, and the rest of
+      // the piece is outside it.
+      x = entry.run;
+      z = halfDepth - shape.minZ;
     } else if (entry.face === 'east') {
       x = halfWidth - shape.minX;
       z = entry.run;
@@ -70,7 +86,10 @@ export function createKitRoom(templates) {
       z = entry.run;
     }
 
-    if (!place({ ...entry, x, z })) return;
+    // One course, so every piece casts: there is nothing stacked above the walls to keep out of the key
+    // light's way any more.
+    const piece = place({ ...entry, x, z }, { cover: true });
+    if (!piece) return;
 
     if (entry.name === 'gate_arch') {
       const { spans } = clearance(template, ARCH_CLEAR_HEIGHT);
@@ -88,12 +107,15 @@ export function createKitRoom(templates) {
     colliders.push({ kind: 'wall', ...worldBox(localBox(template), x, z, rotY) });
   }
 
-  for (const tile of floor) place(tile, { castShadow: false });
+  // The floor is one flush surface of ground texture, not a kit piece per cell: eighty flat-coloured
+  // slabs of four different heights gave the room a hard 2 m grid. See world/floor.js.
+  const floor = createGroundFloor(renderer);
+  group.add(floor.group);
   for (const wall of walls) placeWall(wall);
   for (const prop of props) {
     if (prop.fallen) {
       // Tipped onto its side: the whole length lies on the floor and blocks as one low box.
-      const piece = place({ ...prop, rotZ: Math.PI / 2, y: 0.73 });
+      const piece = place({ ...prop, rotZ: Math.PI / 2, y: 0.73 }, { cover: true });
       if (piece) {
         piece.updateMatrixWorld(true);
         const box = new THREE.Box3().setFromObject(piece);
@@ -101,23 +123,16 @@ export function createKitRoom(templates) {
       }
       continue;
     }
-    place(prop);
+    place(prop, { cover: true });
     if (prop.name === 'pillar_broken' && templates.pillar_broken) {
       const shaft = upperBox(templates.pillar_broken, PILLAR_SHAFT);
       colliders.push({ kind: 'pillar', ...worldBox(shaft, prop.x, prop.z, prop.rotY ?? 0) });
     }
   }
-  for (const piece of nature) place(piece, { castShadow: false });
+  for (const piece of nature) place(piece, { castShadow: false, cover: true });
 
-  // The ground the nature stands on, north of the ledge and out past the walls. It stops at the south
-  // edge, where the floor falls away into the void.
-  // Level with the floor's underside, not its surface: the tiles' own bottoms reach -0.02, so a plane
-  // any higher would flicker through them.
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(80, 38), toonMaterial(PALETTE.room.apron));
-  apron.rotation.x = -Math.PI / 2;
-  apron.position.set(0, -0.05, -11);
-  apron.receiveShadow = true;
-  group.add(apron);
+  // The ground the nature stands on comes with the floor: same grass texture, one surface below the
+  // tiles, so the blades have a ground to fade into instead of a ring of bare earth.
 
   const voidPlane = new THREE.Mesh(
     new THREE.PlaneGeometry(400, 400),
@@ -130,13 +145,26 @@ export function createKitRoom(templates) {
   const collision = {
     name: 'kit',
     boxes: colliders,
-    // The apron has an edge as well: past it the body would walk on nothing, so it is held short of
-    // the ground plane's rim. The south side stays open — that is the void.
-    bounds: { x: 39, north: -29 },
+    // The room is a box with ground all round it: four walls, the arch in the north one, and the apron
+    // outside held short of its own rim on every side — north and south the same 29 m, so the room stands
+    // in the middle of the field rather than on its edge.
+    bounds: {
+      x: CFG.room.apron?.x ?? 39,
+      north: CFG.room.apron?.north ?? -29,
+      south: CFG.room.apron?.south ?? halfDepth,
+    },
     floor: { minX: -halfWidth, maxX: halfWidth, minZ: -halfDepth, maxZ: halfDepth },
-    voidEdge: { z: halfDepth },
     spawn: CFG.players[0]?.spawn ?? { x: 0, z: 1 },
   };
 
-  return { group, collision, colliders };
+  return {
+    group,
+    floor,
+    collision,
+    colliders,
+    // Called once a frame. There is nothing here to turn or show any more: the walls are one course and
+    // the gates are gone. The south wall is never dropped — the see-through cover in render/xray.js is
+    // what keeps a body at the back of the room readable when the camera is behind that wall.
+    update() {},
+  };
 }

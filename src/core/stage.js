@@ -6,8 +6,10 @@ import { CFG, PALETTE } from '../config.js';
 import { setOutlineViewport } from '../render/outline.js';
 
 export function createStage(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // The canvas carries no geometry of its own any more — the grade pass is the last thing drawn into
+  // it — so anti-aliasing here would be a full-size multisampled buffer resolved every frame for
+  // nothing. The scene target carries the MSAA instead (render/targets.js, CFG.render.samples).
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
@@ -18,7 +20,27 @@ export function createStage(container) {
 
   const camera = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.1, 260);
 
+  // Device pixels per CSS pixel, which is the drawing buffer's whole size: the window's own ratio up to
+  // `ratioCap`, taken down by `scale`. Both are CFG values the panel writes, so the frame can be shrunk
+  // while the game runs — `syncQuality` picks the change up on the next frame.
+  function ratio() {
+    const device = Number(window.devicePixelRatio) || 1;
+    const cap = Math.min(2, Math.max(0.5, Number(CFG.render?.ratioCap) || 1.5));
+    const scale = Math.min(1.5, Math.max(0.5, Number(CFG.render?.scale) || 1));
+    return Math.min(2, Math.max(0.4, Math.min(device, cap) * scale));
+  }
+
+  let applied = 0;
   const listeners = [];
+
+  function syncQuality() {
+    const next = ratio();
+    if (Math.abs(next - applied) < 0.001) return false;
+    applied = next;
+    renderer.setPixelRatio(next);
+    resize();
+    return true;
+  }
 
   function resize() {
     const width = window.innerWidth;
@@ -31,11 +53,19 @@ export function createStage(container) {
   }
 
   window.addEventListener('resize', resize);
+  // The first resolution is set here, once `listeners` exists: the pixel ratio decides the size, and the
+  // size has to be handed to whatever is listening.
+  syncQuality();
 
   return {
     renderer,
     scene,
     camera,
+    // Live resolution: the panel's scale slider lands on the next frame, not on a reload.
+    syncQuality,
+    get ratio() {
+      return applied;
+    },
     onResize(listener) {
       listeners.push(listener);
       listener(window.innerWidth, window.innerHeight);

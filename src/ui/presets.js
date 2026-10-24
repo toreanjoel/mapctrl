@@ -1,7 +1,7 @@
 // Presets: named snapshots in localStorage, JSON copy, and A/B compare on one key.
 
 import { CFG, lookPreset, lookPresetNames } from '../config.js';
-import { STORE_KEY, flush, resetDefaults, wasRestored } from '../core/settings.js';
+import { SETTINGS_VERSION, STORE_KEY, flush, resetDefaults, wasRestored } from '../core/settings.js';
 import { applyPatch, cloneValue } from '../core/patch.js';
 import { button, note, select, text } from './fields.js';
 
@@ -40,6 +40,7 @@ export function createPresets({ refresh }) {
 
   function write() {
     store.current = clone(CFG);
+    store.version = SETTINGS_VERSION;
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(store));
     } catch {

@@ -4,15 +4,16 @@ import { CFG } from '../config.js';
 
 export function createVagrantMoves() {
   function build(id) {
-    if (id === 'dash') {
-      const dash = CFG.vagrant.dash;
+    if (id === 'roll') {
+      const roll = CFG.vagrant.roll;
       const fps = CFG.combat.fps;
       return {
-        id: 'dash',
-        frames: { startup: 0, active: dash.time * fps, recovery: 0 },
-        move: { distance: dash.distance, ease: 'linear' },
-        invuln: [0, dash.invuln * fps],
-        cooldown: dash.cooldown,
+        id: 'roll',
+        frames: { startup: 0, active: roll.time * fps, recovery: 0 },
+        // Eased out: the body leaves fast and slows as it comes back up onto its feet.
+        move: { distance: roll.distance, ease: 'out' },
+        invuln: [0, roll.invuln * fps],
+        cooldown: roll.cooldown,
         hitbox: null,
       };
     }

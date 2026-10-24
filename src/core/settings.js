@@ -4,8 +4,43 @@ import { CFG, DEFAULTS } from '../config.js';
 
 export const STORE_KEY = 'mapctrl.presets.v1';
 
-// Playback values that would make a reload look broken (slow motion) start at spec.
-const SKIP = new Set(['time.scale']);
+// Playback values that would make a reload look broken (slow motion) start at spec. `gust.max` sizes a
+// shader array that is fixed when the grass module loads, before this runs, so it is never restored.
+const SKIP = new Set(['time.scale', 'gust.max', 'gust.held']);
+
+// Values whose meaning changed in a later version: a store saved before that version drops them, so the
+// new default is what loads. After the first save the store carries the new version and they restore as
+// normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
+export const SETTINGS_VERSION = 6;
+const MIGRATIONS = [
+  {
+    version: 2,
+    reset: ['smoke.drift', 'smoke.height', 'bolt.size', 'bolt.speed', 'bolt.life', 'bolt.radius'],
+  },
+  // The dash became a roll, and the smoke now stays cleared far longer.
+  { version: 3, reset: ['vagrant.dash', 'smoke.stir.refill'] },
+  // The gun's bullets became visible pulses: shots a second became an interval between them, and a round's
+  // radius and life became a size, a hit radius and a range.
+  { version: 4, reset: ['gun.rate', 'gun.radius', 'gun.life', 'gun.tracer', 'gun.speed', 'gun.mag', 'gun.damage'] },
+  // The smoke became a volume that moves as a fluid: the layer's height and thickness mean a different
+  // thing now, the old blur-only stirring no longer exists, and two of its numbers have changed job.
+  {
+    version: 5,
+    reset: ['smoke.height', 'smoke.density', 'smoke.scale', 'smoke.steps', 'smoke.stir.settle', 'smoke.stir.refill', 'smoke.stir.blur'],
+  },
+  // The gun lost its magazine and reload: the interval is now the only thing between shots.
+  { version: 6, reset: ['gun.mag', 'gun.reload'] },
+];
+
+function forget(saved, path) {
+  const keys = path.split('.');
+  let node = saved;
+  for (const key of keys.slice(0, -1)) {
+    node = node?.[key];
+    if (!node || typeof node !== 'object') return;
+  }
+  delete node[keys[keys.length - 1]];
+}
 const DELAY = 300;
 
 let timer = 0;
@@ -42,7 +77,14 @@ function adopt(target, saved, prefix = '') {
 
 // Puts the last stashed settings in CFG; call before anything reads config.
 export function restore() {
-  const saved = readStore().current;
+  const store = readStore();
+  const saved = store.current;
+  const from = Number(store.version) || 1;
+  if (saved) {
+    for (const step of MIGRATIONS) {
+      if (step.version > from) for (const path of step.reset) forget(saved, path);
+    }
+  }
   adopt(CFG, saved);
   restored = Boolean(saved);
   return restored;
@@ -62,6 +104,7 @@ export function flush() {
   clearTimeout(timer);
   const store = readStore();
   store.current = snapshot(CFG);
+  store.version = SETTINGS_VERSION;
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {

@@ -6,6 +6,8 @@
 
 import * as THREE from 'three';
 import { CFG } from '../../config.js';
+import { SMOKE_MASS, SMOKE_SCALE, SMOKE_TOP, smokeDensity, smokeErode } from '../smokePlan.js';
+import { SMOKE_LIGHTS, smokeLights, smokeStir } from '../smokeStir.js';
 
 export const atmosphereVertex = /* glsl */ `
   varying vec2 vUv;
@@ -19,6 +21,9 @@ export const atmosphereVertex = /* glsl */ `
 // The march runs at most this many samples per pixel; `steps` is the uniform post.js adapts, and it
 // is only ever allowed below this bound, never above it.
 export const ATMOSPHERE_MAX_STEPS = 32;
+
+// The smoke's own march, through the slab it lies in: CFG.smoke.steps, never above this.
+export const SMOKE_MAX_STEPS = 32;
 
 // How far each cone reaches from its emitter by default, in metres: CFG.post.shafts.keyReach and
 // .brazierReach override both. The key light starts 25 m out and floods the room; the brazier sits in
@@ -39,6 +44,7 @@ export const ATMOSPHERE_SHAFT_SCALE = 0.6;
 // it lands on a wall. The cone fades in over this fraction of its reach instead, so it reads as haze
 // gathering away from the source rather than as a beam switched on at a spot.
 export const ATMOSPHERE_APEX_FRACTION = 0.15;
+
 
 export const atmosphereFragment = /* glsl */ `
   uniform sampler2D tColor;
@@ -79,6 +85,30 @@ export const atmosphereFragment = /* glsl */ `
   uniform float noiseScale;
   uniform float noiseSpeed;
 
+  // The smoke on the ground: how much of it, how tall the bank is, how big its rolls are and how much
+  // finer they are vertically than horizontally, what low end is cut away so it has holes, how fast it
+  // crawls (0: not at all), and what colour it takes. It is sampled in world space, so it is fixed to
+  // the ground and a body walking through it moves it past them instead of carrying it along.
+  uniform float smokeDensity;
+  uniform float smokeHeight;
+  uniform float smokeScale;
+  uniform float smokeVertical;
+  uniform float smokeErode;
+  uniform float smokeDrift;
+  uniform vec3 smokeColor;
+  uniform int smokeSteps;
+  // What the fight has done to it (render/smokeStir.js): offset in rg around a half, the mass still
+  // standing in b, over the box (min x, min z, width, depth) in world metres. The offset decodes
+  // against smokeStirReach, and the mass against SMOKE_MASS.
+  uniform sampler2D smokeStir;
+  uniform vec4 smokeStirBox;
+  uniform float smokeStirReach;
+  // The bolts and their hits, glowing in the smoke they cross: world point and power, and colour.
+  uniform vec4 smokeLight[ ${SMOKE_LIGHTS} ];
+  uniform vec3 smokeLightColor[ ${SMOKE_LIGHTS} ];
+  uniform float smokeGlow;
+  uniform float smokeGlowReach;
+
   varying vec2 vUv;
 
   const int ATMOSPHERE_MAX_STEPS = ${ATMOSPHERE_MAX_STEPS};
@@ -111,7 +141,7 @@ export const atmosphereFragment = /* glsl */ `
     float radial = length(delta - axis * along);
     float edge = 1.0 - radial / max(radius, 0.0001);
     if (edge <= 0.0) return 0.0;
-    float apex = smoothstep(0.0, reach * ${ATMOSPHERE_APEX_FRACTION}, along);
+    float apex = smoothstep(0.0, reach * ${ATMOSPHERE_APEX_FRACTION.toFixed(4)}, along);
     return edge * edge * (1.0 - along / reach) * apex;
   }
 
@@ -121,6 +151,66 @@ export const atmosphereFragment = /* glsl */ `
     float b = sin(point.y * scale * 1.31 - t * 0.7);
     float c = sin(point.z * scale * 0.93 + t * 0.53);
     return 0.55 + 0.45 * a * b * c;
+  }
+
+  // The smoke's own volume: value noise read at (x, y, z) in three octaves, so the smoke has a body
+  // with billows, holes and overhangs instead of a pattern on the floor cut off at a height.
+  // Hoskins' hash — multiplies and fracts, no sin — and that is what makes a 3D field cost about what
+  // the old flat one did. render/smokePlan.js runs the same arithmetic for the check.
+  float smokeHash(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return fract((p.x + p.y) * p.z);
+  }
+
+  float smokeNoise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    float x00 = mix(smokeHash(i), smokeHash(i + vec3(1.0, 0.0, 0.0)), u.x);
+    float x10 = mix(smokeHash(i + vec3(0.0, 1.0, 0.0)), smokeHash(i + vec3(1.0, 1.0, 0.0)), u.x);
+    float x01 = mix(smokeHash(i + vec3(0.0, 0.0, 1.0)), smokeHash(i + vec3(1.0, 0.0, 1.0)), u.x);
+    float x11 = mix(smokeHash(i + vec3(0.0, 1.0, 1.0)), smokeHash(i + vec3(1.0, 1.0, 1.0)), u.x);
+    return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);
+  }
+
+  float smokeFbm(vec3 p) {
+    float n = smokeNoise(p) * 0.5334;
+    n += smokeNoise(p * 2.02 + vec3(5.2, 1.3, 9.7)) * 0.2667;
+    n += smokeNoise(p * 4.03 + vec3(11.5, 7.7, 3.1)) * 0.2;
+    return n;
+  }
+
+  // The volume's density at a world point. The stir grid says where the fluid has carried the smoke
+  // from and how much mass is still standing there; the field's low end is cut away so what is left
+  // is billows with gaps between them, overhangs and thin edges; and the lid rolls with the same
+  // field, so the top of the bank is a surface rather than a plane.
+  float atmosphereSmoke(vec3 world) {
+    float lift = max(world.y, 0.0);
+    if (lift > smokeHeight * ${SMOKE_TOP.toFixed(2)}) return 0.0;
+    vec4 stir = texture2D(smokeStir, (world.xz - smokeStirBox.xy) / smokeStirBox.zw);
+    vec2 carried = (stir.rg * 2.0 - 1.0) * smokeStirReach;
+    vec3 p = vec3(world.x - carried.x, lift * smokeVertical, world.z - carried.y) * smokeScale;
+    p.x += time * smokeDrift;
+    p.z += time * smokeDrift * 0.6;
+    float n = smokeFbm(p);
+    float shaped = n - smokeErode;
+    if (shaped <= 0.0) return 0.0;
+    float top = smokeHeight * (0.35 + 1.25 * n);
+    float lid = 1.0 - smoothstep(top * 0.55, top, lift);
+    return shaped * 1.7 * lid * stir.b * ${SMOKE_MASS.toFixed(1)};
+  }
+
+  // The light the bolts throw into the smoke at a point: each one a soft ball of its own colour.
+  vec3 atmosphereSmokeLight(vec3 world) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < ${SMOKE_LIGHTS}; i++) {
+      vec4 light = smokeLight[i];
+      if (light.w <= 0.0) continue;
+      vec3 delta = world - light.xyz;
+      sum += smokeLightColor[i] * light.w * exp(-dot(delta, delta) / (smokeGlowReach * smokeGlowReach));
+    }
+    return sum;
   }
 
   // Whether the key light reaches this point of the beam, as 0 or 1. The shadow map holds depth packed
@@ -152,8 +242,9 @@ export const atmosphereFragment = /* glsl */ `
     }
     vec3 result = mix(color.rgb, fogColor, fog);
 
+    vec3 ray = atmosphereRay(vUv);
+
     if (keyStrength > 0.0 || brazierStrength > 0.0) {
-      vec3 ray = atmosphereRay(vUv);
       float key = 0.0;
       float brazier = 0.0;
 
@@ -183,6 +274,51 @@ export const atmosphereFragment = /* glsl */ `
       float keyAmount = 1.0 - exp(-key * keyStrength * shaftScale);
       float brazierAmount = 1.0 - exp(-brazier * brazierStrength * shaftScale);
       result += keyColor * keyAmount + brazierColor * brazierAmount;
+    }
+
+    // The smoke goes on last: it is the air nearest the ground, so it hazes the beams rather than glowing
+    // through them. It is a volume, so the march composites it front to back — each step laid over what
+    // is behind it with its own alpha — instead of summing metres and mixing once at the end. That is
+    // what gives it insides: a thin edge in front of a bank reads as a soft veil, the middle of a billow
+    // reads dark, and the eye can see into it. It has its own march, through only the slab it lives in,
+    // so every step lands in smoke instead of most of them being spent on the air above it.
+    if (smokeDensity > 0.0 && smokeSteps > 0) {
+      vec3 eye = cameraWorldMatrix[3].xyz;
+      vec3 worldRay = mat3(cameraWorldMatrix) * ray;
+      float top = smokeHeight * ${SMOKE_TOP.toFixed(2)};
+      float enter = 0.0;
+      float leave = span;
+      if (eye.y > top) enter = worldRay.y < 0.0 ? (eye.y - top) / -worldRay.y : span;
+      if (worldRay.y < 0.0) leave = min(leave, eye.y / -worldRay.y);
+      if (worldRay.y > 0.0 && eye.y <= top) leave = min(leave, (top - eye.y) / worldRay.y);
+      if (leave > enter) {
+        float stepSize = (leave - enter) / float(smokeSteps);
+        // A fixed per-pixel offset, not a moving one: the smoke is still, and so is its grain.
+        float jitter = smokeHash(vec3(gl_FragCoord.xy, 0.37)) * stepSize;
+        float trans = 1.0;
+        vec3 acc = vec3(0.0);
+        for (int i = 0; i < ${SMOKE_MAX_STEPS}; i++) {
+          // Once the smoke in front of this step hides almost everything behind it, the rest of the
+          // march cannot change the pixel: stopping there is what pays for the extra dimension.
+          if (i >= smokeSteps || trans < 0.02) break;
+          vec3 at = eye + worldRay * (enter + float(i) * stepSize + jitter);
+          float here = atmosphereSmoke(at);
+          if (here <= 0.0) continue;
+          // The optical depth of this step through the volume, and how much of what is behind it
+          // that hides.
+          float alpha = 1.0 - exp(-here * smokeDensity * ${SMOKE_SCALE.toFixed(4)} * stepSize);
+          // Light from above, and the fact that light does not get into a dense core: thin edges read
+          // bright, the middle of a billow reads dark. That is the shading of a cloud, and it costs one
+          // mix rather than a second march towards the sun.
+          float shade = mix(1.2, 0.62, clamp(here, 0.0, 1.0));
+          shade *= mix(0.78, 1.14, clamp(at.y / max(smokeHeight, 0.001), 0.0, 1.0));
+          vec3 lit = smokeColor * shade;
+          if (smokeGlow > 0.0) lit += atmosphereSmokeLight(at) * smokeGlow * 0.35;
+          acc += lit * alpha * trans;
+          trans *= 1.0 - alpha;
+        }
+        result = result * trans + acc;
+      }
     }
 
     gl_FragColor = vec4(result, color.a);
@@ -329,6 +465,10 @@ export function atmosphereShaftActive(shafts = CFG.post?.shafts ?? {}) {
   return atmosphereShaftStrength(shafts.keyStrength) > 0 || atmosphereShaftStrength(shafts.brazierStrength) > 0;
 }
 
+// The smoke's numbers — how dense it reads at a given hour, what a ray crossing it covers, and the
+// layer's own field — are in render/smokePlan.js, which carries no three.js, so the check in
+// .nullrouter/tools/smoke-check.mjs runs the same arithmetic this shader does.
+
 export function createAtmospherePass() {
   const uniforms = {
     tColor: { value: null },
@@ -360,7 +500,34 @@ export function createAtmospherePass() {
     brazierReach: { value: CFG.post.shafts.brazierReach ?? ATMOSPHERE_BRAZIER_REACH },
     noiseScale: { value: CFG.post.shafts.noiseScale },
     noiseSpeed: { value: CFG.post.shafts.noiseSpeed },
+    smokeDensity: { value: 0 },
+    smokeHeight: { value: CFG.smoke.height },
+    smokeScale: { value: CFG.smoke.scale },
+    smokeVertical: { value: CFG.smoke.vertical },
+    smokeErode: { value: smokeErode(CFG.smoke) },
+    smokeDrift: { value: CFG.smoke.drift },
+    smokeColor: { value: new THREE.Color(CFG.smoke.colour) },
+    smokeSteps: { value: 16 },
+    smokeStir: { value: null },
+    smokeStirBox: { value: new THREE.Vector4(0, 0, 1, 1) },
+    smokeStirReach: { value: 3 },
+    smokeLight: { value: Array.from({ length: SMOKE_LIGHTS }, () => new THREE.Vector4()) },
+    smokeLightColor: { value: Array.from({ length: SMOKE_LIGHTS }, () => new THREE.Color()) },
+    smokeGlow: { value: 1 },
+    smokeGlowReach: { value: 1.6 },
   };
+
+  // The stir grid as a texture: bytes, filtered, so a quarter-metre grid reads as a smooth field.
+  const stir = smokeStir();
+  const stirTexture = new THREE.DataTexture(stir.pack(), stir.cols, stir.rows, THREE.RGBAFormat);
+  stirTexture.magFilter = THREE.LinearFilter;
+  stirTexture.minFilter = THREE.LinearFilter;
+  stirTexture.wrapS = THREE.ClampToEdgeWrapping;
+  stirTexture.wrapT = THREE.ClampToEdgeWrapping;
+  stirTexture.needsUpdate = true;
+  uniforms.smokeStir.value = stirTexture;
+  uniforms.smokeStirBox.value.set(...stir.box);
+  let stirLive = false;
 
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -370,12 +537,52 @@ export function createAtmospherePass() {
     depthWrite: false,
   });
 
-  // No haze and no cone is no pass at all: skipped whole rather than drawn as a no-op.
-  function enabled() {
-    return Number(CFG.room.fogDensity) > 0 || atmosphereShaftActive();
+  // The march's result, stretched back over the frame. The cones and the haze are the softest thing on
+  // screen — no line in them is thinner than a metre of air — so the march runs at half size and this
+  // copies it up, which is a quarter of the per-pixel work of marching the full frame.
+  const composeUniforms = { tColor: { value: null } };
+  const compose = new THREE.ShaderMaterial({
+    uniforms: composeUniforms,
+    vertexShader: atmosphereVertex,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tColor;
+      varying vec2 vUv;
+
+      void main() {
+        gl_FragColor = texture2D( tColor, vUv );
+      }
+    `,
+    depthTest: false,
+    depthWrite: false,
+  });
+
+  // Whether the march runs at half size: CFG.render.shaftsHalf, read every frame so the switch in the
+  // panel is a live one.
+  function halfSize() {
+    return CFG.render?.shaftsHalf !== false;
   }
 
-  function bind({ color, depth }) {
+  // The stages post.js draws for this pass: the march, then the stretch when it ran at half size.
+  function stages() {
+    return halfSize() ? [material, compose] : [material];
+  }
+
+  // Where each stage writes: the march's own half-size half-float buffer, then the frame.
+  function writes() {
+    return halfSize() ? ['march', 'full'] : ['full'];
+  }
+
+  // No haze, no cone and no smoke is no pass at all: skipped whole rather than drawn as a no-op.
+  function enabled() {
+    return Number(CFG.room.fogDensity) > 0 || atmosphereShaftActive() || smokeDensity() > 0;
+  }
+
+  function bind({ color, depth, stage = 0 }) {
+    // Stage 1 reads what stage 0 wrote, which post.js hands over as `color`.
+    if (stage > 0) {
+      composeUniforms.tColor.value = color;
+      return;
+    }
     uniforms.tColor.value = color;
     uniforms.tDepth.value = depth;
   }
@@ -406,6 +613,33 @@ export function createAtmospherePass() {
     uniforms.noiseSpeed.value = Number(shafts.noiseSpeed) || 0;
     uniforms.shadowStrength.value = atmosphereShadowStrength(shafts.shadow);
 
+    // The smoke follows the setting and the hour: off by day when dayScale says so, and its colour and
+    // shape read live, so every one of them is a slider that takes effect on the next frame.
+    const smoke = CFG.smoke ?? {};
+    uniforms.smokeDensity.value = smokeDensity(smoke);
+    uniforms.smokeHeight.value = Math.max(0.05, Number(smoke.height) || 1);
+    uniforms.smokeScale.value = Number(smoke.scale) || 0;
+    uniforms.smokeVertical.value = Math.max(0.05, Number(smoke.vertical) || 1);
+    uniforms.smokeErode.value = smokeErode(smoke);
+    uniforms.smokeDrift.value = Number(smoke.drift) || 0;
+    uniforms.smokeColor.value.set(smoke.colour || '#AEB8C2');
+    uniforms.smokeSteps.value = Math.min(SMOKE_MAX_STEPS, Math.max(0, Math.round(Number(smoke.steps) || 0)));
+    uniforms.smokeGlow.value = Math.max(0, Number(smoke.glow) || 0);
+    uniforms.smokeGlowReach.value = Math.max(0.2, Number(smoke.glowReach) || 1.6);
+    uniforms.smokeStirReach.value = stir.reach;
+    // The grid is uploaded while it is moving, and once more as it comes to rest so the last frame of
+    // settling is not left standing.
+    if (stir.active || stirLive) {
+      stir.pack();
+      stirTexture.needsUpdate = true;
+    }
+    stirLive = stir.active;
+    for (let i = 0; i < SMOKE_LIGHTS; i += 1) {
+      const light = smokeLights[i];
+      uniforms.smokeLight.value[i].set(light.x, light.y, light.z, Math.max(0, light.power));
+      uniforms.smokeLightColor.value[i].setRGB(light.r, light.g, light.b);
+    }
+
     // No shadow map yet (the first frame, or a light without castShadow) means nothing blocks a
     // beam; the pass stays on rather than vanishing.
     const shadow = lights?.key?.shadow;
@@ -433,5 +667,20 @@ export function createAtmospherePass() {
     );
   }
 
-  return { name: 'atmosphere', material, uniforms, bind, update, enabled, setSteps };
+  return {
+    name: 'atmosphere',
+    material,
+    compose,
+    uniforms,
+    stages,
+    writes,
+    bind,
+    update,
+    enabled,
+    setSteps,
+    // For the checks and the panel: how much of the frame the march costs, in pixels per pixel.
+    get halfSize() {
+      return halfSize();
+    },
+  };
 }

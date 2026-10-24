@@ -11,7 +11,7 @@ import { loadKit } from './kit.js';
 import { createKitRoom } from './kitRoom.js';
 import { placeholderCollision, setRoomCollision } from './collide.js';
 
-export function createRooms(scene) {
+export function createRooms(scene, renderer) {
   const placeholder = createRoom();
   placeholder.name = 'placeholder-room';
   scene.add(placeholder);
@@ -21,6 +21,7 @@ export function createRooms(scene) {
   const statusListeners = [];
 
   let kit = null;
+  let templates = null;
   let mode = CFG.room.mode === 'placeholder' ? 'placeholder' : 'kit';
   let status = 'Kit room: loading…';
 
@@ -47,6 +48,25 @@ export function createRooms(scene) {
     get status() {
       return status;
     },
+    // The live ground surface, so its texture scale can follow the look control. Null until the kit is in.
+    get floor() {
+      return kit?.floor ?? null;
+    },
+    // The collision set the room is currently standing on, so a caller can add to it (the portal's
+    // stone) without the room having to know what was added.
+    get collision() {
+      return mode === 'kit' && kit ? kit.collision : placeholderSet;
+    },
+    // The kit's pieces by name, once the file is in: the portal takes the room's own gate arch from here
+    // rather than the kit room keeping a second copy of it. Null until the kit has loaded.
+    get templates() {
+      return templates;
+    },
+    // Once a frame: the kit room has nothing to turn now that the gates are gone, but the hook stays so
+    // a room that does can be dropped in without the caller changing.
+    update(dt) {
+      if (kit) kit.update?.(dt);
+    },
     select(next) {
       mode = next === 'placeholder' ? 'placeholder' : 'kit';
       CFG.room.mode = mode;
@@ -66,8 +86,9 @@ export function createRooms(scene) {
   apply();
 
   loadKit()
-    .then(({ templates, names }) => {
-      kit = createKitRoom(templates);
+    .then(({ templates: pieces, names }) => {
+      templates = pieces;
+      kit = createKitRoom(pieces, renderer);
       scene.add(kit.group);
       apply();
       announce(`Kit room: ${names.length} pieces from ${CFG.assets.root}/${CFG.assets.kit}`);

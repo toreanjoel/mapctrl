@@ -1,12 +1,17 @@
-// Hero movement, facing and data-driven moves for one player.
+// Hero movement, facing, the gun's trigger, the charged shot and the roll, for one player.
+//
+// The attack key is the machine gun: `state.trigger` is whether it is held and the body may fire, and
+// combat/gun.js does the rest. The alternate key (E, or the right button) is the charged bolt: it is
+// held to wind up and let go to fire: `state.charge` runs 0 to 1 over
+// CFG.combat.charge.time while the key is down, the body slows to CFG.combat.charge.slow of its speed
+// while it winds up, and the release starts the shot move with `state.power` set to the charge it
+// reached. What leaves the hand is a bolt (combat/bolts.js), fired from the move's active frame.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { turnToward } from '../core/math.js';
 import { resolveCollision } from '../world/collide.js';
 import { createMoveRunner } from '../combat/moves.js';
-
-const LIGHTS = new Set(['light1', 'light2', 'light3']);
 
 export function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
   const state = {
@@ -18,8 +23,18 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     frame: 0,
     phase: null,
     hitbox: null,
-    cooldowns: { dash: 0, special: 0 },
+    // How far the wind-up has got, 0 to 1, and the power the last shot was fired at.
+    charge: 0,
+    charging: false,
+    power: 0,
+    // The gun's trigger as the body allows it: held, and not rolling or winding up a bolt.
+    trigger: false,
+    // How far through the roll the body is, 0 to 1; 0 when not rolling.
+    roll: 0,
+    cooldowns: { roll: 0 },
   };
+  // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
+  rig.rotation.order = 'YXZ';
 
   const owner = {
     position: state.position,
@@ -43,52 +58,65 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
 
   const wish = new THREE.Vector3();
   const wanted = new THREE.Vector3();
-  let chain = 'light1';
-  let chainTimer = 0;
-  let heavyLatch = false;
   let lastWish = null;
   let wishMemory = 0;
 
-  // A dash follows the held direction; the cursor only decides when nothing is held.
-  function dashAngle(aimAngle, wishAngle) {
+  // A roll follows the held direction; the cursor only decides when nothing is held.
+  function rollAngle(aimAngle, wishAngle) {
     const held = wishAngle ?? (wishMemory > 0 ? lastWish : null);
     if (held !== null) return held;
     return CFG.aim.dashTowardCursor && aimAngle !== null ? aimAngle : state.facing;
   }
 
-  function startMove(id, aimAngle, wishAngle) {
-    const angle = (id === 'dash' ? dashAngle(aimAngle, wishAngle) : aimAngle ?? wishAngle) ?? state.facing;
+  function startMove(id, aimAngle, wishAngle, power = 1) {
+    const angle = (id === 'roll' ? rollAngle(aimAngle, wishAngle) : aimAngle ?? wishAngle) ?? state.facing;
     state.facing = angle;
+    state.power = power;
     const def = runner.start(id, owner);
     if (!def) return false;
 
-    // The dash's scripted travel is its whole movement; every other move keeps momentum.
-    if (id === 'dash') state.velocity.set(0, 0, 0);
+    // The roll's scripted travel is its whole movement; every other move keeps momentum.
+    if (id === 'roll') state.velocity.set(0, 0, 0);
     state.cooldowns[id] = def.cooldown ?? 0;
-    chain = LIGHTS.has(id) ? def.next ?? 'light1' : 'light1';
-    chainTimer = CFG.combat.comboWindow;
     return true;
   }
 
-  // Dash, then special, then the queued light, then a held attack becoming the heavy lunge.
+  // The key goes down: the wind-up starts. It is let go: the shot goes, at whatever the charge reached —
+  // a tap fires at CFG.combat.charge.min, a full hold at 1.
+  function releaseShot(aimAngle, wishAngle) {
+    const power = Math.min(1, Math.max(Number(CFG.combat.charge?.min) || 0.28, state.charge));
+    state.charging = false;
+    state.charge = 0;
+    return startMove('shot', aimAngle, wishAngle, power);
+  }
+
+  // Roll first, then the charged bolt: the press winds up and the release fires. The gun is not here: it
+  // is read every frame from the held key, in update().
   function tryActions(input, aimAngle, wishAngle) {
-    if (state.cooldowns.dash <= 0 && input.take('dash')) return startMove('dash', aimAngle, wishAngle);
+    if (state.cooldowns.roll <= 0 && input.take('dash')) {
+      // A roll throws away a wind-up.
+      state.charging = false;
+      state.charge = 0;
+      return startMove('roll', aimAngle, wishAngle);
+    }
 
     if (!CFG.combat.attacksEnabled) {
-      input.take('attack');
+      input.take('alt');
       input.take('special');
-      heavyLatch = input.held.attack;
+      state.charging = false;
+      state.charge = 0;
       return false;
     }
 
-    if (state.cooldowns.special <= 0 && input.take('special')) return startMove('special', aimAngle, wishAngle);
-    if (input.take('attack')) return startMove(chain, aimAngle, wishAngle);
-
-    if (!input.held.attack) heavyLatch = false;
-    if (!heavyLatch && input.heldTime.attack >= CFG.combat.heavyHold) {
-      heavyLatch = true;
-      return startMove('heavy', aimAngle, wishAngle);
+    const alt = input.take('alt');
+    const special = input.take('special');
+    if (alt || special) {
+      state.charging = true;
+      state.charge = 0;
+      return false;
     }
+    if (state.charging && !input.held.alt && !input.held.special) return releaseShot(aimAngle, wishAngle);
+
     return false;
   }
 
@@ -113,16 +141,19 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     for (const key of Object.keys(state.cooldowns)) {
       state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
     }
-    chainTimer = Math.max(0, chainTimer - dt);
-    if (runner.def) chainTimer = CFG.combat.comboWindow;
-    if (chainTimer <= 0) chain = 'light1';
+    // The wind-up runs whether or not a move is still recovering, so a shot let go during a recovery
+    // fires the moment the body can act again instead of losing the charge.
+    if (state.charging) {
+      const span = Math.max(0.05, Number(CFG.combat.charge?.time) || 0.9);
+      state.charge = Math.min(1, state.charge + dt / span);
+    }
 
     const aimAngle = aim.direction.lengthSq() > 1e-6 ? Math.atan2(aim.direction.x, aim.direction.y) : null;
     const wishAngle = input.wish.lengthSq() > 0.01 ? Math.atan2(input.wish.x, input.wish.y) : null;
 
     if (wishAngle !== null) {
       lastWish = wishAngle;
-      wishMemory = stats.dash.wishMemory;
+      wishMemory = stats.roll.wishMemory;
     } else {
       wishMemory = Math.max(0, wishMemory - dt);
     }
@@ -130,13 +161,15 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     if (runner.canAct()) tryActions(input, aimAngle, wishAngle);
 
     if (runner.def) {
-      const dashing = runner.def.id === 'dash';
-      if (dashing) state.velocity.set(0, 0, 0);
+      const rolling = runner.def.id === 'roll';
+      if (rolling) state.velocity.set(0, 0, 0);
       runner.update(dt);
       // An attack keeps the held direction; the move's scripted travel adds on top.
-      if (!dashing) steer(dt, input, CFG.combat.attackMove);
+      if (!rolling) steer(dt, input, CFG.combat.attackMove);
     } else {
-      steer(dt, input, 1);
+      // Winding up costs speed: a body at full charge walks at CFG.combat.charge.slow of its pace.
+      const slow = state.charging ? Math.min(1, Math.max(0.05, Number(CFG.combat.charge?.slow) || 1)) : 1;
+      steer(dt, input, slow);
 
       if (CFG.aim.faceCursor && aimAngle !== null && aim.mode !== 'move') {
         state.facing = turnToward(state.facing, aimAngle, stats.turnRate * dt);
@@ -150,9 +183,28 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     state.frame = runner.frame;
     state.phase = runner.phase;
     state.hitbox = runner.def?.hitbox ?? null;
+    state.roll = state.move === 'roll' ? runner.progress : 0;
+    // The gun fires while its key is held, except mid-roll or while a bolt is being wound up.
+    state.trigger = Boolean(CFG.combat.attacksEnabled && input.held.attack && !state.roll && !state.charging);
 
     rig.position.copy(state.position);
     rig.rotation.y = state.facing;
+    // The roll: one full forward turn about the hips, eased so it tucks fast and comes up slow. Turning
+    // the rig about its feet would swing the head through the floor, so the pivot is lifted to `hip` by
+    // moving the rig the other way round the same circle.
+    const hip = 0.55;
+    const turn = state.roll > 0 ? Math.PI * 2 * (1 - (1 - state.roll) * (1 - state.roll)) : 0;
+    rig.rotation.x = turn;
+    if (turn) {
+      const lift = hip - hip * Math.cos(turn);
+      const ahead = -hip * Math.sin(turn);
+      rig.position.x += Math.sin(state.facing) * ahead;
+      rig.position.z += Math.cos(state.facing) * ahead;
+      rig.position.y += lift;
+    }
+    rig.userData.roll?.(state.roll);
+    // The hand's own glow follows the wind-up, so a charge is visible on the body before it is fired.
+    rig.userData.charge?.(state.charging ? state.charge : 0);
     const def = runner.def;
     rig.userData.animate?.({
       dt,

@@ -207,3 +207,9 @@ export function note(text, className = '') {
   element.textContent = text;
   return element;
 }
+
+// A small heading inside a group, so one group can hold two sets of controls without them running
+// together — the Shooting group reads as the gun, then the bolt.
+export function heading(text) {
+  return note(text, 'head');
+}

@@ -1,4 +1,5 @@
-// Where every kit piece stands: the 12 × 8 floor, the three walls, the props and the nature outside.
+// Where every kit piece stands: the three walls, the props and the nature outside. The floor is its own
+// mesh in floor.js — one flush surface, not a piece per cell.
 //
 // Positions are metres in the room's own frame (the floor spans ±width/2 by ±depth/2). A wall entry
 // gives the run along the wall and the edge it faces; the builder drops it flush against that edge
@@ -9,54 +10,44 @@ import { CFG } from '../config.js';
 const WALL_TRIM = 6;
 const WALL_PANEL = 2;
 
-// Which edge material a floor cell gets. The fighting area is slate; the outer ring carries grass,
-// dirt and moss at the wall bases and the void edge, with a cobble lane from the gate to the ledge and
-// gravel along the north wall. The pattern is fixed by the cell, so the floor is the same every load.
-function tileName(column, row, columns, rows) {
-  // A cobble lane runs from the gate to the void edge down the middle of the room.
-  if (column === Math.floor(columns / 2) - 1 || column === Math.floor(columns / 2)) return 'tile_cobble';
-  const edgeX = column === 0 || column === columns - 1;
-  const edgeZ = row === 0 || row === rows - 1;
-  if (!edgeX && !edgeZ) return 'tile_slate';
+// Which edge material a floor cell would get. The floor itself is one flush surface built in floor.js,
+// with a single cobble walkway running from the gate at the north wall down the middle to the void edge.
+// The cobble is the only hard surface, and it takes no blades. Both the floor mesh and the blade sampler
+// read the walkway's span from here, so the two can never disagree about where the stones are.
+export function walkwaySpan() {
+  const { width, tile } = CFG.room;
+  const columns = Math.round(width / tile);
+  const lane = Math.floor(columns / 2) - 1;
+  return {
+    minX: -width / 2 + lane * tile,
+    maxX: -width / 2 + (lane + 2) * tile,
+  };
+}
 
-  const hash = (column * 7 + row * 13) % 6;
-  if (row === 0) return hash < 2 ? 'tile_gravel' : 'tile_grass';
-  if (row === rows - 1) {
-    // The void edge: bare earth breaking up into grass.
-    if (hash < 2) return 'tile_mud';
-    return hash < 4 ? 'tile_dirt' : 'tile_grass';
-  }
-  if (edgeX) return hash < 3 ? 'tile_moss' : 'tile_grass';
-  return hash < 2 ? 'tile_grass' : 'tile_slate';
+// Named per cell, because the blade sampler asks which cell a point stands on.
+export function tileName(column, row, columns, rows) {
+  const lane = Math.floor(columns / 2) - 1;
+  if (column === lane || column === lane + 1) return 'tile_cobble';
+  return 'tile_grass';
 }
 
 export function kitLayout() {
-  const { width, depth, tile, gateWidth } = CFG.room;
+  const { width, depth, archWidth } = CFG.room;
   const halfWidth = width / 2;
   const halfDepth = depth / 2;
-  const columns = Math.round(width / tile);
-  const rows = Math.round(depth / tile);
 
-  const floor = [];
-  for (let column = 0; column < columns; column += 1) {
-    for (let row = 0; row < rows; row += 1) {
-      floor.push({
-        name: tileName(column, row, columns, rows),
-        x: -halfWidth + tile / 2 + column * tile,
-        z: -halfDepth + tile / 2 + row * tile,
-      });
-    }
-  }
-
-  const walls = [];
-  // North: gate_arch centred on the 4 m gate, a 6 m trim run each side, 2 m panels filling to the
-  // corners. East and west: a trim run in each corner and the two panels between them.
-  walls.push({ name: 'gate_arch', run: 0, face: 'north' });
+  // The arch's own piece is archWidth across, and the wall either side of it is filled from the arch's
+  // shoulder to the corner with the kit's pieces: one 6 m trim, then two 2 m panels. 2 + 6 + 2 + 2 is
+  // the 12 m from the middle to the corner, so nothing is cut and nothing is scaled. There is no gate
+  // opening any more: the wall runs the whole way round at one height.
+  const shoulder = archWidth / 2;
+  const walls = [{ name: 'gate_arch', run: 0, face: 'north' }];
   for (const side of [-1, 1]) {
-    walls.push({ name: 'wall_trim', run: side * (gateWidth / 2 + WALL_TRIM / 2), face: 'north' });
-    walls.push({ name: 'wall_panel', run: side * (gateWidth / 2 + WALL_TRIM + WALL_PANEL / 2), face: 'north' });
-    walls.push({ name: 'wall_panel', run: side * halfWidth - side * WALL_PANEL / 2, face: 'north' });
+    walls.push({ name: 'wall_trim', run: side * (shoulder + WALL_TRIM / 2), face: 'north' });
+    walls.push({ name: 'wall_panel', run: side * (shoulder + WALL_TRIM + WALL_PANEL / 2), face: 'north' });
+    walls.push({ name: 'wall_panel', run: side * (shoulder + WALL_TRIM + WALL_PANEL * 1.5), face: 'north' });
 
+    // The side walls: two 6 m trims reaching in from each end, and two 2 m panels filling the middle.
     const face = side < 0 ? 'west' : 'east';
     walls.push({ name: 'wall_trim', run: side * (halfDepth - WALL_TRIM / 2), face, rotY: Math.PI / 2 });
     walls.push({ name: 'wall_trim', run: -side * (halfDepth - WALL_TRIM / 2), face, rotY: Math.PI / 2 });
@@ -64,8 +55,14 @@ export function kitLayout() {
     walls.push({ name: 'wall_panel', run: -1, face, rotY: Math.PI / 2 });
   }
 
-  const props = [];
-  for (const pillar of CFG.room.pillars) props.push({ name: 'pillar_broken', ...pillar });
+  // South: the wall that closes the room, four 6 m trims — the same piece as every other wall.
+  const pieces = Math.max(1, Math.round(width / WALL_TRIM));
+  const run = width / pieces;
+  for (let i = 0; i < pieces; i += 1) {
+    walls.push({ name: 'wall_trim', run: -halfWidth + run / 2 + i * run, face: 'south', rotY: Math.PI });
+  }
+
+  const props = [];  for (const pillar of CFG.room.pillars) props.push({ name: 'pillar_broken', ...pillar });
   for (const brazier of CFG.room.braziers) props.push({ name: 'brazier', x: brazier.x, z: brazier.z });
   // A banner on each side of the arch, hung on the wall face and turned into the room.
   for (const side of [-1, 1]) props.push({ name: 'banner', x: side * 3.2, z: -halfDepth - 0.02, rotY: Math.PI });
@@ -83,5 +80,5 @@ export function kitLayout() {
     { name: 'rubble', x: -6, z: -10.2, rotY: 0.2 },
   ];
 
-  return { floor, walls, props, nature };
+  return { walls, props, nature };
 }
