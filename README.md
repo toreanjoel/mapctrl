@@ -105,8 +105,9 @@ the index: one entry per phase, with its commits and the state the phase closed 
   is copied into that phase's folder under `reports/`.
 - Closing a phase means the score, the report, the session ledger in `sessions/` and these docs
   together; the checklist is in [`reports/README.md`](./reports/README.md#layout).
-- Score cards from phase 4 on use a new, easier-to-read layout, redesigned in nullrouter; earlier
-  phases keep their original cards.
+- Every phase's score card uses the new, easier-to-read layout designed in nullrouter during phase
+  4. The phase 1–3 cards were redrawn from their original figures by
+  `.nullrouter/tools/score_card.py`; only the design changed.
 - Models: phases 3 and 4 ran on `claude-opus-5-5` for its asset work. From the characters phase,
   technical execution moves to `deepseek-v4.1-flash` as an experiment, with Opus kept for assets.
 - `origin/main` still holds the original Phaser scaffold `7fa25f7`; the local history is

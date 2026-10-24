@@ -48,8 +48,9 @@ left for the rearrange.
   From the next phase the technical execution moves to `deepseek-v4.1-flash` as an experiment,
   with Opus kept for asset generation.
 - **Score cards:** the nullrouter score cards were hard to read, so they were redesigned in
-  nullrouter during this phase. The card in this folder uses the new layout; earlier phases keep
-  their old cards.
+  nullrouter during this phase. Every phase's card now uses the new layout: phases 1–3 were
+  redrawn from their original figures, unchanged. This card shows the booked $5.55; nullrouter's
+  live figure for this chat kept growing afterwards with the docs and commits.
 
 ## What cost more than it should have
 

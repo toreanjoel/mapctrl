@@ -24,7 +24,7 @@ reports/
     showcase-iso.png  asset lineup, isometric view
   phase-4/
     README.md         the phase report (kit in the game)
-    score-ef7f7685.svg  raw score data, new card layout
+    score-ef7f7685.svg  raw score data the report quotes
     phase-4.mov       the kit arena in the game
 ```
 
@@ -233,7 +233,7 @@ The record commit after these fills in this table, so it is named in the commit 
 - **Collision** — measured from the placed pieces; the south ledge drops and respawns the player.
 - **Lab** — Room switch (kit or placeholder) and a camera Yaw slider; movement turns with the camera.
 - **Score** — $5.55, 16.5M tokens, 212 turns, $0.026 a turn. [Source](./phase-4/score-ef7f7685.svg).
-  Score cards redesigned in nullrouter this phase for readability. Ledger `s04` closed, verdict
+  Score cards redesigned in nullrouter this phase for readability; every phase's card now uses it. Ledger `s04` closed, verdict
   `overrun`, 9 delivered at $0.62 each and 5 carried.
 
 ### Phase 4 carried forward
