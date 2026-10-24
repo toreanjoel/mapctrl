@@ -104,3 +104,44 @@ export function teamMaterial(color) {
     emissiveIntensity: 0.35,
   });
 }
+
+// A kit piece arrives with a Standard material carrying a flat base colour and nothing to sample.
+// One toon material per source keeps the kit's own palette while answering to the shared ramp, so a
+// band change moves the floor and the walls with the characters.
+export function toonFromSource(source) {
+  const material = new THREE.MeshToonMaterial({
+    color: source.color ? source.color.clone() : new THREE.Color('#ffffff'),
+    gradientMap: toonRamp(),
+  });
+  if (source.map) material.map = source.map;
+  if (source.emissive) {
+    material.emissive.copy(source.emissive);
+    material.emissiveIntensity = source.emissiveIntensity ?? 1;
+  }
+  material.vertexColors = Boolean(source.vertexColors);
+  material.side = source.side ?? THREE.FrontSide;
+  material.transparent = Boolean(source.transparent);
+  material.opacity = source.opacity ?? 1;
+  material.alphaTest = source.alphaTest ?? 0;
+  return material;
+}
+
+// Swaps every mesh in a loaded GLB onto the toon ramp. The environment carries no outline hull: the
+// kit is read as surfaces, and the characters keep the ink line that separates them from it.
+export function toonifyKit(root) {
+  const cache = new Map();
+  const convert = (source) => {
+    if (!source) return source;
+    let material = cache.get(source.uuid);
+    if (!material) {
+      material = toonFromSource(source);
+      cache.set(source.uuid, material);
+    }
+    return material;
+  };
+  root.traverse((node) => {
+    if (!node.isMesh) return;
+    node.material = Array.isArray(node.material) ? node.material.map(convert) : convert(node.material);
+  });
+  return root;
+}

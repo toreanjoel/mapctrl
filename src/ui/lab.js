@@ -87,13 +87,40 @@ const LOOK_CONTROLS = [
   { group: 'Look · grade', note: 'Exposure, temperature and tint act on the light; contrast, saturation, vignette and grain act on the finished image. Contrast pivots at mid-grey, vignette at the corners, grain drifts with the clock.' },
 ];
 
-export function createLab({ cameras, freefly, dummies, post }) {
+export function createLab({ cameras, freefly, dummies, post, rooms }) {
   const panel = createPanel('Tuning lab · M3');
   onConfigChange(stash);
 
   // A save or a preset can carry a look value from before its slider had these bounds, so everything
   // ranged is pulled back inside the panel's reach before a widget is built from it.
   clampLook();
+
+  // Which room the arena shows. Both rooms exist at once; the switch also swaps the collision set, so
+  // the characters walk the walls of the room they are standing in.
+  const arena = panel.group('Room');
+  const arenaStatus = note('', 'status');
+  arena.add(
+    segmented({
+      label: 'Arena',
+      path: 'room.mode',
+      options: [
+        { label: 'Kit', value: 'kit' },
+        { label: 'Placeholder', value: 'placeholder' },
+      ],
+      onChange: (value) => rooms?.select(value),
+    }),
+    arenaStatus,
+    note('The kit room is built from assets/mapctrl_kit.glb at its modelled size and carries its own collision. The placeholder is the blockout it replaced. Switching rooms leaves characters, dummies and traps where they are.'),
+  );
+  rooms?.onStatus((text) => {
+    arenaStatus.textContent = text;
+  });
+  rooms?.onSelect(() => panel.refresh());
+  // A loaded slot or a reset can change room.mode behind the switch's back; the refresh that follows
+  // brings the live room in line with it.
+  arena.sync(() => {
+    if (rooms && CFG.room.mode !== rooms.mode) rooms.select(CFG.room.mode);
+  });
 
   const camera = panel.group('Camera');
   const projection = segmented({
@@ -122,6 +149,7 @@ export function createLab({ cameras, freefly, dummies, post }) {
 
   camera.add(
     slider({ label: 'Pitch', path: 'camera.pitch', min: 10, max: 85, step: 1, decimals: 0 }),
+    slider({ label: 'Yaw', path: 'camera.yaw', min: -180, max: 180, step: 15, decimals: 0 }),
     slider({ label: 'Field of view', path: 'camera.fov', min: 10, max: 70, step: 1, decimals: 0 }),
     slider({
       label: 'Distance',

@@ -6,6 +6,11 @@ export function characterModel(name) {
   return `${CFG.assets.root}/${name}/${name}${CFG.assets.ext}`;
 }
 
+// The environment kit GLB, fetched from the served project root alongside the character files.
+export function kitModel() {
+  return `${CFG.assets.root}/${CFG.assets.kit}`;
+}
+
 export function weaponModel(name, weapon) {
   return `${CFG.assets.root}/${name}/${weapon}${CFG.assets.ext}`;
 }

@@ -18,11 +18,23 @@ export const CFG = {
     fogColor: '#0E0F14',
     // Haze starts 1/density metres out and is full at 2/density: 0.026 matches phase 1's Fog(38.4, 81.6).
     fogDensity: 0.026,
+    // Which arena is live: 'kit' builds it from assets/mapctrl_kit.glb, 'placeholder' is the blockout.
+    mode: 'kit',
+    // How many named pieces the kit file holds, so a short load is reported instead of half a room.
+    kitPieces: 20,
     pillars: [
       { x: -3, z: -2.2 },
       { x: 3, z: -2.2 },
-      { x: -3, z: 2.2 },
+      // The south-west one has fallen over and lies along the floor.
+      { x: -3, z: 2.2, fallen: true },
       { x: 3, z: 2.2 },
+    ],
+    // Corner braziers: the kit's brazier pieces stand here and a point light sits in each bowl.
+    braziers: [
+      { x: -9, z: -5.5 },
+      { x: 9, z: -5.5 },
+      { x: -9, z: 5.5 },
+      { x: 9, z: 5.5 },
     ],
   },
 
@@ -30,6 +42,8 @@ export const CFG = {
     projection: 'perspective',
     fov: 40,
     pitch: 55,
+    // Turns the follow camera around the player, degrees; 0 looks north. Movement turns with it.
+    yaw: 0,
     distance: 16,
     distanceMin: 16,
     distanceMax: 24,
@@ -179,6 +193,8 @@ export const CFG = {
   assets: {
     root: 'assets',
     ext: '.glb',
+    // The environment kit, exported from Blender with the "MapCtrl Kit" preset.
+    kit: 'mapctrl_kit.glb',
     characters: ['vagrant', 'warden', 'binder', 'creep'],
     weapons: {
       vagrant: ['vagrant_blade'],
@@ -207,8 +223,9 @@ export const CFG = {
       // three channels together — a pale wash that bloom then whitened further. This keeps the brightness
       // in blue and puts 43 levels of cool over red.
       keyColor: '#8FB4FF',
-      brazierColor: '#FFB066',
-      brazierPosition: [-5.5, 1.2, -6],
+      brazierColor: '#FFE2A8',
+      // The north-west corner brazier: the shaft is marched from the same flame its point light is in.
+      brazierPosition: [-9, 1.25, -5.5],
       // Half-angles in degrees, so the panel can widen the beam: 7 deg pools a 3 m disc on the floor
       // from the key light 24 m out, 22 deg lifts a soft column from the brazier to the top of the wall.
       keyAngle: 7,
@@ -285,12 +302,15 @@ export const CFG = {
     rimColor: '#8FB4FF',
     rimPosition: [11, 12, 10],
     // A real point light in the brazier bowl, so its glow lands on the dummies and the floor instead
-    // of hanging in the air as haze alone. Physical units: irradiance falls as 1/d^decay, so 24 is
-    // warm at 8 m and hot within 3 m. Distance 20 caps the reach in metres.
-    brazierIntensity: 32,
-    brazierColor: '#FFB066',
-    brazierDistance: 22,
+    // of hanging in the air as haze alone. Physical units: irradiance falls as 1/d^decay, so 20 is
+    // warm at 3 m and gone by the room's middle. Distance caps the reach in metres. One light per
+    // corner brazier shares these four values.
+    brazierIntensity: 20,
+    brazierColor: '#FFE2A8',
+    brazierDistance: 18,
     brazierDecay: 1.3,
+    // Height of the flame in the bowl, so the light and the kit's brazier piece agree.
+    brazierHeight: 1.25,
   },
 
   colors: {
@@ -307,6 +327,8 @@ export const CFG = {
       wall: '#2F3038',
       wallCap: '#55565E',
       void: '#0E0F14',
+      // The ground the nature pieces outside the walls stand on: dark earth against the void.
+      apron: '#262A22',
       moss: '#4E5A3E',
       wood: '#6B4A32',
       oxblood: '#6E2A2E',
@@ -496,7 +518,7 @@ export const LOOK_PRESETS = {
         brazierStrength: 0.8,
         keyColor: '#A9C4FF',
         brazierColor: '#FFC089',
-        brazierPosition: [-5.5, 1.2, -6],
+        brazierPosition: [-9, 1.25, -5.5],
         keyAngle: 9,
         brazierAngle: 24,
         brazierTilt: 30,
@@ -538,7 +560,7 @@ export const LOOK_PRESETS = {
         brazierStrength: 1,
         keyColor: '#7FA6FF',
         brazierColor: '#FF9A4E',
-        brazierPosition: [-5.5, 1.2, -6],
+        brazierPosition: [-9, 1.25, -5.5],
         keyAngle: 6,
         brazierAngle: 26,
         brazierTilt: 34,

@@ -1,28 +1,102 @@
-// Keeps a round body inside the room, inside the ledge, out of pillars and props.
+// Keeps a round body inside the live room, out of its walls and pillars and off its props, and drops it
+// off the south edge into the void.
+//
+// The live room hands in its own set: the kit room's boxes are measured from the placed pieces, the
+// placeholder's are built from CFG.room. Switching rooms switches the set, so nothing of the other
+// room's sizes can survive into the one being played.
 
 import { CFG } from '../config.js';
 
-export function resolveCollision(position, radius, obstacles = []) {
+const GRAVITY = 22;
+const VOID_FLOOR = -8;
+
+let active = null;
+const falls = new WeakMap();
+
+// The blockout's collision, unchanged from the blockout itself apart from the south edge, which is the
+// open ledge rather than a wall.
+export function placeholderCollision() {
   const room = CFG.room;
-  const limitX = room.width / 2 - radius;
-  const limitZ = room.depth / 2 - radius;
+  const half = room.pillarSize / 2;
+  return {
+    name: 'placeholder',
+    boxes: room.pillars.map((pillar) => ({
+      kind: 'pillar',
+      minX: pillar.x - half,
+      maxX: pillar.x + half,
+      minZ: pillar.z - half,
+      maxZ: pillar.z + half,
+    })),
+    bounds: { x: room.width / 2, north: -room.depth / 2 },
+    floor: { minX: -room.width / 2, maxX: room.width / 2, minZ: -room.depth / 2, maxZ: room.depth / 2 },
+    voidEdge: { z: room.depth / 2 },
+    spawn: CFG.players[0]?.spawn ?? { x: 0, z: 1 },
+  };
+}
 
-  position.x = Math.max(-limitX, Math.min(limitX, position.x));
-  position.z = Math.max(-limitZ, Math.min(limitZ, position.z));
+export function setRoomCollision(set) {
+  active = set ?? null;
+}
 
-  const half = room.pillarSize / 2 + radius;
+export function roomCollision() {
+  if (!active) active = placeholderCollision();
+  return active;
+}
 
-  for (const pillar of room.pillars) {
-    const dx = position.x - pillar.x;
-    const dz = position.z - pillar.z;
-    if (Math.abs(dx) >= half || Math.abs(dz) >= half) continue;
+function pushOutOfBox(position, radius, box) {
+  const minX = box.minX - radius;
+  const maxX = box.maxX + radius;
+  const minZ = box.minZ - radius;
+  const maxZ = box.maxZ + radius;
+  if (position.x <= minX || position.x >= maxX || position.z <= minZ || position.z >= maxZ) return;
 
-    const pushX = half - Math.abs(dx);
-    const pushZ = half - Math.abs(dz);
+  const pushX = position.x < (minX + maxX) / 2 ? minX - position.x : maxX - position.x;
+  const pushZ = position.z < (minZ + maxZ) / 2 ? minZ - position.z : maxZ - position.z;
 
-    if (pushX < pushZ) position.x += Math.sign(dx || 1) * pushX;
-    else position.z += Math.sign(dz || 1) * pushZ;
+  if (Math.abs(pushX) < Math.abs(pushZ)) position.x += pushX;
+  else position.z += pushZ;
+}
+
+// A body whose centre has crossed the south edge has no floor under it: it falls, and comes back at the
+// spawn point once it is well below the ledge.
+function fallThroughVoid(position, set) {
+  const edge = set.voidEdge;
+  if (!edge) return;
+  if (position.z <= edge.z) {
+    if (falls.has(position)) {
+      position.y = 0;
+      falls.delete(position);
+    }
+    return;
   }
+
+  const now = performance.now();
+  let fall = falls.get(position);
+  if (!fall) {
+    fall = { velocity: 0, at: now };
+    falls.set(position, fall);
+  }
+  const dt = Math.min(0.05, Math.max(0.001, (now - fall.at) / 1000));
+  fall.at = now;
+  fall.velocity += GRAVITY * dt;
+  position.y -= fall.velocity * dt;
+
+  if (position.y < VOID_FLOOR) {
+    position.set(set.spawn.x, 0, set.spawn.z);
+    falls.delete(position);
+  }
+}
+
+export function resolveCollision(position, radius, obstacles = []) {
+  const set = roomCollision();
+
+  if (set.bounds) {
+    const limitX = set.bounds.x - radius;
+    position.x = Math.max(-limitX, Math.min(limitX, position.x));
+    position.z = Math.max(set.bounds.north + radius, position.z);
+  }
+
+  for (const box of set.boxes) pushOutOfBox(position, radius, box);
 
   for (const obstacle of obstacles) {
     const dx = position.x - obstacle.x;
@@ -33,4 +107,6 @@ export function resolveCollision(position, radius, obstacles = []) {
     position.x += (dx / distance) * (reach - distance);
     position.z += (dz / distance) * (reach - distance);
   }
+
+  fallThroughVoid(position, set);
 }

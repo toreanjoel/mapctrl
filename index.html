@@ -228,6 +228,7 @@
 </script>
 <script type="module">
 import * as THREE from 'three';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
 
 // src/config.js
 // Every tunable and every locked color for the test scene, taken from SPEC.md.
@@ -250,11 +251,23 @@ const CFG = {
     fogColor: '#0E0F14',
     // Haze starts 1/density metres out and is full at 2/density: 0.026 matches phase 1's Fog(38.4, 81.6).
     fogDensity: 0.026,
+    // Which arena is live: 'kit' builds it from assets/mapctrl_kit.glb, 'placeholder' is the blockout.
+    mode: 'kit',
+    // How many named pieces the kit file holds, so a short load is reported instead of half a room.
+    kitPieces: 20,
     pillars: [
       { x: -3, z: -2.2 },
       { x: 3, z: -2.2 },
-      { x: -3, z: 2.2 },
+      // The south-west one has fallen over and lies along the floor.
+      { x: -3, z: 2.2, fallen: true },
       { x: 3, z: 2.2 },
+    ],
+    // Corner braziers: the kit's brazier pieces stand here and a point light sits in each bowl.
+    braziers: [
+      { x: -9, z: -5.5 },
+      { x: 9, z: -5.5 },
+      { x: -9, z: 5.5 },
+      { x: 9, z: 5.5 },
     ],
   },
 
@@ -262,6 +275,8 @@ const CFG = {
     projection: 'perspective',
     fov: 40,
     pitch: 55,
+    // Turns the follow camera around the player, degrees; 0 looks north. Movement turns with it.
+    yaw: 0,
     distance: 16,
     distanceMin: 16,
     distanceMax: 24,
@@ -411,6 +426,8 @@ const CFG = {
   assets: {
     root: 'assets',
     ext: '.glb',
+    // The environment kit, exported from Blender with the "MapCtrl Kit" preset.
+    kit: 'mapctrl_kit.glb',
     characters: ['vagrant', 'warden', 'binder', 'creep'],
     weapons: {
       vagrant: ['vagrant_blade'],
@@ -439,8 +456,9 @@ const CFG = {
       // three channels together — a pale wash that bloom then whitened further. This keeps the brightness
       // in blue and puts 43 levels of cool over red.
       keyColor: '#8FB4FF',
-      brazierColor: '#FFB066',
-      brazierPosition: [-5.5, 1.2, -6],
+      brazierColor: '#FFE2A8',
+      // The north-west corner brazier: the shaft is marched from the same flame its point light is in.
+      brazierPosition: [-9, 1.25, -5.5],
       // Half-angles in degrees, so the panel can widen the beam: 7 deg pools a 3 m disc on the floor
       // from the key light 24 m out, 22 deg lifts a soft column from the brazier to the top of the wall.
       keyAngle: 7,
@@ -517,12 +535,15 @@ const CFG = {
     rimColor: '#8FB4FF',
     rimPosition: [11, 12, 10],
     // A real point light in the brazier bowl, so its glow lands on the dummies and the floor instead
-    // of hanging in the air as haze alone. Physical units: irradiance falls as 1/d^decay, so 24 is
-    // warm at 8 m and hot within 3 m. Distance 20 caps the reach in metres.
-    brazierIntensity: 32,
-    brazierColor: '#FFB066',
-    brazierDistance: 22,
+    // of hanging in the air as haze alone. Physical units: irradiance falls as 1/d^decay, so 20 is
+    // warm at 3 m and gone by the room's middle. Distance caps the reach in metres. One light per
+    // corner brazier shares these four values.
+    brazierIntensity: 20,
+    brazierColor: '#FFE2A8',
+    brazierDistance: 18,
     brazierDecay: 1.3,
+    // Height of the flame in the bowl, so the light and the kit's brazier piece agree.
+    brazierHeight: 1.25,
   },
 
   colors: {
@@ -539,6 +560,8 @@ const CFG = {
       wall: '#2F3038',
       wallCap: '#55565E',
       void: '#0E0F14',
+      // The ground the nature pieces outside the walls stand on: dark earth against the void.
+      apron: '#262A22',
       moss: '#4E5A3E',
       wood: '#6B4A32',
       oxblood: '#6E2A2E',
@@ -728,7 +751,7 @@ const LOOK_PRESETS = {
         brazierStrength: 0.8,
         keyColor: '#A9C4FF',
         brazierColor: '#FFC089',
-        brazierPosition: [-5.5, 1.2, -6],
+        brazierPosition: [-9, 1.25, -5.5],
         keyAngle: 9,
         brazierAngle: 24,
         brazierTilt: 30,
@@ -770,7 +793,7 @@ const LOOK_PRESETS = {
         brazierStrength: 1,
         keyColor: '#7FA6FF',
         brazierColor: '#FF9A4E',
-        brazierPosition: [-5.5, 1.2, -6],
+        brazierPosition: [-9, 1.25, -5.5],
         keyAngle: 6,
         brazierAngle: 26,
         brazierTilt: 34,
@@ -1123,6 +1146,14 @@ function createPlayerInput(devices, scheme, padIndex = 0) {
     }
   }
 
+  function turnToCamera(v) {
+    const yaw = THREE.MathUtils.degToRad(CFG.camera.yaw ?? 0);
+    if (!yaw) return;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    v.set(v.x * c + v.y * s, -v.x * s + v.y * c);
+  }
+
   function readKeys() {
     for (const [code, axis] of Object.entries(map.move)) {
       if (!devices.has(code)) continue;
@@ -1175,6 +1206,9 @@ function createPlayerInput(devices, scheme, padIndex = 0) {
         readKeys();
         input.sprint = held.sprint;
       }
+      // Up on the keys or stick is away from the camera, whichever way it has been turned.
+      turnToCamera(wish);
+      turnToCamera(stick);
 
       heldTime.attack = held.attack ? heldTime.attack + dt : 0;
     },
@@ -1419,9 +1453,10 @@ function createHitstop() {
 }
 
 // src/lights/lights.js
-// Key light, fill, a rim from the far side, and the brazier's own point light. The brazier cone in
-// render/passes/atmosphere.js is haze only: it brightens the air, never a surface. The surface light
-// comes from here, off the same position, so the glow in the air and the glow on a dummy agree.
+// Key light, fill, a rim from the far side, and a point light in each corner brazier. The brazier cone
+// in render/passes/atmosphere.js is haze only: it brightens the air, never a surface. The surface
+// light comes from here, off the kit's brazier pieces, so the glow in the air and the glow on a dummy
+// agree. None of these is taken from the loaded kit: the file carries no lights.
 
 function createLights(scene) {
   const key = new THREE.DirectionalLight(CFG.lights.keyColor, CFG.lights.keyIntensity);
@@ -1446,24 +1481,34 @@ function createLights(scene) {
   rim.position.set(...CFG.lights.rimPosition);
   rim.visible = false;
 
-  // The bowl sits where the atmosphere pass marches its cone from, so there is one brazier in the
-  // room rather than two that can drift apart.
-  const brazier = new THREE.PointLight(
-    CFG.lights.brazierColor,
-    CFG.lights.brazierIntensity,
-    CFG.lights.brazierDistance,
-    CFG.lights.brazierDecay,
+  // One point light per corner brazier, all four sharing the panel's colour, reach and falloff. A
+  // loaded GLB never supplies one: these are the room's own rig, placed on the kit's brazier pieces.
+  const braziers = CFG.room.braziers.map(
+    () =>
+      new THREE.PointLight(
+        CFG.lights.brazierColor,
+        CFG.lights.brazierIntensity,
+        CFG.lights.brazierDistance,
+        CFG.lights.brazierDecay,
+      ),
   );
 
-  // The panel writes CFG and this reads it back each frame, so the brazier is live while playing.
+  // The panel writes CFG and this reads it back each frame, so the braziers are live while playing.
   function sync() {
     const lights = CFG.lights;
-    const spot = CFG.post.shafts.brazierPosition;
-    brazier.intensity = Number(lights.brazierIntensity) || 0;
-    brazier.distance = Number(lights.brazierDistance) || 0;
-    brazier.decay = Number(lights.brazierDecay) || 0;
-    brazier.color.set(lights.brazierColor);
-    brazier.position.set(spot[0], spot[1], spot[2]);
+    const spots = CFG.room.braziers ?? [];
+    const height = Number(lights.brazierHeight) || 1.25;
+    for (let i = 0; i < braziers.length; i += 1) {
+      const brazier = braziers[i];
+      const spot = spots[i];
+      brazier.visible = Boolean(spot);
+      if (!spot) continue;
+      brazier.intensity = Number(lights.brazierIntensity) || 0;
+      brazier.distance = Number(lights.brazierDistance) || 0;
+      brazier.decay = Number(lights.brazierDecay) || 0;
+      brazier.color.set(lights.brazierColor);
+      brazier.position.set(spot.x, height, spot.z);
+    }
     key.intensity = Number(lights.keyIntensity) || 0;
     if (/^#[0-9a-f]{6}$/i.test(lights.keyColor)) key.color.set(lights.keyColor);
     // The atmosphere pass marches the key cone from this same position, so moving the light moves the
@@ -1489,8 +1534,8 @@ function createLights(scene) {
 
   sync();
 
-  scene.add(key, key.target, hemi, rim, rim.target, brazier);
-  return { key, hemi, rim, brazier, sync };
+  scene.add(key, key.target, hemi, rim, rim.target, ...braziers);
+  return { key, hemi, rim, braziers, brazier: braziers[0], sync };
 }
 
 // src/render/toon.js
@@ -1596,6 +1641,47 @@ function teamMaterial(color) {
     emissive: new THREE.Color(color),
     emissiveIntensity: 0.35,
   });
+}
+
+// A kit piece arrives with a Standard material carrying a flat base colour and nothing to sample.
+// One toon material per source keeps the kit's own palette while answering to the shared ramp, so a
+// band change moves the floor and the walls with the characters.
+function toonFromSource(source) {
+  const material = new THREE.MeshToonMaterial({
+    color: source.color ? source.color.clone() : new THREE.Color('#ffffff'),
+    gradientMap: toonRamp(),
+  });
+  if (source.map) material.map = source.map;
+  if (source.emissive) {
+    material.emissive.copy(source.emissive);
+    material.emissiveIntensity = source.emissiveIntensity ?? 1;
+  }
+  material.vertexColors = Boolean(source.vertexColors);
+  material.side = source.side ?? THREE.FrontSide;
+  material.transparent = Boolean(source.transparent);
+  material.opacity = source.opacity ?? 1;
+  material.alphaTest = source.alphaTest ?? 0;
+  return material;
+}
+
+// Swaps every mesh in a loaded GLB onto the toon ramp. The environment carries no outline hull: the
+// kit is read as surfaces, and the characters keep the ink line that separates them from it.
+function toonifyKit(root) {
+  const cache = new Map();
+  const convert = (source) => {
+    if (!source) return source;
+    let material = cache.get(source.uuid);
+    if (!material) {
+      material = toonFromSource(source);
+      cache.set(source.uuid, material);
+    }
+    return material;
+  };
+  root.traverse((node) => {
+    if (!node.isMesh) return;
+    node.material = Array.isArray(node.material) ? node.material.map(convert) : convert(node.material);
+  });
+  return root;
 }
 
 // src/render/primitives.js
@@ -1789,6 +1875,602 @@ function createRoom() {
   room.add(createLedge());
   room.add(createPillars());
   return room;
+}
+
+// src/assets/paths.js
+// Model URLs for the spec's assets/<character>/ layout, resolved from the served project root.
+
+function characterModel(name) {
+  return `${CFG.assets.root}/${name}/${name}${CFG.assets.ext}`;
+}
+
+// The environment kit GLB, fetched from the served project root alongside the character files.
+function kitModel() {
+  return `${CFG.assets.root}/${CFG.assets.kit}`;
+}
+
+function weaponModel(name, weapon) {
+  return `${CFG.assets.root}/${name}/${weapon}${CFG.assets.ext}`;
+}
+
+function characterWeapons(name) {
+  return (CFG.assets.weapons[name] ?? []).map((weapon) => weaponModel(name, weapon));
+}
+
+// Reports which GLBs exist yet, so the panel can say placeholder or loaded.
+async function probeModels() {
+  const results = await Promise.all(
+    CFG.assets.characters.map(async (name) => {
+      const url = characterModel(name);
+      try {
+        const response = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+        return { name, url, found: response.ok };
+      } catch {
+        return { name, url, found: false, blocked: true };
+      }
+    }),
+  );
+  return results;
+}
+
+// src/world/kit.js
+// Loads assets/mapctrl_kit.glb once and hands back its pieces as templates to clone.
+//
+// The file is served from assets/ rather than opened from disk, so the GLB is one fetch at boot. Each
+// top-level node is moved into a group of its own at the origin: the file lays the pieces out in a row
+// for review, and every placement in the room starts from that zeroed template. Neither the file's
+// cameras nor its lights are used; the room's own rig is the only one.
+
+let loading = null;
+
+function loadKit() {
+  if (loading) return loading;
+
+  const url = kitModel();
+  loading = new GLTFLoader().loadAsync(url).then((gltf) => {
+    const source = gltf.scene;
+    source.updateMatrixWorld(true);
+    toonifyKit(source);
+
+    const templates = {};
+    for (const node of [...source.children]) {
+      if (node.isLight || node.isCamera) {
+        source.remove(node);
+        continue;
+      }
+      // A piece with several materials loads as a group of meshes, not a single mesh.
+      if (!node.name) continue;
+      const template = new THREE.Group();
+      template.name = node.name;
+      node.position.set(0, 0, 0);
+      node.rotation.set(0, 0, 0);
+      node.scale.set(1, 1, 1);
+      template.add(node);
+      templates[node.name] = template;
+    }
+
+    const names = Object.keys(templates);
+    const expected = CFG.room.kitPieces;
+    console.log(`mapctrl_kit.glb · ${names.length}/${expected} pieces found by name · ${url}`);
+    console.log(`mapctrl_kit.glb · ${names.join(', ')}`);
+    if (names.length !== expected) {
+      console.warn(`mapctrl_kit.glb · expected ${expected} named pieces, found ${names.length}`);
+    }
+    return { templates, names, url };
+  });
+
+  return loading;
+}
+
+// src/world/measure.js
+// Collision footprints measured from a kit piece's own geometry, in the piece's local frame.
+//
+// Nothing here looks at the placeholder sizes: a wall's box is the mesh's bounding box, a pillar's box
+// is only its shaft, and the gate arch's box is split so the lane through it stays open. Every helper
+// returns a plain {minX, maxX, minZ, maxZ} once the piece is placed.
+
+const vertex = new THREE.Vector3();
+
+// The piece's own bounds, with its node transform ignored: templates are detached at the origin.
+function localBox(object) {
+  return new THREE.Box3().setFromObject(object);
+}
+
+// Bounds of the vertices above `minY` only, which for the broken pillar is the standing shaft: the
+// scattered debris around its base stays outside the box and so can be walked over.
+function upperBox(object, minY) {
+  const box = new THREE.Box3();
+  box.makeEmpty();
+  object.traverse((node) => {
+    if (!node.isMesh) return;
+    const position = node.geometry.attributes.position;
+    for (let i = 0; i < position.count; i += 1) {
+      vertex.fromBufferAttribute(position, i);
+      if (vertex.y >= minY) box.expandByPoint(vertex);
+    }
+  });
+  return box;
+}
+
+// The xs the piece actually occupies below `height`, as spans, plus the widest empty span between
+// them. The gate arch's posts are solid up to its lintel while its lane is clear all the way down,
+// so those two spans are its real footprint; dropping the widest gap would wall the gate up.
+function clearance(object, height, step = 0.1) {
+  const box = localBox(object);
+  const count = Math.max(1, Math.ceil((box.max.x - box.min.x) / step));
+  const hit = new Uint8Array(count);
+
+  object.traverse((node) => {
+    if (!node.isMesh) return;
+    const position = node.geometry.attributes.position;
+    for (let i = 0; i < position.count; i += 1) {
+      vertex.fromBufferAttribute(position, i);
+      if (vertex.y >= height) continue;
+      const index = Math.floor((vertex.x - box.min.x) / step);
+      hit[Math.min(count - 1, Math.max(0, index))] = 1;
+    }
+  });
+
+  const spans = [];
+  for (let i = 0; i < count; i += 1) {
+    if (!hit[i]) continue;
+    let end = i;
+    while (end + 1 < count && hit[end + 1]) end += 1;
+    spans.push({ min: box.min.x + i * step, max: box.min.x + (end + 1) * step });
+    i = end;
+  }
+
+  let gap = { min: box.min.x, max: box.max.x, width: box.max.x - box.min.x };
+  for (let i = 0; i <= spans.length; i += 1) {
+    const min = i === 0 ? box.min.x : spans[i - 1].max;
+    const max = i === spans.length ? box.max.x : spans[i].min;
+    if (max - min > gap.width) gap = { min, max, width: max - min };
+  }
+
+  return { box, spans, gap };
+}
+
+// A local box turned a quarter turn (or any yaw) about the piece's origin and moved into the room.
+function worldBox(box, x, z, rotY = 0) {
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+  const corners = [
+    [box.min.x, box.min.z],
+    [box.max.x, box.min.z],
+    [box.max.x, box.max.z],
+    [box.min.x, box.max.z],
+  ];
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const [lx, lz] of corners) {
+    const wx = x + lx * cos + lz * sin;
+    const wz = z - lx * sin + lz * cos;
+    minX = Math.min(minX, wx);
+    maxX = Math.max(maxX, wx);
+    minZ = Math.min(minZ, wz);
+    maxZ = Math.max(maxZ, wz);
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+
+// src/world/kitLayout.js
+// Where every kit piece stands: the 12 × 8 floor, the three walls, the props and the nature outside.
+//
+// Positions are metres in the room's own frame (the floor spans ±width/2 by ±depth/2). A wall entry
+// gives the run along the wall and the edge it faces; the builder drops it flush against that edge
+// using the piece's measured depth, so a 2.6 m panel and a 2.68 m trim line up on the room side.
+
+const WALL_TRIM = 6;
+const WALL_PANEL = 2;
+
+// Which edge material a floor cell gets. The fighting area is slate; the outer ring carries grass,
+// dirt and moss at the wall bases and the void edge, with a cobble lane from the gate to the ledge and
+// gravel along the north wall. The pattern is fixed by the cell, so the floor is the same every load.
+function tileName(column, row, columns, rows) {
+  // A cobble lane runs from the gate to the void edge down the middle of the room.
+  if (column === Math.floor(columns / 2) - 1 || column === Math.floor(columns / 2)) return 'tile_cobble';
+  const edgeX = column === 0 || column === columns - 1;
+  const edgeZ = row === 0 || row === rows - 1;
+  if (!edgeX && !edgeZ) return 'tile_slate';
+
+  const hash = (column * 7 + row * 13) % 6;
+  if (row === 0) return hash < 2 ? 'tile_gravel' : 'tile_grass';
+  if (row === rows - 1) {
+    // The void edge: bare earth breaking up into grass.
+    if (hash < 2) return 'tile_mud';
+    return hash < 4 ? 'tile_dirt' : 'tile_grass';
+  }
+  if (edgeX) return hash < 3 ? 'tile_moss' : 'tile_grass';
+  return hash < 2 ? 'tile_grass' : 'tile_slate';
+}
+
+function kitLayout() {
+  const { width, depth, tile, gateWidth } = CFG.room;
+  const halfWidth = width / 2;
+  const halfDepth = depth / 2;
+  const columns = Math.round(width / tile);
+  const rows = Math.round(depth / tile);
+
+  const floor = [];
+  for (let column = 0; column < columns; column += 1) {
+    for (let row = 0; row < rows; row += 1) {
+      floor.push({
+        name: tileName(column, row, columns, rows),
+        x: -halfWidth + tile / 2 + column * tile,
+        z: -halfDepth + tile / 2 + row * tile,
+      });
+    }
+  }
+
+  const walls = [];
+  // North: gate_arch centred on the 4 m gate, a 6 m trim run each side, 2 m panels filling to the
+  // corners. East and west: a trim run in each corner and the two panels between them.
+  walls.push({ name: 'gate_arch', run: 0, face: 'north' });
+  for (const side of [-1, 1]) {
+    walls.push({ name: 'wall_trim', run: side * (gateWidth / 2 + WALL_TRIM / 2), face: 'north' });
+    walls.push({ name: 'wall_panel', run: side * (gateWidth / 2 + WALL_TRIM + WALL_PANEL / 2), face: 'north' });
+    walls.push({ name: 'wall_panel', run: side * halfWidth - side * WALL_PANEL / 2, face: 'north' });
+
+    const face = side < 0 ? 'west' : 'east';
+    walls.push({ name: 'wall_trim', run: side * (halfDepth - WALL_TRIM / 2), face, rotY: Math.PI / 2 });
+    walls.push({ name: 'wall_trim', run: -side * (halfDepth - WALL_TRIM / 2), face, rotY: Math.PI / 2 });
+    walls.push({ name: 'wall_panel', run: 1, face, rotY: Math.PI / 2 });
+    walls.push({ name: 'wall_panel', run: -1, face, rotY: Math.PI / 2 });
+  }
+
+  const props = [];
+  for (const pillar of CFG.room.pillars) props.push({ name: 'pillar_broken', ...pillar });
+  for (const brazier of CFG.room.braziers) props.push({ name: 'brazier', x: brazier.x, z: brazier.z });
+  // A banner on each side of the arch, hung on the wall face and turned into the room.
+  for (const side of [-1, 1]) props.push({ name: 'banner', x: side * 3.2, z: -halfDepth - 0.02, rotY: Math.PI });
+
+  // Nature lives outside the walls only, hugging them: the tree over the north-west corner, the dead
+  // tree, log, boulders and reeds behind the north-east, a bush off the east wall. Nothing is placed
+  // south of the ledge, where the void starts.
+  const nature = [
+    { name: 'tree', x: -14.6, z: -10.6, rotY: 0.6 },
+    { name: 'tree_dead', x: 8, z: -11.2, rotY: -0.4 },
+    { name: 'log', x: 12.2, z: -11, rotY: 0.3 },
+    { name: 'boulders', x: 15, z: -10.4, rotY: 1.1 },
+    { name: 'reeds', x: 14.4, z: -6.6, rotY: 0 },
+    { name: 'bush', x: 14.6, z: -2, rotY: 0.3 },
+    { name: 'rubble', x: -6, z: -10.2, rotY: 0.2 },
+  ];
+
+  return { floor, walls, props, nature };
+}
+
+// src/world/kitRoom.js
+// Builds the kit room out of the loaded templates: floor, walls, props, nature, and the collision set
+// that goes with them.
+//
+// Every piece keeps its modelled size — nothing here scales a clone. Wall boxes and the pillars' shafts
+// come from the pieces' own geometry, so the gate lane and the walk over a pillar's debris both stay
+// open. The set is the whole of the kit room's collision: nothing of the placeholder's sizes survives.
+
+// Vertices below this height decide where the gate arch is solid: its posts stop a body, its lane has
+// nothing under the lintel.
+const ARCH_CLEAR_HEIGHT = 1.7;
+// The broken pillar's debris spreads out below this; only what stands above it blocks.
+const PILLAR_SHAFT = 0.8;
+
+function createKitRoom(templates) {
+  const group = new THREE.Group();
+  group.name = 'kit-room';
+
+  const { width, depth } = CFG.room;
+  const halfWidth = width / 2;
+  const halfDepth = depth / 2;
+  const { floor, walls, props, nature } = kitLayout();
+  const colliders = [];
+  const missing = new Set();
+
+  function place(entry, { castShadow = true } = {}) {
+    const template = templates[entry.name];
+    if (!template) {
+      if (!missing.has(entry.name)) console.warn(`kit room · no piece named "${entry.name}"`);
+      missing.add(entry.name);
+      return null;
+    }
+    const piece = template.clone(true);
+    piece.position.set(entry.x ?? 0, entry.y ?? 0, entry.z ?? 0);
+    piece.rotation.set(0, entry.rotY ?? 0, entry.rotZ ?? 0);
+    piece.traverse((node) => {
+      if (!node.isMesh) return;
+      node.castShadow = castShadow;
+      node.receiveShadow = true;
+    });
+    group.add(piece);
+    return piece;
+  }
+
+  // A wall's run is where it sits along the wall; its depth decides how far out the body goes, so the
+  // room-side face lands on the floor edge whatever the piece's model depth is.
+  function placeWall(entry) {
+    const template = templates[entry.name];
+    if (!template) {
+      place(entry);
+      return;
+    }
+    const rotY = entry.rotY ?? 0;
+    const shape = worldBox(localBox(template), 0, 0, rotY);
+    let x = 0;
+    let z = 0;
+    if (entry.face === 'north') {
+      x = entry.run;
+      z = -halfDepth - shape.maxZ;
+    } else if (entry.face === 'east') {
+      x = halfWidth - shape.minX;
+      z = entry.run;
+    } else {
+      x = -halfWidth - shape.maxX;
+      z = entry.run;
+    }
+
+    if (!place({ ...entry, x, z })) return;
+
+    if (entry.name === 'gate_arch') {
+      const { spans } = clearance(template, ARCH_CLEAR_HEIGHT);
+      for (const span of spans) {
+        colliders.push({
+          kind: 'wall',
+          minX: x + span.min,
+          maxX: x + span.max,
+          minZ: z + shape.minZ,
+          maxZ: z + shape.maxZ,
+        });
+      }
+      return;
+    }
+    colliders.push({ kind: 'wall', ...worldBox(localBox(template), x, z, rotY) });
+  }
+
+  for (const tile of floor) place(tile, { castShadow: false });
+  for (const wall of walls) placeWall(wall);
+  for (const prop of props) {
+    if (prop.fallen) {
+      // Tipped onto its side: the whole length lies on the floor and blocks as one low box.
+      const piece = place({ ...prop, rotZ: Math.PI / 2, y: 0.73 });
+      if (piece) {
+        piece.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(piece);
+        colliders.push({ kind: 'pillar', minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z });
+      }
+      continue;
+    }
+    place(prop);
+    if (prop.name === 'pillar_broken' && templates.pillar_broken) {
+      const shaft = upperBox(templates.pillar_broken, PILLAR_SHAFT);
+      colliders.push({ kind: 'pillar', ...worldBox(shaft, prop.x, prop.z, prop.rotY ?? 0) });
+    }
+  }
+  for (const piece of nature) place(piece, { castShadow: false });
+
+  // The ground the nature stands on, north of the ledge and out past the walls. It stops at the south
+  // edge, where the floor falls away into the void.
+  // Level with the floor's underside, not its surface: the tiles' own bottoms reach -0.02, so a plane
+  // any higher would flicker through them.
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(80, 38), toonMaterial(PALETTE.room.apron));
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.set(0, -0.05, -11);
+  apron.receiveShadow = true;
+  group.add(apron);
+
+  const voidPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(400, 400),
+    new THREE.MeshBasicMaterial({ color: PALETTE.room.void }),
+  );
+  voidPlane.rotation.x = -Math.PI / 2;
+  voidPlane.position.set(0, -4, 40);
+  group.add(voidPlane);
+
+  const collision = {
+    name: 'kit',
+    boxes: colliders,
+    // The apron has an edge as well: past it the body would walk on nothing, so it is held short of
+    // the ground plane's rim. The south side stays open — that is the void.
+    bounds: { x: 39, north: -29 },
+    floor: { minX: -halfWidth, maxX: halfWidth, minZ: -halfDepth, maxZ: halfDepth },
+    voidEdge: { z: halfDepth },
+    spawn: CFG.players[0]?.spawn ?? { x: 0, z: 1 },
+  };
+
+  return { group, collision, colliders };
+}
+
+// src/world/collide.js
+// Keeps a round body inside the live room, out of its walls and pillars and off its props, and drops it
+// off the south edge into the void.
+//
+// The live room hands in its own set: the kit room's boxes are measured from the placed pieces, the
+// placeholder's are built from CFG.room. Switching rooms switches the set, so nothing of the other
+// room's sizes can survive into the one being played.
+
+const GRAVITY = 22;
+const VOID_FLOOR = -8;
+
+let active = null;
+const falls = new WeakMap();
+
+// The blockout's collision, unchanged from the blockout itself apart from the south edge, which is the
+// open ledge rather than a wall.
+function placeholderCollision() {
+  const room = CFG.room;
+  const half = room.pillarSize / 2;
+  return {
+    name: 'placeholder',
+    boxes: room.pillars.map((pillar) => ({
+      kind: 'pillar',
+      minX: pillar.x - half,
+      maxX: pillar.x + half,
+      minZ: pillar.z - half,
+      maxZ: pillar.z + half,
+    })),
+    bounds: { x: room.width / 2, north: -room.depth / 2 },
+    floor: { minX: -room.width / 2, maxX: room.width / 2, minZ: -room.depth / 2, maxZ: room.depth / 2 },
+    voidEdge: { z: room.depth / 2 },
+    spawn: CFG.players[0]?.spawn ?? { x: 0, z: 1 },
+  };
+}
+
+function setRoomCollision(set) {
+  active = set ?? null;
+}
+
+function roomCollision() {
+  if (!active) active = placeholderCollision();
+  return active;
+}
+
+function pushOutOfBox(position, radius, box) {
+  const minX = box.minX - radius;
+  const maxX = box.maxX + radius;
+  const minZ = box.minZ - radius;
+  const maxZ = box.maxZ + radius;
+  if (position.x <= minX || position.x >= maxX || position.z <= minZ || position.z >= maxZ) return;
+
+  const pushX = position.x < (minX + maxX) / 2 ? minX - position.x : maxX - position.x;
+  const pushZ = position.z < (minZ + maxZ) / 2 ? minZ - position.z : maxZ - position.z;
+
+  if (Math.abs(pushX) < Math.abs(pushZ)) position.x += pushX;
+  else position.z += pushZ;
+}
+
+// A body whose centre has crossed the south edge has no floor under it: it falls, and comes back at the
+// spawn point once it is well below the ledge.
+function fallThroughVoid(position, set) {
+  const edge = set.voidEdge;
+  if (!edge) return;
+  if (position.z <= edge.z) {
+    if (falls.has(position)) {
+      position.y = 0;
+      falls.delete(position);
+    }
+    return;
+  }
+
+  const now = performance.now();
+  let fall = falls.get(position);
+  if (!fall) {
+    fall = { velocity: 0, at: now };
+    falls.set(position, fall);
+  }
+  const dt = Math.min(0.05, Math.max(0.001, (now - fall.at) / 1000));
+  fall.at = now;
+  fall.velocity += GRAVITY * dt;
+  position.y -= fall.velocity * dt;
+
+  if (position.y < VOID_FLOOR) {
+    position.set(set.spawn.x, 0, set.spawn.z);
+    falls.delete(position);
+  }
+}
+
+function resolveCollision(position, radius, obstacles = []) {
+  const set = roomCollision();
+
+  if (set.bounds) {
+    const limitX = set.bounds.x - radius;
+    position.x = Math.max(-limitX, Math.min(limitX, position.x));
+    position.z = Math.max(set.bounds.north + radius, position.z);
+  }
+
+  for (const box of set.boxes) pushOutOfBox(position, radius, box);
+
+  for (const obstacle of obstacles) {
+    const dx = position.x - obstacle.x;
+    const dz = position.z - obstacle.z;
+    const reach = radius + obstacle.r;
+    const distance = Math.hypot(dx, dz);
+    if (distance >= reach || distance === 0) continue;
+    position.x += (dx / distance) * (reach - distance);
+    position.z += (dz / distance) * (reach - distance);
+  }
+
+  fallThroughVoid(position, set);
+}
+
+// src/world/rooms.js
+// Owns both rooms and which one the arena shows: the kit built from assets/mapctrl_kit.glb, or the
+// blockout it replaces.
+//
+// The blockout is on screen the moment the page runs, so the first frame is never empty; the kit room
+// swaps in as soon as its file has loaded. Each room carries its own collision set and only the live
+// one is handed to collide.js, so the toggle can never leave a mix of the two in force.
+
+function createRooms(scene) {
+  const placeholder = createRoom();
+  placeholder.name = 'placeholder-room';
+  scene.add(placeholder);
+
+  const placeholderSet = placeholderCollision();
+  const selectListeners = [];
+  const statusListeners = [];
+
+  let kit = null;
+  let mode = CFG.room.mode === 'placeholder' ? 'placeholder' : 'kit';
+  let status = 'Kit room: loading…';
+
+  function apply() {
+    const live = mode === 'kit' && kit ? kit : null;
+    placeholder.visible = !live;
+    if (kit) kit.group.visible = Boolean(live);
+    setRoomCollision(live ? live.collision : placeholderSet);
+    for (const listener of selectListeners) listener(mode, Boolean(kit));
+  }
+
+  function announce(text) {
+    status = text;
+    for (const listener of statusListeners) listener(status);
+  }
+
+  const rooms = {
+    get mode() {
+      return mode;
+    },
+    get ready() {
+      return Boolean(kit);
+    },
+    get status() {
+      return status;
+    },
+    select(next) {
+      mode = next === 'placeholder' ? 'placeholder' : 'kit';
+      CFG.room.mode = mode;
+      apply();
+      return mode;
+    },
+    onSelect(listener) {
+      selectListeners.push(listener);
+      listener(mode, Boolean(kit));
+    },
+    onStatus(listener) {
+      statusListeners.push(listener);
+      listener(status);
+    },
+  };
+
+  apply();
+
+  loadKit()
+    .then(({ templates, names }) => {
+      kit = createKitRoom(templates);
+      scene.add(kit.group);
+      apply();
+      announce(`Kit room: ${names.length} pieces from ${CFG.assets.root}/${CFG.assets.kit}`);
+    })
+    .catch((error) => {
+      mode = 'placeholder';
+      CFG.room.mode = 'placeholder';
+      apply();
+      announce(`Kit room failed (${error.message}); placeholder shown`);
+      console.warn(`kit room · ${error.message}`);
+    });
+
+  return rooms;
 }
 
 // src/characters/dummy.js
@@ -3612,7 +4294,7 @@ function createCameraRig() {
 }
 
 // src/camera/follow.js
-// Fixed-pitch follow camera: looks north, never rotates, reads the Camera group every frame.
+// Fixed-pitch follow camera: looks north unless the lab's Yaw turns it, reads the Camera group every frame.
 
 function createFollowCamera(rig) {
   const focus = new THREE.Vector3();
@@ -3647,10 +4329,12 @@ function createFollowCamera(rig) {
     }
 
     const pitch = THREE.MathUtils.degToRad(cam.pitch);
+    const yaw = THREE.MathUtils.degToRad(cam.yaw ?? 0);
+    const ground = Math.cos(pitch) * distance;
     position.set(
-      target.x + offset.x,
+      target.x + Math.sin(yaw) * ground + offset.x,
       target.y + Math.sin(pitch) * distance + offset.y,
-      target.z + Math.cos(pitch) * distance + offset.z,
+      target.z + Math.cos(yaw) * ground + offset.z,
     );
 
     focus.copy(target);
@@ -3911,42 +4595,6 @@ function buildVagrant(teamColor) {
   };
 
   return rig;
-}
-
-// src/world/collide.js
-// Keeps a round body inside the room, inside the ledge, out of pillars and props.
-
-function resolveCollision(position, radius, obstacles = []) {
-  const room = CFG.room;
-  const limitX = room.width / 2 - radius;
-  const limitZ = room.depth / 2 - radius;
-
-  position.x = Math.max(-limitX, Math.min(limitX, position.x));
-  position.z = Math.max(-limitZ, Math.min(limitZ, position.z));
-
-  const half = room.pillarSize / 2 + radius;
-
-  for (const pillar of room.pillars) {
-    const dx = position.x - pillar.x;
-    const dz = position.z - pillar.z;
-    if (Math.abs(dx) >= half || Math.abs(dz) >= half) continue;
-
-    const pushX = half - Math.abs(dx);
-    const pushZ = half - Math.abs(dz);
-
-    if (pushX < pushZ) position.x += Math.sign(dx || 1) * pushX;
-    else position.z += Math.sign(dz || 1) * pushZ;
-  }
-
-  for (const obstacle of obstacles) {
-    const dx = position.x - obstacle.x;
-    const dz = position.z - obstacle.z;
-    const reach = radius + obstacle.r;
-    const distance = Math.hypot(dx, dz);
-    if (distance >= reach || distance === 0) continue;
-    position.x += (dx / distance) * (reach - distance);
-    position.z += (dz / distance) * (reach - distance);
-  }
 }
 
 // src/combat/hitbox.js
@@ -5294,13 +5942,40 @@ const LOOK_CONTROLS = [
   { group: 'Look · grade', note: 'Exposure, temperature and tint act on the light; contrast, saturation, vignette and grain act on the finished image. Contrast pivots at mid-grey, vignette at the corners, grain drifts with the clock.' },
 ];
 
-function createLab({ cameras, freefly, dummies, post }) {
+function createLab({ cameras, freefly, dummies, post, rooms }) {
   const panel = createPanel('Tuning lab · M3');
   onConfigChange(stash);
 
   // A save or a preset can carry a look value from before its slider had these bounds, so everything
   // ranged is pulled back inside the panel's reach before a widget is built from it.
   clampLook();
+
+  // Which room the arena shows. Both rooms exist at once; the switch also swaps the collision set, so
+  // the characters walk the walls of the room they are standing in.
+  const arena = panel.group('Room');
+  const arenaStatus = note('', 'status');
+  arena.add(
+    segmented({
+      label: 'Arena',
+      path: 'room.mode',
+      options: [
+        { label: 'Kit', value: 'kit' },
+        { label: 'Placeholder', value: 'placeholder' },
+      ],
+      onChange: (value) => rooms?.select(value),
+    }),
+    arenaStatus,
+    note('The kit room is built from assets/mapctrl_kit.glb at its modelled size and carries its own collision. The placeholder is the blockout it replaced. Switching rooms leaves characters, dummies and traps where they are.'),
+  );
+  rooms?.onStatus((text) => {
+    arenaStatus.textContent = text;
+  });
+  rooms?.onSelect(() => panel.refresh());
+  // A loaded slot or a reset can change room.mode behind the switch's back; the refresh that follows
+  // brings the live room in line with it.
+  arena.sync(() => {
+    if (rooms && CFG.room.mode !== rooms.mode) rooms.select(CFG.room.mode);
+  });
 
   const camera = panel.group('Camera');
   const projection = segmented({
@@ -5329,6 +6004,7 @@ function createLab({ cameras, freefly, dummies, post }) {
 
   camera.add(
     slider({ label: 'Pitch', path: 'camera.pitch', min: 10, max: 85, step: 1, decimals: 0 }),
+    slider({ label: 'Yaw', path: 'camera.yaw', min: -180, max: 180, step: 15, decimals: 0 }),
     slider({ label: 'Field of view', path: 'camera.fov', min: 10, max: 70, step: 1, decimals: 0 }),
     slider({
       label: 'Distance',
@@ -5615,37 +6291,6 @@ function createHud({ capture = null } = {}) {
   };
 }
 
-// src/assets/paths.js
-// Model URLs for the spec's assets/<character>/ layout, resolved from the served project root.
-
-function characterModel(name) {
-  return `${CFG.assets.root}/${name}/${name}${CFG.assets.ext}`;
-}
-
-function weaponModel(name, weapon) {
-  return `${CFG.assets.root}/${name}/${weapon}${CFG.assets.ext}`;
-}
-
-function characterWeapons(name) {
-  return (CFG.assets.weapons[name] ?? []).map((weapon) => weaponModel(name, weapon));
-}
-
-// Reports which GLBs exist yet, so the panel can say placeholder or loaded.
-async function probeModels() {
-  const results = await Promise.all(
-    CFG.assets.characters.map(async (name) => {
-      const url = characterModel(name);
-      try {
-        const response = await fetch(url, { method: 'HEAD', cache: 'no-store' });
-        return { name, url, found: response.ok };
-      } catch {
-        return { name, url, found: false, blocked: true };
-      }
-    }),
-  );
-  return results;
-}
-
 // src/main.js
 // M3 entry: room, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
 
@@ -5658,7 +6303,7 @@ const cameras = createCameraRig();
 stage.onResize((width, height) => cameras.resize(width, height));
 stage.onResize((width, height) => post.resize(width, height));
 
-stage.scene.add(createRoom());
+const rooms = createRooms(stage.scene);
 
 const dummies = createDummies(stage.scene);
 const numbers = createDamageNumbers();
@@ -5672,7 +6317,7 @@ const resolver = createResolver({ hitstop, shake, numbers });
 const clock = createClock();
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
-const lab = createLab({ cameras, freefly, dummies, post });
+const lab = createLab({ cameras, freefly, dummies, post, rooms });
 const hud = createHud({ capture: () => post.capture() });
 const fpsMeter = createFpsMeter();
 

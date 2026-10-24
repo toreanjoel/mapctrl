@@ -1,6 +1,7 @@
-// Key light, fill, a rim from the far side, and the brazier's own point light. The brazier cone in
-// render/passes/atmosphere.js is haze only: it brightens the air, never a surface. The surface light
-// comes from here, off the same position, so the glow in the air and the glow on a dummy agree.
+// Key light, fill, a rim from the far side, and a point light in each corner brazier. The brazier cone
+// in render/passes/atmosphere.js is haze only: it brightens the air, never a surface. The surface
+// light comes from here, off the kit's brazier pieces, so the glow in the air and the glow on a dummy
+// agree. None of these is taken from the loaded kit: the file carries no lights.
 
 import * as THREE from 'three';
 import { CFG, shadowMapSizeFor } from '../config.js';
@@ -28,24 +29,34 @@ export function createLights(scene) {
   rim.position.set(...CFG.lights.rimPosition);
   rim.visible = false;
 
-  // The bowl sits where the atmosphere pass marches its cone from, so there is one brazier in the
-  // room rather than two that can drift apart.
-  const brazier = new THREE.PointLight(
-    CFG.lights.brazierColor,
-    CFG.lights.brazierIntensity,
-    CFG.lights.brazierDistance,
-    CFG.lights.brazierDecay,
+  // One point light per corner brazier, all four sharing the panel's colour, reach and falloff. A
+  // loaded GLB never supplies one: these are the room's own rig, placed on the kit's brazier pieces.
+  const braziers = CFG.room.braziers.map(
+    () =>
+      new THREE.PointLight(
+        CFG.lights.brazierColor,
+        CFG.lights.brazierIntensity,
+        CFG.lights.brazierDistance,
+        CFG.lights.brazierDecay,
+      ),
   );
 
-  // The panel writes CFG and this reads it back each frame, so the brazier is live while playing.
+  // The panel writes CFG and this reads it back each frame, so the braziers are live while playing.
   function sync() {
     const lights = CFG.lights;
-    const spot = CFG.post.shafts.brazierPosition;
-    brazier.intensity = Number(lights.brazierIntensity) || 0;
-    brazier.distance = Number(lights.brazierDistance) || 0;
-    brazier.decay = Number(lights.brazierDecay) || 0;
-    brazier.color.set(lights.brazierColor);
-    brazier.position.set(spot[0], spot[1], spot[2]);
+    const spots = CFG.room.braziers ?? [];
+    const height = Number(lights.brazierHeight) || 1.25;
+    for (let i = 0; i < braziers.length; i += 1) {
+      const brazier = braziers[i];
+      const spot = spots[i];
+      brazier.visible = Boolean(spot);
+      if (!spot) continue;
+      brazier.intensity = Number(lights.brazierIntensity) || 0;
+      brazier.distance = Number(lights.brazierDistance) || 0;
+      brazier.decay = Number(lights.brazierDecay) || 0;
+      brazier.color.set(lights.brazierColor);
+      brazier.position.set(spot.x, height, spot.z);
+    }
     key.intensity = Number(lights.keyIntensity) || 0;
     if (/^#[0-9a-f]{6}$/i.test(lights.keyColor)) key.color.set(lights.keyColor);
     // The atmosphere pass marches the key cone from this same position, so moving the light moves the
@@ -71,6 +82,6 @@ export function createLights(scene) {
 
   sync();
 
-  scene.add(key, key.target, hemi, rim, rim.target, brazier);
-  return { key, hemi, rim, brazier, sync };
+  scene.add(key, key.target, hemi, rim, rim.target, ...braziers);
+  return { key, hemi, rim, braziers, brazier: braziers[0], sync };
 }

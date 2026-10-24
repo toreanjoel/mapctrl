@@ -66,6 +66,14 @@ export function createPlayerInput(devices, scheme, padIndex = 0) {
     }
   }
 
+  function turnToCamera(v) {
+    const yaw = THREE.MathUtils.degToRad(CFG.camera.yaw ?? 0);
+    if (!yaw) return;
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    v.set(v.x * c + v.y * s, -v.x * s + v.y * c);
+  }
+
   function readKeys() {
     for (const [code, axis] of Object.entries(map.move)) {
       if (!devices.has(code)) continue;
@@ -118,6 +126,9 @@ export function createPlayerInput(devices, scheme, padIndex = 0) {
         readKeys();
         input.sprint = held.sprint;
       }
+      // Up on the keys or stick is away from the camera, whichever way it has been turned.
+      turnToCamera(wish);
+      turnToCamera(stick);
 
       heldTime.attack = held.attack ? heldTime.attack + dt : 0;
     },

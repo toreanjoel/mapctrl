@@ -1,4 +1,4 @@
-// Fixed-pitch follow camera: looks north, never rotates, reads the Camera group every frame.
+// Fixed-pitch follow camera: looks north unless the lab's Yaw turns it, reads the Camera group every frame.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
@@ -36,10 +36,12 @@ export function createFollowCamera(rig) {
     }
 
     const pitch = THREE.MathUtils.degToRad(cam.pitch);
+    const yaw = THREE.MathUtils.degToRad(cam.yaw ?? 0);
+    const ground = Math.cos(pitch) * distance;
     position.set(
-      target.x + offset.x,
+      target.x + Math.sin(yaw) * ground + offset.x,
       target.y + Math.sin(pitch) * distance + offset.y,
-      target.z + Math.cos(pitch) * distance + offset.z,
+      target.z + Math.cos(yaw) * ground + offset.z,
     );
 
     focus.copy(target);

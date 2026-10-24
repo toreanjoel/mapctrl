@@ -9,7 +9,7 @@ import { createClock } from './core/time.js';
 import { createFpsMeter } from './core/fps.js';
 import { createHitstop } from './core/hitstop.js';
 import { createLights } from './lights/lights.js';
-import { createRoom } from './world/room.js';
+import { createRooms } from './world/rooms.js';
 import { createDummies } from './combat/dummies.js';
 import { createResolver } from './combat/resolve.js';
 import { createVagrantMoves } from './combat/moveset.js';
@@ -41,7 +41,7 @@ const cameras = createCameraRig();
 stage.onResize((width, height) => cameras.resize(width, height));
 stage.onResize((width, height) => post.resize(width, height));
 
-stage.scene.add(createRoom());
+const rooms = createRooms(stage.scene);
 
 const dummies = createDummies(stage.scene);
 const numbers = createDamageNumbers();
@@ -55,7 +55,7 @@ const resolver = createResolver({ hitstop, shake, numbers });
 const clock = createClock();
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
-const lab = createLab({ cameras, freefly, dummies, post });
+const lab = createLab({ cameras, freefly, dummies, post, rooms });
 const hud = createHud({ capture: () => post.capture() });
 const fpsMeter = createFpsMeter();
 
