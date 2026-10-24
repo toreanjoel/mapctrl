@@ -1,0 +1,63 @@
+{
+  "id": "s04",
+  "goal": "phase 4: environment kit in the game (M6a)",
+  "harness": "nullrouter",
+  "model": "claude-opus-5-5",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/world/*",
+    "src/camera/follow.js",
+    "src/core/input.js",
+    "src/ui/lab.js",
+    "src/config.js",
+    "reports/phase-4/*"
+  ],
+  "stop": [
+    "cap",
+    "user"
+  ],
+  "state": "closed",
+  "started": "2026-10-24",
+  "closed": "2026-10-24",
+  "entries": [
+    {
+      "t": "2026-10-24T03:16:43.093Z",
+      "cost": 5.3,
+      "turns": 212,
+      "model": "claude-opus-5-5",
+      "note": "phase 4 spec goal then plain execution; 16.5M tokens; turns not split by model in the score"
+    },
+    {
+      "t": "2026-10-24T03:16:43.160Z",
+      "cost": 0.25,
+      "turns": 0,
+      "model": "ollama/deepseek-v4.1-flash",
+      "note": "101 calls recorded against the flash model"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "kit GLB loaded once at run time",
+      "floor from kit tiles with cobble lane",
+      "walls and centred gate arch at modelled size",
+      "pillars braziers and banners",
+      "nature hugging the walls",
+      "collision measured from placed pieces",
+      "void fall and respawn",
+      "kit or placeholder room switch",
+      "camera yaw with movement turning with it"
+    ],
+    "left": [
+      "layout rearrange incl low broken side walls",
+      "void health loss and knockback (M4)",
+      "frame rate with the kit unmeasured",
+      "old saved look may hold previous brazier colour",
+      "M6b character models next"
+    ],
+    "flag": "5.55 against a 1.00 cap on claude-opus-5-5 kept for asset work. Cost drivers: acceptance check joined file names into one command (exit 126), goal sat under Open questions, locked spec sections the user could not unlock, loader skipped multi-material pieces after a 20/20 claim made without loading, and a stray brace. Score cards redesigned in nullrouter this phase. Next phase moves technical execution to deepseek-v4.1-flash as an experiment.",
+    "spent": 5.55,
+    "turns": 212
+  }
+}
