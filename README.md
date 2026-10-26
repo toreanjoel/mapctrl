@@ -8,9 +8,9 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 5 — The playable pass](./reports/phase-5/) |
+| Latest phase | [Phase 7 — The reference look, the island kit and a melee Vagrant](./reports/phase-7/) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 5 (gun, roll, charged bolt, smoke volume, wind, sky) scored 2026-10-24 at $11.46, ready to commit. M1, M2, M3 and the environment half of M6 built; character models (M6b) and enemies (M4) not started. |
+| Status | Phase 7 (the hub matched to the reference sheet, the island kit modelled in Tripo, and Vagrant melee-only with a Tripo model, Mixamo rig and clips) closed for report on 2026-10-27 — a Claude Code + Opus session, no score and no ledger. M1, M2, M3 and the environment half of M6 built; Vagrant's model (M6b) in; enemies (M4) not started. |
 
 ## Milestones
 
@@ -99,6 +99,8 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | 3 | Models: 3b environment in Blender (nature, ground, room); 3a characters to come | [report](./reports/phase-3/) | [commits](./reports/README.md#phase-3) |
 | 4 | Kit in the game: the 3b environment as one GLB built into the arena, camera yaw | [report](./reports/phase-4/) | [commits](./reports/README.md#phase-4) |
 | 5 | The playable pass: machine gun and roll, charged bolt, smoke as a moving volume, wind, portal, ground and sky | [report](./reports/phase-5/) | [commits](./reports/README.md#phase-5) |
+| 6 | The hub scene: mountaintop ground, cliff, depths, grass and flowers, trees and bushes, rocks, walls, gate, path | [report](./reports/phase-6/) · [delivery](./HUB_CHANGES.md) | [commits](./reports/README.md#phase-6) |
+| 7 | The hub matched to the reference sheet, the island kit in Tripo, Vagrant melee-only with a rigged Mixamo-animated model (Claude Code + Opus, report only) | [report](./reports/phase-7/) | [commits](./reports/README.md#phase-7) |
 
 ## Notes
 
