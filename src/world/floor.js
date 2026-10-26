@@ -27,6 +27,25 @@ function loadFloorTexture(loader, file, renderer) {
   });
 }
 
+// The grass and cobble files, loaded once and shared: the floor and the summit's turf (hub/ground.js) draw
+// the same grass, so the tiling runs on past the floor's edge to the lip instead of stopping at the room.
+const floorTextures = { grass: null, cobble: null, promise: null };
+
+export function loadFloorTextures(renderer) {
+  if (!floorTextures.promise) {
+    const loader = new THREE.TextureLoader();
+    floorTextures.promise = Promise.all([
+      loadFloorTexture(loader, 'grass.png', renderer),
+      loadFloorTexture(loader, 'cobblestone.png', renderer),
+    ]).then(([grass, cobble]) => {
+      floorTextures.grass = grass;
+      floorTextures.cobble = cobble;
+      return floorTextures;
+    });
+  }
+  return floorTextures.promise;
+}
+
 // One horizontal quad, counter-clockwise from above, its uv in texture repeats: `metres` is how much
 // ground one repeat covers.
 function quad(shape, x0, z0, x1, z1, y, metres) {
@@ -45,12 +64,10 @@ export function createGroundFloor(renderer) {
   // The flat colours show until the textures arrive, so the room is never a hole for a frame.
   const grassMaterial = toonMaterial(PALETTE.room.floor);
   const cobbleMaterial = toonMaterial(PALETTE.room.floor);
-  const loader = new THREE.TextureLoader();
-  Promise.all([
-    loadFloorTexture(loader, 'grass.png', renderer),
-    loadFloorTexture(loader, 'cobblestone.png', renderer),
-  ])
-    .then(([grass, cobble]) => {
+  // Settles once the textures are in (or have failed), so the page can stay covered until the floor is
+  // drawn in its own grass rather than in the flat stand-in colour.
+  const ready = loadFloorTextures(renderer)
+    .then(({ grass, cobble }) => {
       // White, because the file's own colour is the floor's colour; nothing is tinted on top of it.
       grassMaterial.map = grass;
       grassMaterial.color.set(0xffffff);
@@ -139,15 +156,21 @@ export function createGroundFloor(renderer) {
     return geometry;
   }
 
-  const apron = new THREE.Mesh(buildApron(), grassMaterial);
-  apron.name = 'apron';
-  apron.receiveShadow = true;
-  group.add(apron);
+  // Phase 6: the summit's own ground (src/world/hub/ground.js) is the outside surface now, so the flat
+  // apron plane is only built when the hub is switched off. Left on, it would be a 39 by 29 m sheet lying
+  // across the cliff and the depths.
+  const apron = CFG.hub?.enabled === false ? new THREE.Mesh(buildApron(), grassMaterial) : null;
+  if (apron) {
+    apron.name = 'apron';
+    apron.receiveShadow = true;
+    group.add(apron);
+  }
 
   // The ground texture's scale is a look control, so a change rebuilds the uv span and nothing else.
   let metres = CFG.floor.metres;
   return {
     group,
+    ready,
     mesh: () => mesh,
     apron: () => apron,
     get lane() {
@@ -159,8 +182,10 @@ export function createGroundFloor(renderer) {
       metres = CFG.floor.metres;
       mesh.geometry.dispose();
       mesh.geometry = build();
-      apron.geometry.dispose();
-      apron.geometry = buildApron();
+      if (apron) {
+        apron.geometry.dispose();
+        apron.geometry = buildApron();
+      }
     },
   };
 }

@@ -13,6 +13,33 @@ import { toonifyKit } from '../render/toon.js';
 
 let loading = null;
 
+// The pieces phase 6 replaces. They stay in the GLB — the binary is never re-exported — and are skipped at
+// load, so nothing of the old walls, tiles or nature can be placed by accident. CFG.room.kitPieces is the
+// count of what is left, and the check below compares that with what the file actually yields.
+//
+// `gate_arch` is NOT replaced: it is the portal's door. The hub's gate builds its piers and fill round that
+// door's measured edges and builds no arch of its own, so skipping it left the portal on its plain box
+// stand-in — a blank slab of wall where the arch should be.
+const REPLACED = new Set([
+  'wall_panel',
+  'wall_trim',
+  'tile_cobble',
+  'tile_dirt',
+  'tile_grass',
+  'tile_gravel',
+  'tile_moss',
+  'tile_mud',
+  'tile_slate',
+  'tree',
+  'tree_dead',
+  'log',
+  'boulders',
+  'reeds',
+  'bush',
+  'rubble',
+  'banner',
+]);
+
 export function loadKit() {
   if (loading) return loading;
 
@@ -30,6 +57,7 @@ export function loadKit() {
       }
       // A piece with several materials loads as a group of meshes, not a single mesh.
       if (!node.name) continue;
+      if (REPLACED.has(node.name)) continue;
       const template = new THREE.Group();
       template.name = node.name;
       node.position.set(0, 0, 0);

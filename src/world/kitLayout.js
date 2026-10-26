@@ -1,14 +1,11 @@
-// Where every kit piece stands: the three walls, the props and the nature outside. The floor is its own
-// mesh in floor.js — one flush surface, not a piece per cell.
+// Where the kit's surviving props stand, and the walkway's span.
 //
-// Positions are metres in the room's own frame (the floor spans ±width/2 by ±depth/2). A wall entry
-// gives the run along the wall and the edge it faces; the builder drops it flush against that edge
-// using the piece's measured depth, so a 2.6 m panel and a 2.68 m trim line up on the room side.
+// Phase 6 moved the walls, the gate, the path and the nature into src/world/hub/, so this file is down to
+// the pillars and the braziers and the two functions the rest of the room reads: walkwaySpan(), which the
+// path lays its flagstones on, the blade sampler and collision agree with, and tileName(), which says
+// which floor cell is grass.
 
 import { CFG } from '../config.js';
-
-const WALL_TRIM = 6;
-const WALL_PANEL = 2;
 
 // Which edge material a floor cell would get. The floor itself is one flush surface built in floor.js,
 // with a single cobble walkway running from the gate at the north wall down the middle to the void edge.
@@ -32,53 +29,16 @@ export function tileName(column, row, columns, rows) {
 }
 
 export function kitLayout() {
-  const { width, depth, archWidth } = CFG.room;
-  const halfWidth = width / 2;
-  const halfDepth = depth / 2;
-
-  // The arch's own piece is archWidth across, and the wall either side of it is filled from the arch's
-  // shoulder to the corner with the kit's pieces: one 6 m trim, then two 2 m panels. 2 + 6 + 2 + 2 is
-  // the 12 m from the middle to the corner, so nothing is cut and nothing is scaled. There is no gate
-  // opening any more: the wall runs the whole way round at one height.
-  const shoulder = archWidth / 2;
-  const walls = [{ name: 'gate_arch', run: 0, face: 'north' }];
-  for (const side of [-1, 1]) {
-    walls.push({ name: 'wall_trim', run: side * (shoulder + WALL_TRIM / 2), face: 'north' });
-    walls.push({ name: 'wall_panel', run: side * (shoulder + WALL_TRIM + WALL_PANEL / 2), face: 'north' });
-    walls.push({ name: 'wall_panel', run: side * (shoulder + WALL_TRIM + WALL_PANEL * 1.5), face: 'north' });
-
-    // The side walls: two 6 m trims reaching in from each end, and two 2 m panels filling the middle.
-    const face = side < 0 ? 'west' : 'east';
-    walls.push({ name: 'wall_trim', run: side * (halfDepth - WALL_TRIM / 2), face, rotY: Math.PI / 2 });
-    walls.push({ name: 'wall_trim', run: -side * (halfDepth - WALL_TRIM / 2), face, rotY: Math.PI / 2 });
-    walls.push({ name: 'wall_panel', run: 1, face, rotY: Math.PI / 2 });
-    walls.push({ name: 'wall_panel', run: -1, face, rotY: Math.PI / 2 });
-  }
-
-  // South: the wall that closes the room, four 6 m trims — the same piece as every other wall.
-  const pieces = Math.max(1, Math.round(width / WALL_TRIM));
-  const run = width / pieces;
-  for (let i = 0; i < pieces; i += 1) {
-    walls.push({ name: 'wall_trim', run: -halfWidth + run / 2 + i * run, face: 'south', rotY: Math.PI });
-  }
-
-  const props = [];  for (const pillar of CFG.room.pillars) props.push({ name: 'pillar_broken', ...pillar });
-  for (const brazier of CFG.room.braziers) props.push({ name: 'brazier', x: brazier.x, z: brazier.z });
-  // A banner on each side of the arch, hung on the wall face and turned into the room.
-  for (const side of [-1, 1]) props.push({ name: 'banner', x: side * 3.2, z: -halfDepth - 0.02, rotY: Math.PI });
-
-  // Nature lives outside the walls only, hugging them: the tree over the north-west corner, the dead
-  // tree, log, boulders and reeds behind the north-east, a bush off the east wall. Nothing is placed
-  // south of the ledge, where the void starts.
-  const nature = [
-    { name: 'tree', x: -14.6, z: -10.6, rotY: 0.6 },
-    { name: 'tree_dead', x: 8, z: -11.2, rotY: -0.4 },
-    { name: 'log', x: 12.2, z: -11, rotY: 0.3 },
-    { name: 'boulders', x: 15, z: -10.4, rotY: 1.1 },
-    { name: 'reeds', x: 14.4, z: -6.6, rotY: 0 },
-    { name: 'bush', x: 14.6, z: -2, rotY: 0.3 },
-    { name: 'rubble', x: -6, z: -10.2, rotY: 0.2 },
-  ];
-
+  // Phase 6: the walls, the gate, the path and every piece of nature are built in src/world/hub/. The kit
+  // now supplies three pieces only — the pillars, the braziers and nothing else: the banners hang on the
+  // new gate and the new walls, not on the kit's arch. What is left here is where those props stand, and
+  // the walkway's span, which the path, the blading and collision all read.
+  const walls = [];
+  const props = [];
+  for (const pillar of CFG.room.pillars) props.push({ name: 'pillar_broken', ...pillar });
+  // With the hub built, its own pedestal braziers stand at these spots (hub/shrine.js); the kit's piece is
+  // only the placeholder room's.
+  if (CFG.hub?.enabled === false) for (const brazier of CFG.room.braziers) props.push({ name: 'brazier', x: brazier.x, z: brazier.z });
+  const nature = [];
   return { walls, props, nature };
 }

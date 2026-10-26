@@ -1,0 +1,13 @@
+{
+  "name": "island-kit-tools",
+  "private": true,
+  "type": "module",
+  "description": "Post-processes Tripo GLBs in ../raw into spec-conforming assets in ../glb",
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.5"
+  }
+}

@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- Kit preview: island-kit/preview.html?a=brazier_lit,cliff_straight&dir=glb
+     Lays the named GLBs in a row beside a 1.8 m player capsule, through the game's camera
+     (40° fov, 55° pitch), three toon bands and an inverted-hull outline. Serve from the repo root. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Island Kit Preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b2233; overflow: hidden; font: 12px system-ui; color: #cdd3e0; }
+  #info { position: fixed; left: 8px; top: 8px; white-space: pre; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const q = new URLSearchParams(location.search);
+const names = (q.get('a') ?? '').split(',').filter(Boolean);
+const dir = q.get('dir') ?? 'glb';
+const pitch = +(q.get('pitch') ?? 55);
+const dist = q.get('dist');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#1b2233');
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 2000);
+const controls = new OrbitControls(camera, renderer.domElement);
+
+const ramp = new THREE.DataTexture(new Uint8Array([107, 184, 255]), 3, 1, THREE.RedFormat);
+ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
+ramp.needsUpdate = true;
+scene.add(new THREE.HemisphereLight('#9fb4e0', '#2a2438', 1.2));
+const sun = new THREE.DirectionalLight('#ffe2c4', 2.2);
+sun.position.set(-4, 8, 6);
+scene.add(sun);
+
+const outlineMat = new THREE.MeshBasicMaterial({ color: '#12141A', side: THREE.BackSide });
+function toon(obj) {
+  const meshes = [];
+  obj.traverse(o => { if (o.isMesh) meshes.push(o); });
+  meshes.forEach(o => {
+    o.material = new THREE.MeshToonMaterial({ map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, gradientMap: ramp });
+    const hull = new THREE.Mesh(o.geometry, outlineMat.clone());
+    hull.material.onBeforeCompile = s => {
+      s.vertexShader = s.vertexShader.replace('#include <project_vertex>',
+        `#include <project_vertex>
+         vec4 clipN = projectionMatrix * modelViewMatrix * vec4(position + normal * 0.0001, 1.0);
+         vec2 dir = normalize(clipN.xy / clipN.w - gl_Position.xy / gl_Position.w);
+         gl_Position.xy += dir * 2.5 * 2.0 / vec2(${innerWidth.toFixed(1)}, ${innerHeight.toFixed(1)}) * gl_Position.w;`);
+    };
+    o.add(hull);
+  });
+}
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), new THREE.MeshToonMaterial({ color: '#59624F', gradientMap: ramp }));
+ground.position.y = -0.001;
+if (q.get('ground') !== '0') scene.add(ground);
+
+const player = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.2, 4, 12), new THREE.MeshToonMaterial({ color: '#d9cecc', gradientMap: ramp }));
+player.position.y = 0.9;
+scene.add(player);
+
+const loader = new GLTFLoader();
+const info = [];
+let x = 1.2, maxW = 2;
+for (const name of names) {
+  const gltf = await loader.loadAsync(`${dir}/${name}.glb`);
+  const root = gltf.scene;
+  toon(root);
+  const box = new THREE.Box3().setFromObject(root);
+  const w = box.max.x - box.min.x;
+  root.position.x = x - box.min.x;
+  x += w + 0.8;
+  maxW = Math.max(maxW, box.max.y - box.min.y, box.max.z - box.min.z);
+  scene.add(root);
+  let tris = 0;
+  root.traverse(o => { if (o.isMesh && o.material.type !== 'MeshBasicMaterial') tris += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; });
+  const s = new THREE.Vector3(); box.getSize(s);
+  info.push(`${gltf.scene.children[0]?.name ?? name}: ${tris} tris, ${s.toArray().map(v => v.toFixed(2)).join(' × ')} m`);
+}
+document.getElementById('info').textContent = info.join('\n');
+
+const cx = x / 2;
+const d = dist ? +dist : Math.max(6, Math.max(x, maxW) * 1.25);
+const p = THREE.MathUtils.degToRad(pitch);
+controls.target.set(cx, Math.min(maxW, 4) * 0.35, 0);
+camera.position.set(cx, controls.target.y + Math.sin(p) * d, Math.cos(p) * d);
+controls.update();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+window.__ready = true;
+</script>
+</body>
+</html>

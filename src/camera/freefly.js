@@ -92,5 +92,14 @@ export function createFreeFly(rig, dom) {
     return true;
   }
 
-  return { state, update, toggle, exit, get active() { return state.active; } };
+  // Puts the fly camera at a point looking along yaw/pitch (radians), entering fly mode if needed: for
+  // scripted views such as the hub overview that the reference image is matched against.
+  function place(at, yaw = euler.yaw, pitch = euler.pitch) {
+    if (!state.active) enter();
+    position.set(at.x, at.y, at.z);
+    euler.yaw = yaw;
+    euler.pitch = pitch;
+  }
+
+  return { state, update, toggle, exit, place, get active() { return state.active; } };
 }

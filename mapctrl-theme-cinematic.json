@@ -1,0 +1,682 @@
+{
+  "room": {
+    "width": 24,
+    "depth": 16,
+    "tile": 2,
+    "tileGap": 0.06,
+    "floorThickness": 0.2,
+    "wallThickness": 1,
+    "wallHeight": {
+      "north": 4,
+      "east": 1.2,
+      "west": 1.2,
+      "south": 0
+    },
+    "apron": {
+      "x": 39,
+      "north": -29,
+      "south": 29
+    },
+    "archWidth": 4,
+    "pillarSize": 1,
+    "pillarHeight": 2,
+    "fogColor": "#7489A9",
+    "fogDensity": 0.042,
+    "mode": "kit",
+    "kitPieces": 20,
+    "pillars": [
+      {
+        "x": -3,
+        "z": -2.2
+      },
+      {
+        "x": 3,
+        "z": -2.2
+      },
+      {
+        "x": -3,
+        "z": 2.2
+      },
+      {
+        "x": 3,
+        "z": 2.2
+      }
+    ],
+    "braziers": [
+      {
+        "x": -9,
+        "z": -5.5
+      },
+      {
+        "x": 9,
+        "z": -5.5
+      },
+      {
+        "x": -9,
+        "z": 5.5
+      },
+      {
+        "x": 9,
+        "z": 5.5
+      }
+    ]
+  },
+  "camera": {
+    "projection": "perspective",
+    "fov": 61,
+    "pitch": 49,
+    "yaw": -15,
+    "distance": 19,
+    "distanceMin": 16,
+    "distanceMax": 24,
+    "lag": 0.18,
+    "lookAhead": 1.1,
+    "focusHeight": 1,
+    "freeFly": {
+      "speed": 9,
+      "boost": 4,
+      "look": 0.0028
+    }
+  },
+  "time": {
+    "scale": 1,
+    "steps": [
+      0.1,
+      0.25,
+      0.5,
+      1
+    ]
+  },
+  "players": [
+    {
+      "hero": "vagrant",
+      "scheme": "mouse",
+      "spawn": {
+        "x": 0,
+        "z": 1
+      }
+    }
+  ],
+  "vagrant": {
+    "health": 80,
+    "height": 1.8,
+    "radius": 0.4,
+    "runSpeed": 7,
+    "walkSpeed": 3.6,
+    "accelTime": 0.08,
+    "decelTime": 0.08,
+    "turnRate": 10,
+    "roll": {
+      "distance": 3.8,
+      "time": 0.42,
+      "invuln": 0.3,
+      "cooldown": 0.45,
+      "wishMemory": 0.2
+    }
+  },
+  "gun": {
+    "interval": 0.33,
+    "mag": 20,
+    "reload": 0.75,
+    "damage": 8,
+    "spread": 1.9,
+    "speed": 27,
+    "range": 23,
+    "size": 0.105,
+    "hitRadius": 0.21,
+    "pierce": 1,
+    "impact": 2.2,
+    "knockback": 0.44,
+    "pool": 48,
+    "kick": 0.035,
+    "shake": 0.035,
+    "muzzle": {
+      "height": 1.42,
+      "side": -0.26,
+      "forward": 1.12
+    }
+  },
+  "input": {
+    "buffer": 0.15,
+    "deadzone": 0.18,
+    "sprintStick": 0.85
+  },
+  "aim": {
+    "assist": 0,
+    "faceCursor": true,
+    "dashTowardCursor": false,
+    "soft": {
+      "cone": 60,
+      "range": 4
+    },
+    "reticle": {
+      "radius": 0.26,
+      "width": 0.05,
+      "stickRange": 6
+    }
+  },
+  "combat": {
+    "fps": 60,
+    "attacksEnabled": true,
+    "charge": {
+      "time": 3,
+      "min": 0.55,
+      "slow": 0.21
+    },
+    "comboWindow": 0.35,
+    "attackMove": 1,
+    "hitstopScale": 1,
+    "shakeScale": 1.95,
+    "knockbackScale": 1,
+    "damageNumbers": true,
+    "hitboxDisplay": true,
+    "hitboxColor": "#D8D8D8",
+    "shakeAmplitude": 0.5,
+    "traumaDecay": 1.5,
+    "classes": {
+      "light": {
+        "hitstop": 0.05,
+        "shake": 0.15,
+        "knockback": 0.5,
+        "flash": 2
+      },
+      "heavy": {
+        "hitstop": 0.1,
+        "shake": 0.35,
+        "knockback": 2,
+        "flash": 3
+      },
+      "gun": {
+        "hitstop": 0,
+        "shake": 0.02,
+        "knockback": 0.2,
+        "flash": 7
+      }
+    },
+    "hitFlash": "#FF5FA8",
+    "kill": {
+      "hitstop": 0.03,
+      "shake": 0.1
+    },
+    "playerHit": {
+      "hitstop": 0.08,
+      "shake": 0.5,
+      "knockback": 1,
+      "flash": 3,
+      "color": "#E83A8C"
+    }
+  },
+  "vfx": {
+    "slash": {
+      "enabled": true,
+      "life": 0.13,
+      "thickness": 0.36,
+      "opacity": 1,
+      "lift": 1.05,
+      "liftPerStrength": 0.1
+    },
+    "dust": {
+      "enabled": true,
+      "color": "#CFC9BC",
+      "opacity": 0.41,
+      "life": 0.55,
+      "size": 0.4,
+      "height": 0.1,
+      "grow": 1.9,
+      "rise": 0.5,
+      "drift": 1.2,
+      "drag": 5,
+      "spread": 0.4,
+      "startBurst": 3,
+      "startSize": 1.5,
+      "every": 0.05,
+      "streak": {
+        "life": 0.14,
+        "width": 0.26,
+        "length": 1.2,
+        "color": "#E8DCC4",
+        "opacity": 0.28
+      }
+    }
+  },
+  "moves": {
+    "vagrant": {
+      "shot": {
+        "frames": {
+          "startup": 0,
+          "active": 4,
+          "recovery": 0
+        },
+        "damage": 51,
+        "hit": "light",
+        "move": {
+          "distance": 0.3,
+          "ease": "out"
+        },
+        "next": null
+      }
+    }
+  },
+  "bolt": {
+    "speed": 27,
+    "life": 1.95,
+    "size": 0.12,
+    "radius": 0.24,
+    "damage": 16,
+    "light": 60,
+    "lightRange": 20,
+    "lights": 3,
+    "pool": 24,
+    "muzzle": {
+      "height": 1.24,
+      "side": -0.26,
+      "forward": 0.42
+    },
+    "trail": 3.05,
+    "flare": 2.4,
+    "flash": 0.22,
+    "sparks": 48,
+    "split": 3,
+    "kick": 0.69,
+    "hit": 0.94,
+    "pull": 0.255
+  },
+  "dummies": {
+    "radius": 0.35,
+    "height": 1.7,
+    "armoredDamage": 0.5,
+    "dpsWindow": 3,
+    "spots": [
+      {
+        "x": -8.6,
+        "z": -3,
+        "armored": false
+      },
+      {
+        "x": -8.6,
+        "z": 0,
+        "armored": false
+      },
+      {
+        "x": -8.6,
+        "z": 3,
+        "armored": true
+      }
+    ]
+  },
+  "assets": {
+    "root": "assets",
+    "ext": ".glb",
+    "kit": "mapctrl_kit.glb",
+    "characters": [
+      "vagrant",
+      "warden",
+      "binder",
+      "creep"
+    ],
+    "weapons": {
+      "vagrant": [
+        "vagrant_blade"
+      ],
+      "warden": [
+        "warden_hammer",
+        "warden_shield"
+      ],
+      "binder": [
+        "binder_staff"
+      ],
+      "creep": []
+    }
+  },
+  "render": {
+    "scale": 0.65,
+    "ratioCap": 1,
+    "samples": 2,
+    "shaftsHalf": false
+  },
+  "toon": {
+    "bands": [
+      0.63,
+      0.59,
+      0.46
+    ],
+    "count": 3,
+    "softness": 0
+  },
+  "outline": {
+    "px": 2.9,
+    "color": "#1c1c1c",
+    "on": true
+  },
+  "floor": {
+    "metres": 2
+  },
+  "wind": {
+    "dir": 15,
+    "breakScale": 0.92
+  },
+  "grass": {
+    "count": 313000,
+    "height": 0.69,
+    "width": 0.3,
+    "wind": 0.35,
+    "chunk": 4,
+    "fade": 44,
+    "reach": 0,
+    "detail": 69,
+    "receiveShadow": true
+  },
+  "portal": {
+    "scale": 3.2,
+    "model": {
+      "width": 4,
+      "height": 2.65,
+      "depth": 0.92,
+      "opening": {
+        "x": 0.15,
+        "half": 0.73,
+        "spring": 1.84,
+        "crown": 2.14,
+        "profile": [
+          [
+            -0.73,
+            1.1
+          ],
+          [
+            -0.67,
+            1.44
+          ],
+          [
+            -0.61,
+            1.8
+          ],
+          [
+            -0.55,
+            1.88
+          ],
+          [
+            -0.49,
+            1.94
+          ],
+          [
+            -0.43,
+            2
+          ],
+          [
+            -0.37,
+            2.04
+          ],
+          [
+            -0.31,
+            2.06
+          ],
+          [
+            -0.25,
+            2.1
+          ],
+          [
+            -0.19,
+            2.12
+          ],
+          [
+            -0.13,
+            2.12
+          ],
+          [
+            -0.07,
+            2.14
+          ],
+          [
+            -0.01,
+            2.14
+          ],
+          [
+            0.05,
+            2.14
+          ],
+          [
+            0.11,
+            2.12
+          ],
+          [
+            0.17,
+            2.12
+          ],
+          [
+            0.23,
+            2.1
+          ],
+          [
+            0.29,
+            2.08
+          ],
+          [
+            0.35,
+            2.04
+          ],
+          [
+            0.41,
+            2
+          ],
+          [
+            0.47,
+            1.96
+          ],
+          [
+            0.53,
+            1.9
+          ],
+          [
+            0.59,
+            1.8
+          ],
+          [
+            0.65,
+            1.44
+          ],
+          [
+            0.71,
+            1.44
+          ]
+        ]
+      }
+    },
+    "x": 0,
+    "z": -7.3,
+    "reach": 6.4,
+    "flow": 2.4,
+    "brightness": 0.9,
+    "glow": 18
+  },
+  "daynight": {
+    "hours": 5.612824999794708,
+    "speed": 0.92,
+    "on": true,
+    "factor": 0.0064269506540077384,
+    "night": {
+      "key": "#B9D5FF",
+      "keyScale": 1,
+      "hemi": "#8899B8",
+      "hemiScale": 1,
+      "sky": "#182233",
+      "brazier": 1
+    },
+    "day": {
+      "key": "#FFE9C8",
+      "keyScale": 2.1,
+      "hemi": "#CFE2F5",
+      "hemiScale": 1.9,
+      "sky": "#7FA6C8",
+      "brazier": 0.15
+    },
+    "reach": 34
+  },
+  "gust": {
+    "max": 10,
+    "held": 2,
+    "ease": 0.18,
+    "scale": 1.65,
+    "life": 1.21,
+    "reach": 1.6,
+    "spread": 1.1
+  },
+  "xray": {
+    "strength": 0.66,
+    "radius": 0.18,
+    "near": 1.1
+  },
+  "smoke": {
+    "on": true,
+    "density": 0.05,
+    "height": 0.75,
+    "scale": 0.5,
+    "vertical": 2.95,
+    "erode": 0.06,
+    "drift": 0,
+    "steps": 5,
+    "colour": "#ffffff",
+    "glow": 3.85,
+    "glowReach": 5,
+    "dayScale": 0.06,
+    "stir": {
+      "cell": 0.25,
+      "margin": 4,
+      "reach": 3,
+      "damp": 2.6,
+      "viscosity": 0.8,
+      "settle": 0.65,
+      "refill": 0.08,
+      "blur": 2.5,
+      "walk": 3,
+      "shot": 3,
+      "wind": 3
+    }
+  },
+  "post": {
+    "shafts": {
+      "keyStrength": 0.46,
+      "brazierStrength": 0.23,
+      "keyColor": "#8FB4FF",
+      "brazierColor": "#FFE2A8",
+      "brazierPosition": [
+        -9,
+        1.25,
+        -5.5
+      ],
+      "keyAngle": 18,
+      "brazierAngle": 29.5,
+      "brazierTilt": 21,
+      "brazierAim": [
+        -8.6,
+        0
+      ],
+      "keyReach": 23,
+      "brazierReach": 7.4,
+      "shadow": 0.65,
+      "noiseScale": 0.05,
+      "noiseSpeed": 0.6,
+      "steps": 8,
+      "stepFloor": 12
+    },
+    "bloom": {
+      "threshold": 0.16,
+      "strength": 0,
+      "radius": 1
+    },
+    "dof": {
+      "band": 0.62,
+      "centre": 0.31,
+      "blur": 0
+    },
+    "grade": {
+      "exposure": 0.88,
+      "contrast": 1.28,
+      "saturation": 0.82,
+      "temperature": -0.12,
+      "tint": 0.08,
+      "vignette": 0.58,
+      "grain": 0
+    }
+  },
+  "lights": {
+    "keyIntensity": 5.2,
+    "keyColor": "#AFC8FF",
+    "hemiIntensity": 2,
+    "keyPosition": [
+      -11.5,
+      18,
+      -9.5
+    ],
+    "shadowMapSize": 2048,
+    "shadowSoftness": 0.5,
+    "rimIntensity": 1.95,
+    "rimColor": "#6A84D6",
+    "rimPosition": [
+      11,
+      12,
+      24
+    ],
+    "brazierIntensity": 30,
+    "brazierColor": "#FFB14A",
+    "brazierDistance": 8,
+    "brazierDecay": 1.4,
+    "brazierHeight": 1.25
+  },
+  "colors": {
+    "reserved": {
+      "p1": "#FF9A3C",
+      "p2": "#3CD6FF",
+      "enemy": "#E83A8C"
+    },
+    "bone": "#E8DCC4",
+    "brass": "#B8925A",
+    "teamZone": "#D8D8D8",
+    "outline": "#12141A",
+    "room": {
+      "floor": "#404753",
+      "seam": "#313846",
+      "floorWorn": "#515B68",
+      "wall": "#2E3643",
+      "wallCap": "#697384",
+      "void": "#0B0E14",
+      "apron": "#262A22",
+      "moss": "#59644A",
+      "blade": "#4C5B3A",
+      "wood": "#6B4A32",
+      "oxblood": "#7A3436",
+      "brass": "#C99A58"
+    },
+    "bolt": {
+      "core": "#FFFFFF",
+      "halo": 0.85
+    },
+    "vagrant": {
+      "tunic": "#2F4A4F",
+      "wraps": "#E8DCC4",
+      "leather": "#8A4B2A",
+      "metal": "#B8925A",
+      "skin": "#C98F6B",
+      "hair": "#D9D4CC",
+      "trousers": "#2B2E33",
+      "eye": "#1B1D22"
+    },
+    "dummy": {
+      "wood": "#6B4A32",
+      "cloth": "#E8DCC4",
+      "stone": "#4B4F58",
+      "iron": "#3B3A3F",
+      "trim": "#B8925A"
+    },
+    "portal": {
+      "stone": "#2B2F36",
+      "trim": "#3C424B",
+      "light": "#DCE8F5",
+      "water": [
+        "#3A3F47",
+        "#565D66",
+        "#8A929B",
+        "#E9F1F8"
+      ]
+    }
+  }
+}

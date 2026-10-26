@@ -1,10 +1,14 @@
-// The Vagrant placeholder: a ring-and-triangle silhouette in the spec palette.
+// The Vagrant placeholder: a ring-and-triangle silhouette in the spec palette, with a curved blade in the
+// right hand. It answers the same calls a rigged model will — animate() each frame with the move that is
+// playing, and roll() — so the body can be swapped without the hero noticing.
 
 import * as THREE from 'three';
 import { PALETTE } from '../config.js';
 import { EASE, lerp } from '../core/math.js';
 import { box, sphere, cylinder, torus, group } from '../render/primitives.js';
-import { teamMaterial } from '../render/toon.js';
+import { teamMaterial, toonMaterial } from '../render/toon.js';
+import { addOutline } from '../render/outline.js';
+import { attachVagrantModel } from './vagrantModel.js';
 
 export function buildVagrant(teamColor) {
   const P = PALETTE.vagrant;
@@ -58,60 +62,15 @@ export function buildVagrant(teamColor) {
     rig.add(box([0.06, 0.05, 0.16], P.hair, { position: [(i - 2) * 0.065, 1.735, -0.06], rotation: [0.35, 0, 0] }));
   }
 
-  // The shot leaves this hand. There is no blade: the attack is a bolt of light thrown from the palm
-  // (combat/bolts.js), so what the body carries is a small emissive core that swells with the charge and
-  // goes out when the hand is empty.
-  const emitter = group([0, -0.62, 0.06]);
-  const coreMaterial = new THREE.MeshBasicMaterial({ color: PALETTE.bolt.core });
-  const core = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), coreMaterial);
-  core.castShadow = false;
-  core.receiveShadow = false;
-  emitter.add(core);
-  const glowMaterial = new THREE.MeshBasicMaterial({
-    color: teamColor,
-    transparent: true,
-    opacity: 0.4,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const glow = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), glowMaterial);
-  glow.castShadow = false;
-  glow.receiveShadow = false;
-  emitter.add(glow);
-  armRight.add(emitter);
-
-  // The wind-up, drawn on the hand: a tap shows almost nothing, a full charge is a bright ball in the
-  // palm with the team's colour in its halo.
-  let chargeShown = -1;
-  rig.userData.charge = (value) => {
-    const level = Math.min(1, Math.max(0, Number(value) || 0));
-    if (Math.abs(level - chargeShown) < 0.004) return;
-    chargeShown = level;
-    core.scale.setScalar(0.6 + level * 2.6);
-    glow.scale.setScalar(0.05 + level * 0.16);
-    glowMaterial.opacity = 0.12 + level * 0.5;
-    emitter.visible = level > 0.02;
-  };
-  rig.userData.charge(0);
-
-  // The machine gun, in the right hand. Built with +z down the barrel and +y up, then turned so its
-  // barrel runs down the arm: with the arm raised level, the barrel points where the body faces.
-  const gun = group([0, -0.6, 0.02]);
-  gun.rotation.x = Math.PI / 2;
-  gun.add(box([0.075, 0.11, 0.4], P.metal, { position: [0, 0.05, 0.14] }));
-  gun.add(cylinder(0.022, 0.022, 0.26, P.metal, { position: [0, 0.07, 0.46], rotation: [Math.PI / 2, 0, 0] }));
-  gun.add(cylinder(0.034, 0.034, 0.06, P.leather, { position: [0, 0.07, 0.36], rotation: [Math.PI / 2, 0, 0] }));
-  gun.add(box([0.05, 0.13, 0.06], P.leather, { position: [0, -0.04, -0.01], rotation: [-0.25, 0, 0] }));
-  gun.add(box([0.055, 0.09, 0.2], P.leather, { position: [0, 0.03, -0.15] }));
-  // The housing under the barrel: shape only, since the gun has no magazine to spend or swap.
-  gun.add(box([0.05, 0.17, 0.08], P.metal, { position: [0, -0.09, 0.17], rotation: [0.15, 0, 0] }));
-  armRight.add(gun);
-
-  // How the gun is held, written each frame by main.js from combat/gun.js: `up` 0 lowered to 1 levelled.
-  let gunUp = 0;
-  rig.userData.gunPose = ({ up = 0 } = {}) => {
-    gunUp = up;
-  };
+  // The blade, in the right fist: a leather grip, a brass guard and a curved steel blade that carries on
+  // the line of the arm, so whatever the arm does the blade does — a level arm swept round is a level cut.
+  // Built pointing down the arm (-y) with its belly curving forward (+z).
+  const hand = group([0, -0.62, 0.01]);
+  hand.add(cylinder(0.022, 0.024, 0.16, P.leather, { position: [0, -0.02, 0] }));
+  hand.add(box([0.05, 0.03, 0.14], P.metal, { position: [0, -0.11, 0.01] }));
+  hand.add(bladeMesh(P.steel));
+  armRight.add(hand);
+  rig.userData.hand = hand;
 
   // The roll: arms and legs tuck in and the ground ring hides, since it turns with the body.
   let tuck = 0;
@@ -132,46 +91,109 @@ export function buildVagrant(teamColor) {
   let swing = 0;
   let armX = 0;
   let armY = 0;
+  let armZ = 0;
+  // The arm turns about the shoulder in yaw first, then pitch: pitch lifts it (-π/2 is level in front,
+  // -π straight up) and yaw sweeps that lifted arm round the body (+ towards the left side), which is
+  // what a horizontal cut is.
+  armRight.rotation.order = 'YXZ';
+
+  // Where the sword arm is at each beat of a move, as [pitch, yaw, roll]: `from` is where the startup
+  // winds it to, `to` where the active frames carry it. Recovery eases it back to the guard.
+  const GUARD = [-0.55, 0.15, 0];
+  const POSES = {
+    // A cut from the right across to the left, level at the waist.
+    light1: { from: [-1.45, -1.25, 0.2], to: [-1.45, 1.05, 0.2] },
+    // The backhand: back the other way, left to right, a touch higher.
+    light2: { from: [-1.6, 1.1, -0.2], to: [-1.6, -1.2, -0.2] },
+    // Overhead: the blade raised up behind the head and brought straight down in front.
+    light3: { from: [-2.95, 0.05, 0], to: [-0.45, 0.05, 0] },
+    // The lunge: drawn back low at the side through the long startup, then driven straight ahead.
+    heavy: { from: [-0.9, -1.55, 0], to: [-1.57, 0, 0] },
+    // The spin: the arm held out level to the side while the whole body turns.
+    special: { from: [-1.5, -1.45, 0], to: [-1.5, -1.45, 0] },
+  };
 
   rig.userData.animate = ({ dt, speed, maxSpeed, move }) => {
     const run = speed > 0.05 ? (speed / maxSpeed) * 0.6 : 0;
     swing += (run - swing) * (1 - Math.exp(-dt * 12));
     phase += dt * 2.2 * speed;
 
-    let targetX = Math.sin(phase) * swing * 0.35;
-    let targetY = 0;
-    // The gun: carried low and a little forward, raised level while it fires.
-    targetX = lerp(-0.45 + Math.sin(phase) * swing * 0.15, -1.52, gunUp);
-
-    if (move) {
-      if (move.id === 'shot') {
-        // Wind up: the arm comes back and up. Let go: it snaps forward and the bolt leaves the palm.
-        if (move.swing < 0.62) {
-          const wind = move.swing / 0.62;
-          targetX = lerp(0, -1.55, EASE.out(wind));
-          targetY = 0.25 * wind;
-        } else {
-          const throwOut = (move.swing - 0.62) / 0.38;
-          targetX = lerp(-1.55, 0.55, EASE.out(throwOut));
-          targetY = lerp(0.25, -0.1, throwOut);
-        }
-      } else if (move.id === 'roll') {
-        targetX = -1.2;
-        targetY = 0;
+    // At rest the blade is held low in front, swaying a little with the stride.
+    let target = [GUARD[0] + Math.sin(phase) * swing * 0.18, GUARD[1], GUARD[2]];
+    let rate = 14;
+    const pose = move && POSES[move.id];
+    if (pose) {
+      const t = Math.min(1, Math.max(0, move.t ?? 0));
+      if (move.phase === 'startup') {
+        target = pose.from.map((v, k) => lerp(GUARD[k], v, EASE.out(t)));
+        rate = 30;
+      } else if (move.phase === 'active') {
+        target = pose.from.map((v, k) => lerp(v, pose.to[k], EASE.out(t)));
+        rate = 60;
+      } else {
+        target = pose.to.map((v, k) => lerp(v, GUARD[k], EASE.inOut(t)));
+        rate = 18;
       }
+      // The spin turns the whole body once round over its active frames, on top of the facing the hero
+      // has just written: the facing itself never changes, so the body comes out of it looking where it
+      // went in.
+      if (move.id === 'special' && move.phase !== 'startup') {
+        rig.rotation.y += move.phase === 'active' ? Math.PI * 2 * EASE.out(t) : 0;
+      }
+    } else if (move?.id === 'roll') {
+      target = [-1.2, 0, 0];
+      rate = 34;
     }
 
-    const follow = 1 - Math.exp(-dt * (move ? 34 : 14));
-    armX += (targetX - armX) * follow;
-    armY += (targetY - armY) * follow;
+    const follow = 1 - Math.exp(-dt * rate);
+    armX += (target[0] - armX) * follow;
+    armY += (target[1] - armY) * follow;
+    armZ += (target[2] - armZ) * follow;
 
-    // Tucked, the knees come up to the chest and the free arm wraps in; the gun arm stays on the gun.
+    // Tucked, the knees come up to the chest and the free arm wraps in; the sword arm keeps its blade out
+    // of the body's way.
     legLeft.rotation.x = lerp(Math.sin(phase) * swing, -1.5, tuck);
     legRight.rotation.x = lerp(-Math.sin(phase) * swing, -1.5, tuck);
-    armLeft.rotation.x = lerp(lerp(-Math.sin(phase) * swing * 0.5, -1.1, gunUp * 0.6), -1.3, tuck);
+    armLeft.rotation.x = lerp(-Math.sin(phase) * swing * 0.5 + (pose ? -0.4 : 0), -1.3, tuck);
     armRight.rotation.x = armX;
     armRight.rotation.y = armY;
+    armRight.rotation.z = armZ;
   };
 
+  // The rigged model, when its file is there, takes over the body and these two calls; until then (or
+  // without it) the stand-in above is what is drawn.
+  attachVagrantModel(rig, { standIn: rig.children.filter((part) => part !== ring), hand, ring });
+
   return rig;
+}
+
+// The curved blade, from the guard down to the tip: a flat profile — straight along its back, bellied along
+// its edge and swept forward towards the tip like the reference's — given a little thickness, and turned so
+// its length runs down -y with the curve towards +z.
+function bladeMesh(colour) {
+  const length = 0.82;
+  const shape = new THREE.Shape();
+  const steps = 12;
+  const back = (u) => 0.13 * Math.pow(u, 2.2);
+  const width = (u) => 0.05 + 0.035 * Math.sin(Math.PI * Math.min(1, u * 1.15)) - 0.05 * Math.pow(u, 6);
+  shape.moveTo(0, -0.02);
+  for (let i = 1; i <= steps; i += 1) {
+    const u = i / steps;
+    shape.lineTo(u * length, back(u) - 0.02);
+  }
+  for (let i = steps; i >= 0; i -= 1) {
+    const u = i / steps;
+    shape.lineTo(u * length, back(u) - 0.02 + Math.max(0.004, width(u)));
+  }
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.014, bevelEnabled: false });
+  geometry.translate(0, 0, -0.007);
+  geometry.rotateZ(-Math.PI / 2);
+  geometry.rotateY(-Math.PI / 2);
+  geometry.translate(0, -0.12, 0);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, toonMaterial(colour));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  addOutline(mesh);
+  return mesh;
 }

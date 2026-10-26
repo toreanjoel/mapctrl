@@ -6,12 +6,17 @@ export const STORE_KEY = 'mapctrl.presets.v1';
 
 // Playback values that would make a reload look broken (slow motion) start at spec. `gust.max` sizes a
 // shader array that is fixed when the grass module loads, before this runs, so it is never restored.
-const SKIP = new Set(['time.scale', 'gust.max', 'gust.held']);
+// The model's clip list, which clip each move plays and the portal's measured shape are the code's, not
+// tuning: they change with the files, so a save never carries an old copy over a new model.
+const SKIP = new Set([
+  'time.scale', 'gust.max', 'gust.held', 'vagrant.model.clipFiles', 'vagrant.model.clips',
+  'portal.model', 'portal.frameModel', 'portal.scale',
+]);
 
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 6;
+export const SETTINGS_VERSION = 14;
 const MIGRATIONS = [
   {
     version: 2,
@@ -30,6 +35,40 @@ const MIGRATIONS = [
   },
   // The gun lost its magazine and reload: the interval is now the only thing between shots.
   { version: 6, reset: ['gun.mag', 'gun.reload'] },
+  // The hub was laid out again on the reference image: the portal moved to the back rim, the braziers and
+  // pillars moved with it, the round court became a forecourt, and the overlook and the tower came out.
+  {
+    version: 7,
+    reset: [
+      'portal.z', 'room.braziers', 'room.pillars', 'post.shafts.brazierPosition', 'post.shafts.brazierAim',
+      'hub.shrine', 'hub.overlook', 'hub.landmark', 'hub.ruins', 'hub.trees.count',
+    ],
+  },
+  // The portal turned blue, and the flowers and the path's stones were resized, to the same reference.
+  {
+    version: 8,
+    reset: ['colors.portal.water', 'colors.portal.light', 'hub.flowers.size', 'hub.flowers.count', 'hub.path.stone', 'hub.path.gap'],
+  },
+  // The shipped look became the hub reference's dusk. The look as it was tuned is kept as a named preset
+  // first, so it can be loaded back from the panel.
+  {
+    version: 9,
+    keep: 'My look before Shrine Dusk',
+    reset: ['colors.portal', 'portal.brightness', 'hub.flowers', 'hub.bushes.count', 'hub.bushes.size', 'hub.rocks', 'hub.ruins', 'hub.markers', 'hub.distance', 'hub.colors.fog', 'hub.trees.colors', 'hub.colors.turf', 'hub.colors.turfWarm', 'hub.path', 'hub.shrine', 'lights', 'post', 'room.fogColor', 'room.fogDensity', 'daynight', 'smoke.density', 'grass.root', 'grass.mid', 'grass.tip', 'grass.accent', 'grass.accentRatio', 'toon', 'outline'],
+  },
+  // The boulders and the statue were made the reference's size, and the tree crowns as dense as its.
+  { version: 10, reset: ['hub.rocks.size', 'hub.rocks.sink', 'hub.statue.scale', 'hub.trees.spread', 'hub.trees.clump', 'hub.trees.leaves', 'room.fogDensity', 'hub.ground.lip', 'hub.ground.lipStart'] },
+  // The Vagrant put the gun down for a blade: the moves are the light chain, the heavy lunge and the spin.
+  // Only the moves are reset — a saved gun, bolt or charge has no key left in CFG, so adopt() drops it
+  // anyway, and the combat feel the panel tuned is kept.
+  { version: 11, reset: ['moves'] },
+  // The Vagrant became the rigged model: taller, paced to its clips, and facing where it runs (an attack
+  // still turns to the click).
+  { version: 12, reset: ['vagrant.height', 'vagrant.radius', 'vagrant.walkSpeed', 'vagrant.runSpeed', 'vagrant.turnRate', 'aim.faceCursor'] },
+  // The combo grew a fourth cut and the kick; the model's clips got rates, a narrower stride and footsteps.
+  { version: 13, reset: ['vagrant.model', 'moves.vagrant.light3', 'moves.vagrant.light4', 'moves.vagrant.kick', 'vagrant.roll'] },
+  // A breath between cuts, and the cuts themselves a little slower.
+  { version: 14, reset: ['combat.chainDelay', 'vagrant.model.attackRate'] },
 ];
 
 function forget(saved, path) {
@@ -45,6 +84,10 @@ const DELAY = 300;
 
 let timer = 0;
 let restored = false;
+
+// `?defaults` in the page's address loads the code's own values and leaves the browser's store alone — read
+// nothing, write nothing — so a look can be checked against the spec without touching anyone's tuning.
+const DEFAULTS_ONLY = typeof location !== 'undefined' && new URLSearchParams(location.search).has('defaults');
 
 function snapshot(value) {
   return JSON.parse(JSON.stringify(value));
@@ -77,12 +120,23 @@ function adopt(target, saved, prefix = '') {
 
 // Puts the last stashed settings in CFG; call before anything reads config.
 export function restore() {
+  if (DEFAULTS_ONLY) return false;
   const store = readStore();
   const saved = store.current;
   const from = Number(store.version) || 1;
   if (saved) {
     for (const step of MIGRATIONS) {
-      if (step.version > from) for (const path of step.reset) forget(saved, path);
+      if (step.version <= from) continue;
+      if (step.keep) {
+        store.named = store.named ?? {};
+        if (!store.named[step.keep]) store.named[step.keep] = snapshot(saved);
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify(store));
+        } catch {
+          // Storage blocked: the old look is only lost if it could not have been kept anyway.
+        }
+      }
+      for (const path of step.reset) forget(saved, path);
     }
   }
   adopt(CFG, saved);
@@ -102,6 +156,7 @@ export function stash() {
 
 export function flush() {
   clearTimeout(timer);
+  if (DEFAULTS_ONLY) return;
   const store = readStore();
   store.current = snapshot(CFG);
   store.version = SETTINGS_VERSION;

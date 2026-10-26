@@ -6,11 +6,12 @@
 // open. The set is the whole of the kit room's collision: nothing of the placeholder's sizes survives.
 
 import * as THREE from 'three';
-import { CFG, PALETTE } from '../config.js';
+import { CFG } from '../config.js';
 import { clearance, localBox, upperBox, worldBox } from './measure.js';
 import { kitLayout } from './kitLayout.js';
 import { createGroundFloor } from './floor.js';
 import { xrayMaterial } from '../render/xray.js';
+import { createHub } from './hub/index.js';
 
 // Vertices below this height decide where the gate arch is solid: its posts stop a body, its lane has
 // nothing under the lintel.
@@ -111,6 +112,9 @@ export function createKitRoom(templates, renderer) {
   // slabs of four different heights gave the room a hard 2 m grid. See world/floor.js.
   const floor = createGroundFloor(renderer);
   group.add(floor.group);
+  // With the hub built, the summit's own turf and paving are the ground everywhere, rolling and curving
+  // where this flat sheet and its straight cobble lane cannot: the sheet stays built but is not drawn.
+  floor.group.visible = CFG.hub?.enabled === false;
   for (const wall of walls) placeWall(wall);
   for (const prop of props) {
     if (prop.fallen) {
@@ -131,27 +135,32 @@ export function createKitRoom(templates, renderer) {
   }
   for (const piece of nature) place(piece, { castShadow: false, cover: true });
 
-  // The ground the nature stands on comes with the floor: same grass texture, one surface below the
-  // tiles, so the blades have a ground to fade into instead of a ring of bare earth.
-
-  const voidPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(400, 400),
-    new THREE.MeshBasicMaterial({ color: PALETTE.room.void }),
-  );
-  voidPlane.rotation.x = -Math.PI / 2;
-  voidPlane.position.set(0, -4, 40);
-  group.add(voidPlane);
+  // Phase 6: the summit, the rock under it, the grass's flowers, the trees and bushes, the rocks and the
+  // path. The hub builds into this room's group — the room is rebuilt in place — and its collision joins
+  // the room's own. It is joined again on every hub rebuild: a snapshot taken once kept the boxes of trees a
+  // slider had since moved, standing as walls nobody could see.
+  const roomBoxes = colliders.slice();
+  const changeListeners = [];
+  const hub = createHub();
+  group.add(hub.group);
+  function joinHub(hubBoxes) {
+    colliders.length = 0;
+    colliders.push(...roomBoxes, ...hubBoxes);
+    for (const listener of changeListeners) listener();
+  }
+  joinHub(hub.boxes);
+  hub.onChange(joinHub);
 
   const collision = {
     name: 'kit',
     boxes: colliders,
-    // The room is a box with ground all round it: four walls, the arch in the north one, and the apron
-    // outside held short of its own rim on every side — north and south the same 29 m, so the room stands
-    // in the middle of the field rather than on its edge.
+    // No box. The summit is open to walk: the portal stands to the north, and the rest of the ground is held
+    // by the summit's own edge — the body is turned back at the lip, wherever the lip happens to be on that
+    // bearing, and can go right up to it and look down.
     bounds: {
-      x: CFG.room.apron?.x ?? 39,
-      north: CFG.room.apron?.north ?? -29,
-      south: CFG.room.apron?.south ?? halfDepth,
+      // Half a metre in from the outline: on the lip's roll, past where the turf starts to fall, so the body
+      // can look straight down. It was 1.3 m, which stopped it on open, level-looking turf.
+      edge: (theta) => hub.edgeRadius(theta) - 0.55,
     },
     floor: { minX: -halfWidth, maxX: halfWidth, minZ: -halfDepth, maxZ: halfDepth },
     spawn: CFG.players[0]?.spawn ?? { x: 0, z: 1 },
@@ -162,9 +171,16 @@ export function createKitRoom(templates, renderer) {
     floor,
     collision,
     colliders,
+    hub,
+    // `listener()` runs whenever the collision set changes under the room: a hub rebuild moved its trees.
+    onChange(listener) {
+      changeListeners.push(listener);
+    },
     // Called once a frame. There is nothing here to turn or show any more: the walls are one course and
     // the gates are gone. The south wall is never dropped — the see-through cover in render/xray.js is
     // what keeps a body at the back of the room readable when the camera is behind that wall.
-    update() {},
+    update(dt) {
+      hub.update(dt);
+    },
   };
 }

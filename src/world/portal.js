@@ -20,6 +20,7 @@ import * as THREE from 'three';
 import { CFG, PALETTE, portalFootprint } from '../config.js';
 import { toonMaterial } from '../render/toon.js';
 import { addOutline } from '../render/outline.js';
+import { xrayShaderMaterial, XRAY_SHADER_FRAGMENT } from '../render/xray.js';
 
 // A palette colour as linear light. three converts sRGB input into the working space on construction,
 // which is exactly the space the shader has to write to.
@@ -30,10 +31,13 @@ function linear(hex) {
 
 const SURFACE_VERTEX = /* glsl */ `
   varying vec2 vUv;
+  varying vec3 vXrayView;
 
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    vXrayView = mvPosition.xyz;
+    gl_Position = projectionMatrix * mvPosition;
   }
 `;
 
@@ -66,6 +70,24 @@ const SURFACE_FRAGMENT = /* glsl */ `
                mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
   }
 
+  // Distance to the nearest cell edge (F2 - F1): the bright veins of the reference's portal.
+  float cellEdge(vec2 p, float t) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    float f1 = 8.0;
+    float f2 = 8.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 g = vec2(float(x), float(y));
+        vec2 o = vec2(hash(i + g), hash(i + g + 17.3));
+        o = 0.5 + 0.42 * sin(t * 0.6 + 6.2831 * o);
+        float d = length(g + o - f);
+        if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
+      }
+    }
+    return f2 - f1;
+  }
+
   float fbm(vec2 p) {
     float v = 0.0;
     float a = 0.5;
@@ -78,6 +100,7 @@ const SURFACE_FRAGMENT = /* glsl */ `
   }
 
   void main() {
+    xrayClip();
     vec2 uv = vec2(vUv.x * uAspect, vUv.y);
     float t = uTime * uFlow;
 
@@ -97,6 +120,9 @@ const SURFACE_FRAGMENT = /* glsl */ `
     // about 5% dark, 30% mid, 53% light and 12% white.
     float raw = swell * 0.7 + chop * 0.45;
     float level = clamp((raw - 0.26) / 0.56, 0.0, 1.0);
+    // The cells: dark cobalt bodies with bright veins between them, drifting with the warp.
+    float veins = 1.0 - smoothstep(0.015, 0.075, cellEdge(uv * 8.5 + warp * 0.7, t));
+    level = mix(0.35 + level * 0.45, 1.0, veins * 0.9);
 
     // Grey to white in four hard steps, in linear light: the bands are the water's shape, and stepping
     // them is what ties the surface to a room where every other edge steps too.
@@ -166,6 +192,10 @@ export function createPortal({ x = 0, z = 0, rotY = 0, label = 'portal', ground 
   // transform for the room to use; shifted so its LANE — not its frame — lands on the group's origin.
   let skinned = null;
   function useDoor(piece) {
+    if (CFG.portal.frame === 'hub') {
+      door.visible = false;
+      return false;
+    }
     if (!piece || skinned) return false;
     const clone = piece.clone(true);
     clone.name = `portal-door-kit-${label}`;
@@ -182,7 +212,7 @@ export function createPortal({ x = 0, z = 0, rotY = 0, label = 'portal', ground 
     return true;
   }
 
-  if (template) useDoor(template);
+  if (template || CFG.portal.frame === 'hub') useDoor(template);
 
   // The water: an arch filling the opening, its top edge the measured soffit — the piece's hole rises
   // 0.30 m over its springline, so a rectangle inside the opening leaves that crescent empty. The uv runs
@@ -250,12 +280,12 @@ export function createPortal({ x = 0, z = 0, rotY = 0, label = 'portal', ground 
 
   const surface = new THREE.Mesh(
     surfaceGeometry,
-    new THREE.ShaderMaterial({
-      uniforms,
+    xrayShaderMaterial(new THREE.ShaderMaterial({
+      uniforms: { ...uniforms },
       vertexShader: SURFACE_VERTEX,
-      fragmentShader: SURFACE_FRAGMENT,
+      fragmentShader: XRAY_SHADER_FRAGMENT + SURFACE_FRAGMENT,
       side: THREE.DoubleSide,
-    }),
+    })),
   );
   surface.name = `portal-surface-${label}`;
   group.add(surface);
@@ -279,6 +309,19 @@ export function createPortal({ x = 0, z = 0, rotY = 0, label = 'portal', ground 
 
   const centre = new THREE.Vector3(x, ground, z);
 
+  // Moves the door and its collision together.
+  function moveTo(nx, nz) {
+    const dx = nx - centre.x;
+    const dz = nz - centre.z;
+    group.position.x += dx;
+    group.position.z += dz;
+    for (const box of boxes) {
+      box.minX += dx; box.maxX += dx; box.minZ += dz; box.maxZ += dz;
+    }
+    centre.x = nx;
+    centre.z = nz;
+  }
+
   return {
     group,
     label,
@@ -292,6 +335,9 @@ export function createPortal({ x = 0, z = 0, rotY = 0, label = 'portal', ground 
     },
     // Called once a frame: the flow, and the brightness and speed the panel writes.
     update(dt) {
+      // The hub's arch is rebuilt wherever CFG.portal says the door is; the water follows it there, so the
+      // two can never stand apart (a preset or a slider that moves one moves both).
+      if (label === 'portal' && (CFG.portal.x !== centre.x || CFG.portal.z !== centre.z)) moveTo(CFG.portal.x, CFG.portal.z);
       uniforms.uTime.value += dt;
       uniforms.uFlow.value = CFG.portal.flow;
       uniforms.uBright.value = CFG.portal.brightness;

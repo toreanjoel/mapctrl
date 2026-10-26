@@ -90,7 +90,16 @@ export function resolveCollision(position, radius, obstacles = []) {
   const set = roomCollision();
 
   if (set.bounds) {
-    // A room is held by a rectangle, and a circle is supported too, so one resolver holds either.
+    // A room is held by a rectangle, a circle, or an irregular edge — the summit's own outline, so a body
+    // can walk anywhere on the top and is stopped at the lip rather than at a wall.
+    if (typeof set.bounds.edge === 'function') {
+      const distance = Math.hypot(position.x, position.z);
+      const limit = Math.max(0.5, set.bounds.edge(Math.atan2(position.z, position.x)) - radius);
+      if (distance > limit && distance > 1e-4) {
+        position.x *= limit / distance;
+        position.z *= limit / distance;
+      }
+    }
     if (set.bounds.radius) {
       const limit = set.bounds.radius - radius;
       const distance = Math.hypot(position.x, position.z);

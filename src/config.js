@@ -23,26 +23,34 @@ export const CFG = {
     archWidth: 4,
     pillarSize: 1,
     pillarHeight: 2,
-    fogColor: '#0E0F14',
+    fogColor: '#2B3651',
     // Haze starts 1/density metres out and is full at 2/density: 0.026 matches phase 1's Fog(38.4, 81.6).
-    fogDensity: 0.026,
+    fogDensity: 0.008,
+    // The most the haze ever covers, 0–1. It thickens without end past the near edge but stops here, so
+    // the valley's far ridges still stand out of it as shapes rather than going to one flat colour.
+    fogMax: 0.9,
     // Which arena is live: 'kit' builds it from assets/mapctrl_kit.glb, 'placeholder' is the blockout.
     mode: 'kit',
-    // How many named pieces the kit file holds, so a short load is reported instead of half a room.
-    kitPieces: 20,
+    // How many named pieces the kit still supplies, so a short load is reported instead of half a room.
+    // Phase 6 builds the floor's path and all the nature in src/world/hub/ (and no walls at all), so the
+    // room keeps three pieces out of the file — the broken pillar, the brazier and the gate arch, which is
+    // the portal's door — and the rest are dropped at load rather than cut out of the GLB.
+    kitPieces: 3,
+    // Broken pillars stand among the ruins on the back rim, either side of the walls round the portal, as in
+    // the hub reference; the west one nearest the front has fallen and lies in the grass.
     pillars: [
-      { x: -3, z: -2.2 },
-      { x: 3, z: -2.2 },
-      // The south-west one has fallen over and lies along the floor.
-      { x: -3, z: 2.2, fallen: true },
-      { x: 3, z: 2.2 },
+      { x: -12.4, z: -12.6 },
+      { x: -15.2, z: -6.8, fallen: true },
+      { x: 12.8, z: -12.2 },
+      { x: 17.2, z: -2.6 },
     ],
-    // Corner braziers: the kit's brazier pieces stand here and a point light sits in each bowl.
+    // The kit's braziers, a point light in each bowl. Two flank the portal on the shrine's court, so the door
+    // and its fires are the brightest things on the summit; the third stands beside the path halfway up, on
+    // its east side, as in the hub reference.
     braziers: [
-      { x: -9, z: -5.5 },
-      { x: 9, z: -5.5 },
-      { x: -9, z: 5.5 },
-      { x: 9, z: 5.5 },
+      { x: -3.7, z: -13.9 },
+      { x: 3.7, z: -13.9 },
+      { x: 4.6, z: 1.2 },
     ],
   },
 
@@ -67,54 +75,66 @@ export const CFG = {
 
   vagrant: {
     health: 80,
-    height: 1.8,
-    radius: 0.4,
-    runSpeed: 7,
-    walkSpeed: 3.6,
+    height: 2.3,
+    radius: 0.5,
+    runSpeed: 5.5,
+    walkSpeed: 3.0,
     accelTime: 0.08,
     decelTime: 0.08,
-    turnRate: 10,
+    turnRate: 18,
     // The dodge is a roll: a forward tumble over `time` seconds that covers `distance` metres, easing out
     // so it lands rather than stops, untouchable for its first `invuln` seconds.
     roll: { distance: 3.8, time: 0.42, invuln: 0.3, cooldown: 0.45, wishMemory: 0.2 },
-  },
-
-  // The gun on the attack key fires pulses, not bullets: small glowing pods that fly across the room in
-  // plain sight, so a shot can be seen coming and misses can be seen to miss. Held, it fires one pulse
-  // every `interval` seconds, each `spread` degrees off the line at most, for as long as the trigger is
-  // held. There is no magazine and no reload: the interval is the only thing that gates a shot, so a held
-  // trigger is a stream that never runs dry. Many and weak: the interval is short and each pulse does
-  // `damage`, so lowering it buys more, thinner shots rather than a longer burst.
-  gun: {
-    interval: 0.07,
-    damage: 3,
-    spread: 2.5,
-    // The pulse itself. `speed` m/s over `range` metres before it comes apart, `size` its diameter in
-    // metres, `hitRadius` how close its centre must come to a body to count (kept apart from the size so a
-    // fat pulse can be forgiving or exactly as wide as it looks). `pierce` is how many bodies one pulse
-    // passes through before it stops, `impact` scales the burst where it lands, `knockback` what it pushes
-    // with, all of them panel sliders.
-    speed: 40,
-    range: 16,
-    size: 0.11,
-    hitRadius: 0.16,
-    pierce: 1,
-    impact: 1,
-    knockback: 0.12,
-    pool: 96,
-    // The camera: how far each pulse knocks the frame back, and how much it shakes it.
-    kick: 0.014,
-    shake: 0.012,
-    // Where the pulse leaves the barrel, in metres: shoulder height, off the right side, the gun's length
-    // out in front.
-    muzzle: { height: 1.42, side: -0.26, forward: 1.12 },
+    // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
+    // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
+    // point); the blade is scaled to `length` metres with the point `grip` of the way in from the pommel in
+    // the palm. `flip` turns it end for end if a file has the pommel at the other end, `edge` (±1) picks which
+    // long side leads, and `roll` turns it about its own line.
+    blade: { length: 0.95, grip: 0.1, flip: false, edge: -1, roll: 0 },
+    // The rigged model's clips (characters/vagrantModel.js). `clipFiles` are Mixamo's, in
+    // assets/vagrant/anims/, downloaded onto this rig without the skin; each is known by its file name in
+    // lower case with the words joined by '_'. `clips` says which clip each move plays. The walk and the run
+    // set the body's own speeds, and every clip plays at its own pace.
+    model: {
+      clipFiles: [
+        'standing idle.fbx', 'standing walk forward.fbx', 'standing run forward.fbx',
+        'standing melee attack horizontal.fbx', 'standing melee attack backhand.fbx',
+        'standing melee attack downward.fbx', 'standing melee run jump attack.fbx',
+        'standing melee attack 360 high.fbx', 'standing react large gut.fbx', 'sprinting forward roll.fbx',
+        'unarmed run forward.fbx', 'standing melee attack 360 low.fbx', 'standing melee attack kick ver. 1.fbx',
+      ],
+      clips: {
+        idle: 'standing_idle',
+        walk: 'standing_walk_forward',
+        run: 'standing_run_forward',
+        sprint: 'unarmed_run_forward',
+        light1: 'standing_melee_attack_horizontal',
+        light2: 'standing_melee_attack_backhand',
+        light3: 'standing_melee_attack_downward',
+        heavy: 'standing_melee_run_jump_attack',
+        special: 'standing_melee_attack_360_high',
+        roll: ['sprinting_forward_roll', 'roll'],
+        light4: 'standing_melee_attack_360_low',
+        kick: 'standing_melee_attack_kick_ver_1',
+      },
+      // How fast each kind of clip plays, and the body with it: the run's rate also scales the speed the body
+      // moves at, so a planted foot stays planted at any rate; the attack rate shortens every cut and the
+      // spin (their frames are the clip's, divided by it); the roll rate shortens the roll.
+      runRate: 1.3,
+      attackRate: 1.4,
+      rollRate: 1.6,
+      // Radians the thighs are drawn in toward each other while the body moves, for a narrower stride than
+      // the clip's own; and the gust each foot puts through the grass where it lands.
+      legsIn: 0.14,
+      step: { radius: 0.75, strength: 0.55 },
+    },
   },
 
   input: { buffer: 0.15, deadzone: 0.18, sprintStick: 0.85 },
 
   aim: {
     assist: 12,
-    faceCursor: true,
+    faceCursor: false,
     dashTowardCursor: false,
     soft: { cone: 60, range: 4 },
     reticle: { radius: 0.26, width: 0.05, stickRange: 6 },
@@ -123,11 +143,13 @@ export const CFG = {
   combat: {
     fps: 60,
     attacksEnabled: true,
-    // Charge: the attack key is held to wind up and released to fire. `time` is how long a full charge
-    // takes, `min` the power a shot fires at when the key is let go at once, and `slow` how much the body
-    // is held back while it winds up. Every one of them is a panel slider.
-    charge: { time: 0.9, min: 0.28, slow: 0.45 },
-    comboWindow: 0.35,
+    // Holding the attack key this long turns it into the heavy lunge; a press inside `comboWindow` seconds
+    // of the last light carries the chain on to the next one.
+    heavyHold: 0.28,
+    comboWindow: 0.3,
+    // Seconds the body waits after a swing has finished before an attack pressed during it starts: the
+    // breath between cuts. The combo window is counted from the end of this pause.
+    chainDelay: 0.16,
     attackMove: 1,
     hitstopScale: 1,
     shakeScale: 1,
@@ -140,8 +162,6 @@ export const CFG = {
     classes: {
       light: { hitstop: 0.05, shake: 0.15, knockback: 0.5, flash: 2 },
       heavy: { hitstop: 0.1, shake: 0.35, knockback: 2, flash: 3 },
-      // A gun round: no hitstop, or a burst would freeze the game; a long flash so a stream reads.
-      gun: { hitstop: 0, shake: 0.02, knockback: 0.2, flash: 7 },
     },
     // The colour a body flashes when it is hit, fading back to its own over the hit's flash frames.
     hitFlash: '#FF5FA8',
@@ -177,56 +197,81 @@ export const CFG = {
     },
   },
 
-  // One shot move. The Vagrant has no blade any more: the attack key winds up and lets go, and what
-  // leaves the hand is a bolt of light. `frames` are the wind-up of the throw, `damage` is at full
-  // charge (a half charge does half), and the bolt's own numbers are in `bolt` below. `hitbox` is gone:
-  // a shot is not an arc any more, it is a body that travels and stops on what it meets.
+  // The Vagrant's blade. Attack chains three lights — a cut, a backhand and an overhead that knocks back —
+  // and held past `combat.heavyHold` it becomes the heavy lunge. The special is a spin through everything
+  // round the body, on its own cooldown. `frames` run at `combat.fps`; `hitbox` is the arc in front of the
+  // body that a target has to stand in, `move` the step the body takes into the cut.
+  //
+  // It is a fast game: every cut is out in three to five frames and the body can act again as soon as
+  // the active frames end, so the recovery is only what an idle body waits through — the next press
+  // cancels it.
   moves: {
     vagrant: {
-      shot: {
-        frames: { startup: 4, active: 2, recovery: 11 },
-        damage: 16,
+      light1: {
+        frames: { startup: 3, active: 2, recovery: 7 },
+        damage: 8,
+        hit: 'light',
+        move: { distance: 0.35, ease: 'out' },
+        hitbox: { radius: 2.3, arc: 110 },
+        next: 'light2',
+      },
+      light2: {
+        frames: { startup: 3, active: 2, recovery: 8 },
+        damage: 8,
         hit: 'light',
         move: { distance: 0.25, ease: 'out' },
+        hitbox: { radius: 2.3, arc: 110 },
+        next: 'light3',
+      },
+      light3: {
+        frames: { startup: 5, active: 3, recovery: 12 },
+        damage: 14,
+        hit: 'light',
+        knockback: 0.9,
+        move: { distance: 0.5, ease: 'out' },
+        hitbox: { radius: 2.6, arc: 200 },
+        next: 'light4',
+      },
+      // The finisher: a low spin that takes everything round the body.
+      light4: {
+        frames: { startup: 5, active: 4, recovery: 12 },
+        damage: 16,
+        hit: 'heavy',
+        knockback: 1.1,
+        move: { distance: 0.4, ease: 'out' },
+        hitbox: { radius: 2.5, arc: 360 },
+        next: null,
+      },
+      // A quick kick on the alternate key: little damage, a shove.
+      kick: {
+        frames: { startup: 4, active: 3, recovery: 9 },
+        damage: 5,
+        hit: 'light',
+        knockback: 1.6,
+        move: { distance: 0.2, ease: 'out' },
+        hitbox: { radius: 1.9, arc: 80 },
+        next: null,
+      },
+      heavy: {
+        frames: { startup: 16, active: 4, recovery: 12 },
+        damage: 24,
+        hit: 'heavy',
+        move: { distance: 3, ease: 'in' },
+        hitbox: { radius: 2.6, arc: 120 },
+        next: null,
+      },
+      special: {
+        frames: { startup: 4, active: 7, recovery: 10 },
+        damage: 18,
+        hit: 'heavy',
+        knockback: 1.2,
+        falloff: 0.75,
+        move: { distance: 5, ease: 'out', phasing: true },
+        hitbox: { radius: 1.7, arc: 360 },
+        cooldown: 2.5,
         next: null,
       },
     },
-  },
-
-  // The bolt the shot fires. It is a small emissive core with a halo, it carries a real point light that
-  // has no shadow map, and it stops on the first wall box or dummy it meets. `power` in the move scales
-  // every one of these from `charge.min` at a tapped shot to 1 at a full charge: speed, size, damage and
-  // light all grow together, so a charged shot reads heavier than a quick one in every way that shows.
-  bolt: {
-    speed: 30,
-    life: 1.2,
-    size: 0.07,
-    radius: 0.24,
-    damage: 16,
-    light: 14,
-    lightRange: 7,
-    // How many bolts may carry a light at once. Each one is a real point light in the scene, which every
-    // lit material pays for, so the pool is short: the newest bolts get the lights and the rest are drawn
-    // without, which no eye can catch at 30 m a second.
-    lights: 3,
-    pool: 24,
-    // Where it leaves the body, in metres: the right hand's height, off the middle of the chest.
-    muzzle: { height: 1.24, side: -0.26, forward: 0.42 },
-    // The tracer behind the head, in metres at full charge, and the share of the light a hit flares to
-    // as it lands (2 is twice the bolt's own) before it dies over `flash` seconds.
-    trail: 1.6,
-    flare: 2.4,
-    flash: 0.22,
-    // How many sparks a hit throws at full charge, and whether a bolt that hits a body splits into
-    // fragments that carry on past it.
-    sparks: 18,
-    split: 3,
-    // The camera: `kick` is how far a full-charge shot knocks the frame back from the facing, in metres,
-    // `hit` how hard a landed shot shakes it, and `pull` how far a full charge draws the camera in, as a
-    // share of its distance.
-    kick: 0.22,
-    hit: 0.3,
-    pull: 0.07,
   },
 
   dummies: {
@@ -248,9 +293,9 @@ export const CFG = {
     kit: 'mapctrl_kit.glb',
     characters: ['vagrant', 'warden', 'binder', 'creep'],
     weapons: {
-      // The Vagrant carries nothing: the shot leaves the hand. These are the models a character would be
-      // given later, and only the ones still planned are listed.
-      vagrant: [],
+      // The models a character carries. The Vagrant's blade loads into the right hand when its file is
+      // there (characters/vagrant.js), and the stand-in blade is kept until then.
+      vagrant: ['vagrant_blade'],
       warden: ['warden_hammer', 'warden_shield'],
       binder: ['binder_staff'],
       creep: [],
@@ -269,7 +314,7 @@ export const CFG = {
   // Cel shading. `bands` are the shades the ramp steps through and `count` is how many of them the
   // ramp uses: raising it past three interpolates levels in between, lowering it samples the list.
   // `softness` widens the step between two bands; at 0 the edges are hard, as phase 1 had them.
-  toon: { bands: [0.42, 0.72, 1.0], count: 3, softness: 0 },
+  toon: { bands: [0.3, 0.66, 1.0], count: 3, softness: 0 },
   // The inverted hull: width in pixels, its colour, and whether it is drawn at all.
   outline: { px: 2.5, color: OUTLINE_COLOR, on: true },
 
@@ -281,7 +326,7 @@ export const CFG = {
   // most. One direction, so the lee behind every wall is baked from it when the blades are planted and the
   // shader's own sway is turned onto it: the two cannot disagree about which way the wind blows. `breakScale` is the ceiling: at 1 a blade behind a wall is dead still, which reads
   // as frozen next to its neighbours, so it stops just short of it.
-  wind: { dir: 15, breakScale: 0.92 },
+  wind: { dir: 15, breakScale: 0.92, gust: 1, gustScale: 0.05, gustSpeed: 4 },
 
   // The blade layer over the grass floor and the apron outside the walls. `count` is the number of
   // blades actually placed, split by area between the grass cells and the apron; height and width are
@@ -302,7 +347,102 @@ export const CFG = {
     reach: 0,
     detail: 30,
     receiveShadow: true,
+    // The blade's own ramp, root to tip, plus the accent blades. These used to be the single shade
+    // PALETTE.room.blade with three fixed steps baked into the shader; they are uniforms now, so the
+    // field can be re-tinted live without rebuilding a blade. The defaults are the olive the field has
+    // always been.
+    root: '#222C14',
+    mid: '#46542A',
+    tip: '#7A8538',
+    // Blades that take a second colour, and which colour: the orange and gold in the brief.
+    accent: '#B9772F',
+    accentRatio: 0.03,
   },
+
+  // The hub: the summit courtyard phase 6 builds over the training ground. Every generator reads its
+  // seed, size and density from here, and every one of these is a panel slider, so a look can be tuned
+  // live instead of rebuilt. The summit is the whole world: the portal stands alone in the north with no
+  // wall or gate round it, the path keeps the walkway's route, and nothing is built past the lip.
+  hub: {
+    enabled: true,
+
+    // Task 1. The summit's top: irregular outline, gently uneven outside the buildings, dead level under
+    // them, and a rounded turf lip before the drop. `heightAt` answers for all of it.
+    ground: { seed: 6317, radius: 27, undulation: 0.34, lip: 0.35, lipStart: 0.94, irregular: 0.13, rings: 54, segments: 132 },
+
+    // Task 2. The rock under the lip: the lab's floating-island underside (lab/islandRock.js) built round the
+    // summit's outline — plane-cut blocks, spikes to one tip, soil draped over the top, one mesh and one draw
+    // call. `voxel` is its mesh grain in metres: smaller is finer and dearer. `enabled` off leaves the turf
+    // standing alone.
+    cliff: { seed: 4, voxel: 0.32, depth: 34, enabled: true },
+
+    // The rim (rim.js): the wall of squared stone columns round the lip, between the turf and the rock.
+    rim: { seed: 5153, outset: 0.25, enabled: true },
+
+    // Past the summit (distance.js): the dusk sky's gradient, mist round the base, far islands in the haze.
+    distance: { seed: 7351, islands: 0, kitIslands: 10, mist: 110, clouds: 34, zenith: '#0F1526', horizon: '#33405E', below: '#222B42', mistColour: '#8794B4', enabled: true },
+
+    // How the trees, the bushes and the leaves give to the one wind (CFG.grass.wind, CFG.wind's direction and
+    // gusts): `sway` scales the trunk and limb movement, `flutter` the leaf cards' shake, and `attack` how hard
+    // a swing, a shot or a charge that bends the grass shakes the boughs it passes. All live.
+    wind: { sway: 1, flutter: 1.2, attack: 2 },
+
+    // Task 5. Flowers in the blades. Off by default; when on, they grow in drifts and share the gust.
+    flowers: { seed: 5521, count: 8000, size: 0.5, gold: '#E2B84E', cream: '#EDE8DE', orange: '#DD8A48', pink: '#D8606E', orangeShare: 0.22, pinkShare: 0.16, drift: 7, enabled: true },
+
+    // Task 6. Hero trees: one seed each, limbs forked, sprig cards strung along the outer branches.
+    trees: {
+      seed: 3109, height: 7.2, limbs: 5, spread: 4.1, gnarl: 0.35, clump: 1.9, leaves: 1.5, count: 10, falling: 26,
+      // The panel's five tree colours: darkest leaf, crown body, lit edge, accent leaves, bark. The distant
+      // forest and the leaf litter take them too. A change repaints the plants without rebuilding the rock.
+      colors: { leafDark: '#560C16', leafMid: '#961B22', leafLight: '#CC4428', accent: '#E0692C', bark: '#6E5446' },
+    },
+
+    // Task 7. Bushes on the same leaf system as the trees, 1.6 m at size 1.
+    bushes: {
+      seed: 8807, count: 60, size: 1.45, kit: false, stems: 9, leaves: 0.7,
+      colors: { leafDark: '#5C1424', leafMid: '#932535', leafLight: '#C0583E', accent: '#E8A040', bark: '#806452' },
+    },
+
+    // Task 8. Loose rock on the summit: one big rock with smaller ones round it, sunk into the turf.
+    rocks: { seed: 2213, count: 14, size: 3.1, sink: 0.3 },
+
+    // The shrine round the portal (layout.js, shrine.js): a round flagstone court centred a little south of
+    // the door, the path curving up to it from the south lip (`curve` is how far it swings, in metres), four
+    // ruined wall sections framing the door, and the broken slabs lying round both.
+    shrine: { x: 0, z: -13.2, radius: 3.8, pathWidth: 5.0, curve: 1.6 },
+    overlook: { radius: 3.2, enabled: false },
+    ruins: { seed: 7717, count: 0 },
+    // The one landmark: a broken stone tower over the court's north-east shoulder.
+    landmark: { x: 12.5, z: -16, width: 3.2, height: 9.5, seed: 31, enabled: false },
+    // Grave markers along the path and in a loose field west of it, and the hooded statue watching the path.
+    markers: { seed: 3391, count: 32 },
+    statue: { x: -11.6, z: -1.4, yaw: 1.05, scale: 2.1, enabled: true },
+
+    // Task 11. The path: flagstones on the walkway's route, ragged edges, a wider apron at the gate.
+    path: { seed: 6607, stone: 0.62, gap: 0.06, apron: 8, width: 4.2 },
+
+    // The hub's stone, brass, soil and canopy, on the brief's own targets.
+    colors: {
+      stone: '#1B2030',
+      stoneWarm: '#3C3F52',
+      stoneDark: '#0E111B',
+      trim: '#A56B34',
+      soil: '#2A2419',
+      turf: '#3E4A22',
+      turfWarm: '#6C7230',
+      moss: '#5A6B33',
+      canopy: '#A11B22',
+      canopyWarm: '#D6432A',
+      canopyGold: '#E8702E',
+      canopyShadow: '#2C0B1F',
+      bark: '#3A2E26',
+      mortar: '#2C2E30',
+      flag: '#8A6E5C',
+      flagWarm: '#C59572',
+    },
+  },
+
 
   // The portal in the north wall's gate lane. It goes nowhere for now, but it still stands, flows and
   // collides. It is the kit's own gate arch — `gate_arch` out of assets/mapctrl_kit.glb — scaled up, not
@@ -319,33 +459,42 @@ export const CFG = {
   // ones.
   portal: {
     scale: 3.2,
+    // The door's own bounds and opening, in the units `scale` multiplies. They are the island kit's
+    // portal_frame (island-kit/glb, the reference sheet's portal made in Tripo) at `frameModel.scale`,
+    // measured off the file with island-kit/tools/profile.mjs: the water is built from `profile`, so it
+    // fills the arch the model actually leaves.
     model: {
-      width: 4,
-      height: 2.65,
-      depth: 0.92,
+      width: 3.34,
+      height: 2.95,
+      depth: 0.875,
       opening: {
-        x: 0.15,
-        half: 0.73,
-        spring: 1.84,
-        crown: 2.14,
+        x: 0,
+        half: 0.743,
+        spring: 1.734,
+        crown: 2.391,
         profile: [
-          [-0.73, 1.10], [-0.67, 1.44], [-0.61, 1.80], [-0.55, 1.88], [-0.49, 1.94], [-0.43, 2.00],
-          [-0.37, 2.04], [-0.31, 2.06], [-0.25, 2.10], [-0.19, 2.12], [-0.13, 2.12], [-0.07, 2.14],
-          [-0.01, 2.14], [0.05, 2.14], [0.11, 2.12], [0.17, 2.12], [0.23, 2.10], [0.29, 2.08],
-          [0.35, 2.04], [0.41, 2.00], [0.47, 1.96], [0.53, 1.90], [0.59, 1.80], [0.65, 1.44],
-          [0.71, 1.44],
+          [-0.728, 1.641], [-0.722, 1.703], [-0.703, 1.766], [-0.69, 1.828], [-0.676, 1.891], [-0.655, 1.953],
+          [-0.624, 2.016], [-0.587, 2.078], [-0.545, 2.141], [-0.478, 2.203], [-0.398, 2.266], [-0.273, 2.328],
+          [0, 2.391], [0.135, 2.375], [0.307, 2.312], [0.412, 2.25], [0.49, 2.187], [0.551, 2.125],
+          [0.592, 2.062], [0.628, 2], [0.658, 1.937], [0.676, 1.875], [0.689, 1.812], [0.7, 1.75],
+          [0.716, 1.687],
         ],
       },
     },
-    // Where the door stands in the training ground, and how close a body must be for the prompt. The
-    // opening sits 0.15 m off the model's centre; the door is shifted so the OPENING lands on x, because
-    // the walkway leads to the water, and scaled up half a metre is what that offset would become.
+    // The model the hub stands at the door, its size, and how far it is shifted so its opening lands on x.
+    frameModel: { name: 'portal_frame', scale: 1.05, offsetX: 0.052 },
+    // Where the door stands, at the back of the summit, and how close a body must be for the prompt. The
+    // opening stands on x: the path leads to the water.
     x: 0,
-    z: -7.3,
+    z: -17.5,
+    // Who draws the door's stone: 'kit' clones gate_arch out of the kit, 'hub' leaves it to the hub, which
+    // stands frameModel at the door, with a code arch round the same opening until the file has loaded
+    // (hub/shrine.js). The water and the collision are this footprint's either way.
+    frame: 'hub',
     reach: 6.4,
     // How fast the surface flows, and how hard it is pushed toward white. Both are panel sliders.
     flow: 0.55,
-    brightness: 1,
+    brightness: 0.55,
     // The light the surface throws on the ground in front of it, in candela, and how far it reaches.
     glow: 9,
   },
@@ -361,7 +510,7 @@ export const CFG = {
     factor: 0,
     // Key, ambient and sky at each end. The night values are the room's shipped look; the day ones are
     // a warm sun, a cool sky and a lighter haze.
-    night: { key: '#8FB4FF', keyScale: 1, hemi: '#8899B8', hemiScale: 1, sky: '#0E0F14', brazier: 1 },
+    night: { key: '#FFDDB8', keyScale: 1.1, hemi: '#B4BCD8', hemiScale: 1.15, sky: '#141B2E', brazier: 1 },
     day: { key: '#FFE9C8', keyScale: 2.1, hemi: '#CFE2F5', hemiScale: 1.9, sky: '#7FA6C8', brazier: 0.15 },
     // How far the sun travels from the middle of the field, in metres, and how far north of it: the key
     // light has always come from the north-west, which keeps the shadows falling into the camera.
@@ -387,7 +536,7 @@ export const CFG = {
   // `radius` is the hole's radius as a share of the frame height, `strength` how much of the cover is
   // dropped at its centre, and `near` the distance in metres from the hero inside which cover is left
   // solid: wood a body is touching is wood they are standing beside, not hiding behind.
-  xray: { strength: 0.92, radius: 0.16, near: 1.1 },
+  xray: { strength: 0.92, radius: 0.16, near: 1.1, floor: 0.7 },
 
   // Smoke lying on the ground. It is a VOLUME — a 3D density field marched in the same pass as the
   // haze and the cones (render/passes/atmosphere.js) and composited front to back, so it has
@@ -408,13 +557,11 @@ export const CFG = {
   // the room and a `margin` round it, holding the smoke's mass and its velocity. A push carries the
   // mass and lays what it blows out into a ridge along the edge of the hole; velocity dies over
   // `damp`, is smeared by `viscosity`, the carried smoke eases home over `settle` and the room's
-  // usual cover creeps back over `refill` (all per second). `walk`, `shot` and `wind` scale what a
-  // body, a bolt and a charge each do to it.
-  //
-  // `glow` is how much a bolt lights the smoke it passes, and `glowReach` the radius of that light.
+  // usual cover creeps back over `refill` (all per second). `walk` and `slash` scale what a body moving
+  // through it and a cut each do to it.
   smoke: {
     on: true,
-    density: 0.6,
+    density: 0,
     height: 2.1,
     scale: 0.38,
     vertical: 1.9,
@@ -422,8 +569,6 @@ export const CFG = {
     drift: 0,
     steps: 20,
     colour: '#AEB8C2',
-    glow: 2.5,
-    glowReach: 1.6,
     // How much the clock takes off in sunlight: 0 ignores the hour, 1 lifts it completely at noon, and
     // the starting 0.6 keeps a thin ground haze in the sun and the full bank at night.
     dayScale: 0.6,
@@ -438,8 +583,8 @@ export const CFG = {
       refill: 0.1,
       blur: 2.5,
       walk: 1,
-      shot: 1,
-      wind: 1,
+      // A cut blows the smoke out of its arc.
+      slash: 1,
     },
   },
 
@@ -449,25 +594,25 @@ export const CFG = {
     // texture. Strengths are per emitter; steps is where the march starts and stepFloor is the clamp
     // post.js never drops below (under 12 the cones shimmer).
     shafts: {
-      keyStrength: 0.5,
-      brazierStrength: 0.9,
+      keyStrength: 0,
+      brazierStrength: 0,
       // Measured, not guessed: #CFE0FF was 81% white, so where the beam reaches the floor it lifted all
       // three channels together — a pale wash that bloom then whitened further. This keeps the brightness
       // in blue and puts 43 levels of cool over red.
       keyColor: '#8FB4FF',
-      brazierColor: '#FFE2A8',
+      brazierColor: '#FF9A3C',
       // The north-west corner brazier: the shaft is marched from the same flame its point light is in.
-      brazierPosition: [-9, 1.25, -5.5],
+      brazierPosition: [-3.7, 1.25, -13.9],
       // Half-angles in degrees, so the panel can widen the beam: 7 deg pools a 3 m disc on the floor
       // from the key light 24 m out, 22 deg lifts a soft column from the brazier to the top of the wall.
       keyAngle: 7,
       brazierAngle: 22,
       // Degrees off vertical. 0 is a column straight up, which reads as a lamp on a stick; the lean is
       // spent towards brazierAim, so 32 spills the glow over the dummies instead of over the room centre.
-      brazierTilt: 32,
+      brazierTilt: 20,
       // The floor point the brazier's cone leans towards, as [x, z]. It sits on the dummy line at
       // x = -8.6, which is the only surface the orange is there to light.
-      brazierAim: [-8.6, 0],
+      brazierAim: [-1.6, -11.5],
       // Metres from the emitter. The brazier's stops at the north wall's height rather than fading
       // out in the void above it.
       keyReach: 40,
@@ -488,8 +633,8 @@ export const CFG = {
     // glow, the hero and the dummies spill and the flat floor does not. strength is how much halo lands
     // on the frame, radius how wide it is as a percent of the frame height. Strength 0 drops the pass.
     bloom: {
-      threshold: 0.3,
-      strength: 0.45,
+      threshold: 0.5,
+      strength: 0.15,
       radius: 3,
     },
 
@@ -499,50 +644,51 @@ export const CFG = {
     dof: {
       band: 0.34,
       centre: 0.5,
-      blur: 0.55,
+      blur: 0,
     },
 
     // The grade, and the last pass of the chain. exposure is in stops (0 is neutral) and white
     // balance is two -1..1 axes, temperature warm/cool and tint magenta/green; those three act while
     // the frame is linear. contrast pivots around mid-grey, saturation around luminance, and vignette
-    // and grain are added with the frame already in display space. Vignette 0.35 darkens the corners
-    // by a third and leaves the fighting plane alone; grain 0.03 is about four levels of 255.
+    // and grain are added with the frame already in display space. The shipped grade is the hub
+    // reference's dusk ('Shrine Dusk'): a little over neutral exposure, cool and a touch saturated, a
+    // light vignette and almost no grain.
     grade: {
-      exposure: 0,
-      contrast: 1.05,
-      saturation: 1.05,
-      temperature: 0,
+      exposure: 0.32,
+      contrast: 1.1,
+      saturation: 1.18,
+      temperature: 0.04,
       tint: 0,
-      vignette: 0.35,
-      grain: 0.03,
+      vignette: 0.3,
+      grain: 0.01,
     },
   },
 
   lights: {
-    keyIntensity: 2.0,
-    keyColor: '#CFE0FF',
-    hemiIntensity: 0.65,
+    keyIntensity: 3.1,
+    keyColor: '#FFDDB8',
+    hemiIntensity: 1.0,
     keyPosition: [-11, 18, -12],
     shadowMapSize: 2048,
     // Softness is how coarse the shadow map is: 0 keeps phase 1's 2048, negative sharpens to 4096,
     // positive softens to 512. Coarseness is the lever because three's PCFSoft filter (the one the
     // stage enables) steps its taps by one texel and ignores shadow.radius, so radius alone does nothing.
     shadowSoftness: 0,
-    // A rim light from the far side of the room, aimed at the room centre like the key. Off at spec so
-    // the shipped image is untouched; raise it for the lab presets.
-    rimIntensity: 0,
+    // A rim light from the far side of the room, aimed at the room centre like the key: a cool edge on the
+    // dusk side of every shape, as the hub reference lights them.
+    rimIntensity: 0.8,
     rimColor: '#8FB4FF',
     rimPosition: [11, 12, 10],
     // A real point light in the brazier bowl, so its glow lands on the dummies and the floor instead
     // of hanging in the air as haze alone. Physical units: irradiance falls as 1/d^decay, so 20 is
     // warm at 3 m and gone by the room's middle. Distance caps the reach in metres. One light per
     // corner brazier shares these four values.
-    brazierIntensity: 20,
-    brazierColor: '#FFE2A8',
-    brazierDistance: 18,
+    brazierIntensity: 18,
+    brazierColor: '#FF9A3C',
+    brazierDistance: 9,
     brazierDecay: 1.3,
     // Height of the flame in the bowl, so the light and the kit's brazier piece agree.
-    brazierHeight: 1.25,
+    brazierHeight: 1.8,
   },
 
   colors: {
@@ -569,20 +715,13 @@ export const CFG = {
       oxblood: '#6E2A2E',
     },
 
-    // The bolt the shot fires: a white core inside a halo of the thrower's own team colour, so a shot
-    // reads as theirs. The light it carries takes the team colour too, which is what warms the wall or a
-    // dummy it passes.
-    bolt: {
-      core: '#FFFFFF',
-      // How much of the team colour the halo keeps: 1 is the colour itself, 0 a white glow.
-      halo: 0.85,
-    },
-
     vagrant: {
       tunic: '#2F4A4F',
       wraps: '#E8DCC4',
       leather: '#8A4B2A',
       metal: '#B8925A',
+      // The curved blade: bright steel, so a cut reads against the dusk.
+      steel: '#C9D2DA',
       skin: '#C98F6B',
       hair: '#D9D4CC',
       trousers: '#2B2E33',
@@ -603,13 +742,14 @@ export const CFG = {
       // Only the stand-in frame uses these two: the door itself is the kit's stone.
       stone: '#2B2F36',
       trim: '#3C424B',
-      light: '#DCE8F5',
+      light: '#8FB2FF',
       // The surface, darkest to brightest, in DISPLAY values. The shader converts them to the linear
       // light the chain renders in; writing display numbers straight out put every band above the
       // bloom threshold, so the halo buried the bands and the surface read as one still white shape.
       // Two bands sit under the threshold and the brightest sits over it, which is what lets the crests
       // spill a little while the body of the water keeps its shape.
-      water: ['#3A3F47', '#565D66', '#8A929B', '#E9F1F8'],
+      // As the hub reference's portal: a pale periwinkle body, lavender-white cells and white veins.
+      water: ['#28357E', '#4654AC', '#7E8CD6', '#F2F5FF'],
     },
 
   },
@@ -652,6 +792,7 @@ export const LOOK_RANGES = {
     // Haze is only legible between about 0.03 and 0.08: past 0.08 the far wall merges into the void
     // and the frame goes flat (0.2 is a single flat colour), so the slider stops at the useful end.
     fogDensity: [0, 0.08],
+    fogMax: [0.4, 1],
   },
   // The smoke on the ground: how much of the frame it covers, how tall the layer stands, how big its
   // curls are and how fast it crawls.
@@ -668,32 +809,14 @@ export const LOOK_RANGES = {
     drift: [0, 2],
     dayScale: [0, 1],
     steps: [4, 32],
-    glow: [0, 6],
-    glowReach: [0.4, 5],
     stir: {
       settle: [0.02, 2],
       refill: [0.02, 2],
       // How syrupy the flow is: 0 is thin and quick to smear, 3 holds the shape a push gave it.
       viscosity: [0, 3],
       walk: [0, 3],
-      shot: [0, 3],
-      wind: [0, 3],
+      slash: [0, 3],
     },
-  },
-  // The bolt's flight and its light. Speed in metres a second, size in metres at the core, light in
-  // candela and reach in metres. None of these reach a material: render passes and the bolt system read
-  // them, so a slider can change them while the scene is running.
-  bolt: {
-    speed: [6, 60],
-    size: [0.02, 0.4],
-    light: [0, 60],
-    lightRange: [1, 20],
-    life: [0.2, 4],
-    trail: [0, 5],
-    sparks: [0, 48],
-    kick: [0, 1],
-    hit: [0, 1],
-    pull: [0, 0.3],
   },
   // The drawing buffer's size, as a share of the device pixels the window reports, and the most device
   // pixels per CSS pixel that share is measured against. 0.5 is a quarter of the pixels of 1 and is the
@@ -707,6 +830,8 @@ export const LOOK_RANGES = {
     softness: [0, 1],
     bands: [0, 1],
   },
+  // The one wind's gusts: how much they add, and how fast a patch rolls downwind in metres a second.
+  wind: { gust: [0, 3], gustSpeed: [0.5, 12] },
   // A blade layer that covers the grass cells and the whole apron is a lot of ground: the test page's
   // density over 88 m² is about 630k blades here, so the slider reaches well past the starting 30k.
   // The floors of count and fade are set so the field can never be emptied by accident: below about
@@ -726,11 +851,32 @@ export const LOOK_RANGES = {
     // The room's field has no radial edge: it fills the floor and the apron, and the apron's own rim and
     // the view distance are what end it.
     reach: [0, 120],
+    accentRatio: [0, 0.5],
+  },
+  // The hub's own generators. Each asset's size, seed and density, so a look is tuned live.
+  hub: {
+    ground: { seed: [1, 99999], radius: [20, 40], undulation: [0, 0.8], lip: [0.2, 2], lipStart: [0.6, 0.95], irregular: [0, 0.3] },
+    cliff: { seed: [1, 9999], voxel: [0.25, 0.8], depth: [12, 50] },
+    wind: { sway: [0, 4], flutter: [0, 8], attack: [0, 6] },
+    flowers: { seed: [1, 99999], count: [0, 30000], size: [0.2, 2.5], orangeShare: [0, 0.5], pinkShare: [0, 0.5], drift: [1, 20] },
+    trees: { seed: [1, 99999], height: [3, 14], limbs: [2, 9], spread: [2, 9], gnarl: [0, 1], clump: [0.5, 3], leaves: [0.1, 2], count: [0, 10], falling: [0, 80] },
+    bushes: { seed: [1, 99999], count: [0, 120], size: [0.4, 2.5], stems: [4, 18], leaves: [0.1, 1.5] },
+    rim: { outset: [0, 1] },
+    distance: { islands: [0, 30], kitIslands: [0, 30], mist: [0, 240], clouds: [0, 80] },
+    rocks: { seed: [1, 99999], count: [0, 90], size: [0.3, 5], sink: [0, 1] },
+    statue: { scale: [0.5, 4] },
+    shrine: { radius: [3, 9], pathWidth: [2, 6], curve: [0, 3] },
+    overlook: { radius: [2, 5] },
+    ruins: { seed: [1, 99999], count: [0, 60] },
+    markers: { seed: [1, 99999], count: [0, 60] },
+    landmark: { height: [4, 16], width: [2, 5] },
+    path: { seed: [1, 99999], stone: [0.3, 1.6], gap: [0, 0.25], apron: [0, 16], width: [2, 12] },
   },
   // Seeing yourself behind cover: the hole's size and how much of the cover it takes away.
   xray: {
     strength: [0, 1],
     radius: [0.04, 0.36],
+    floor: [0, 2],
   },
   // The clock: 24 hours around the dial, and a cycle that can run from stopped to four hours a second.
   daynight: {
@@ -762,6 +908,8 @@ export const LOOK_RANGES = {
     // One pair per axis, because the light moves over the room and each axis has its own bounds.
     keyPosition: [[-26, 0], [4, 32], [-26, 0]],
     shadowSoftness: [-0.5, 1],
+    // The one shadow caster's map, in pixels: the lever a low-end machine pulls instead of the whole look.
+    shadowMapSize: [512, 4096],
     hemiIntensity: [0, 3],
     brazierIntensity: [0, 60],
     brazierDistance: [1, 40],
@@ -876,6 +1024,58 @@ export const DEFAULTS = JSON.parse(JSON.stringify(CFG));
 // the dummies, the brazier carries the room, and the outline goes heavy so every subject keeps a
 // silhouette when the surfaces go dark.
 export const LOOK_PRESETS = {
+  // The hub reference (Autumnal Shrine Island Asset Showcase.png): a cool blue dusk, the fires the only
+  // warm light, no smoke on the summit and no blur. Past the look values it also sets the hour, the night
+  // sky, the summit's smoke and the grass's colours, which the reference fixes too.
+  'Shrine Dusk': {
+    toon: { bands: [0.3, 0.66, 1.0], count: 3, softness: 0 },
+    outline: { px: 2.5, color: '#12141A', on: true },
+    lights: {
+      keyIntensity: 2.5,
+      keyColor: '#FFDDB8',
+      keyPosition: [-11, 18, -12],
+      shadowSoftness: 0,
+      hemiIntensity: 1.6,
+      brazierIntensity: 18,
+      brazierColor: '#FF9A3C',
+      brazierDistance: 9,
+      brazierDecay: 1.3,
+      rimIntensity: 0.8,
+      rimColor: '#8FB4FF',
+      rimPosition: [11, 12, 10],
+    },
+    room: { fogColor: '#2B3651', fogDensity: 0.008 },
+    post: {
+      shafts: {
+        keyStrength: 0,
+        brazierStrength: 0,
+        keyColor: '#8FB4FF',
+        brazierColor: '#FF9A3C',
+        brazierPosition: [-3.7, 1.25, -13.9],
+        keyAngle: 7,
+        brazierAngle: 22,
+        brazierTilt: 20,
+        brazierAim: [-1.6, -11.5],
+        keyReach: 40,
+        brazierReach: 4.6,
+        shadow: 0.85,
+        noiseScale: 1.4,
+        noiseSpeed: 0.6,
+        steps: 24,
+      },
+      bloom: { threshold: 0.5, strength: 0.15, radius: 3 },
+      dof: { band: 0.5, centre: 0.5, blur: 0 },
+      grade: { exposure: 0.32, contrast: 1.1, saturation: 1.18, temperature: 0.04, tint: 0, vignette: 0.3, grain: 0.01 },
+    },
+    daynight: {
+      on: false,
+      hours: 21.5,
+      night: { key: '#FFDDB8', keyScale: 1.1, hemi: '#B4BCD8', hemiScale: 1.15, sky: '#141B2E', brazier: 1 },
+    },
+    smoke: { density: 0 },
+    grass: { root: '#222C14', mid: '#46542A', tip: '#7A8538', accent: '#B9772F', accentRatio: 0.05 },
+  },
+
   Bright: {
     toon: { bands: [0.5, 0.78, 1], count: 3, softness: 0.25 },
     outline: { px: 2.2, color: '#1A1D24', on: true },
@@ -900,11 +1100,11 @@ export const LOOK_PRESETS = {
         brazierStrength: 0.8,
         keyColor: '#A9C4FF',
         brazierColor: '#FFC089',
-        brazierPosition: [-9, 1.25, -5.5],
+        brazierPosition: [-3.7, 1.25, -13.9],
         keyAngle: 9,
         brazierAngle: 24,
         brazierTilt: 30,
-        brazierAim: [-8.6, 0],
+        brazierAim: [-1.6, -11.5],
         keyReach: 40,
         brazierReach: 5.2,
         shadow: 0.85,
@@ -942,11 +1142,11 @@ export const LOOK_PRESETS = {
         brazierStrength: 1,
         keyColor: '#7FA6FF',
         brazierColor: '#FF9A4E',
-        brazierPosition: [-9, 1.25, -5.5],
+        brazierPosition: [-3.7, 1.25, -13.9],
         keyAngle: 6,
         brazierAngle: 26,
         brazierTilt: 34,
-        brazierAim: [-8.6, 0],
+        brazierAim: [-1.6, -11.5],
         keyReach: 40,
         brazierReach: 5.4,
         shadow: 0.85,

@@ -151,8 +151,8 @@ export function createSmokeStir({
     active = true;
   }
 
-  // A line of stamps: a bolt's step from where it was to where it is, so a fast one cuts a whole
-  // lane and not a dotted one.
+  // A line of stamps from one point to another, so something fast through the smoke cuts a whole lane
+  // and not a dotted one.
   function line({ ax, az, bx, bz, radius = 0.4, drag = 0, clear = 0 }) {
     const length = Math.hypot(bx - ax, bz - az);
     if (length < 1e-4) return;
@@ -296,18 +296,13 @@ export function createSmokeStir({
   };
 }
 
-// The one grid the page shares: the hero, the bolts and the wind stamp into it, and the atmosphere
-// pass uploads it. Built on first use, after the saved settings are restored.
+// The one grid the page shares: the hero and the blade stamp into it, and the atmosphere pass uploads it.
+// Built on first use, after the saved settings are restored.
 let shared = null;
 export function smokeStir() {
   if (!shared) shared = createSmokeStir();
   return shared;
 }
-
-// The lights that glow in the smoke this frame — each bolt in flight and each hit's flash — as world
-// points with an intensity (1 is a full-charge bolt) and a colour. The bolts write it, the pass reads it.
-export const SMOKE_LIGHTS = 4;
-export const smokeLights = Array.from({ length: SMOKE_LIGHTS }, () => ({ x: 0, y: 0, z: 0, power: 0, r: 1, g: 1, b: 1 }));
 
 // A body moving through the smoke at (vx, vz) metres a second: it shoves the smoke ahead and aside,
 // drags some along behind, and its own volume keeps a hole round it that a walk turns into a lane.
@@ -329,17 +324,27 @@ export function stirWalk(stir, { x, z, vx, vz, dt, scale = 1 }) {
   });
 }
 
-// A charge at `charge` (0..1) round a body: the smoke is swirled round the feet and pushed back from
-// them. `scale` is CFG.smoke.stir.wind.
-export function stirCharge(stir, { x, z, charge, dt, scale = 1 }) {
-  if (scale <= 0 || dt <= 0 || charge <= 0) return;
-  stir.stamp({
-    x,
-    z,
-    radius: 1.6 + 2.6 * charge,
-    out: 3 * charge * scale * dt,
-    swirl: 9 * charge * scale * dt,
-    // A held charge blows the floor clear round the body: about half of it gone in a second at full.
-    clear: (1 - Math.exp(-3 * charge * dt)) * Math.min(1, scale),
-  });
+// A cut through the smoke: the arc in front of the body (its `radius` in metres and `arc` in degrees, as
+// the move's hitbox) is blown outward from the body, and the middle of it cleared, in one go at the
+// move's active frame. Stamped as a fan of discs along the arc, so a narrow cut leaves a wedge and the
+// spin a ring. `scale` is CFG.smoke.stir.slash.
+export function stirSlash(stir, { x, z, facing, radius, arc, strength = 1, scale = 1 }) {
+  if (scale <= 0 || radius <= 0) return;
+  const span = (Math.min(360, arc) * Math.PI) / 180;
+  const count = Math.max(1, Math.round(span / 0.45));
+  const reach = radius * 0.6;
+  for (let i = 0; i < count; i += 1) {
+    const a = facing + (count === 1 ? 0 : (i / (count - 1) - 0.5) * span);
+    const dx = Math.sin(a);
+    const dz = Math.cos(a);
+    stir.stamp({
+      x: x + dx * reach,
+      z: z + dz * reach,
+      radius: radius * 0.55,
+      out: 0.9 * strength * scale,
+      alongX: dx * 1.6 * strength * scale,
+      alongZ: dz * 1.6 * strength * scale,
+      clear: Math.min(1, 0.45 * strength * scale),
+    });
+  }
 }

@@ -18,6 +18,8 @@ import { createPortal } from './portal.js';
 import { setRoomCollision } from './collide.js';
 import { sampleBlades } from './grassPatch.js';
 import { windBlockers } from './wind.js';
+import { useHubWind } from './hub/windlink.js';
+import { heightAt } from './hub/groundShape.js';
 
 export function createWorlds({ scene, rooms, grass, dummies }) {
   const portal = createPortal({
@@ -68,6 +70,10 @@ export function createWorlds({ scene, rooms, grass, dummies }) {
 
   setRoomCollision(roomCollision());
   grass.use(ROOM_REGION);
+  // The hub's materials — the trees, the bushes, the cards, the banners, the petals, the smoke — read the
+  // blade layer's own gust field. One field, handed over once, so a gust that rolls across the grass rolls
+  // through the trees in the same instant.
+  useHubWind(grass);
 
   return {
     portal,
@@ -80,9 +86,11 @@ export function createWorlds({ scene, rooms, grass, dummies }) {
     obstacles() {
       return dummies.colliders;
     },
-    // The feet on the ground. One room, one floor, flat at zero.
-    groundAt() {
-      return 0;
+    // The feet on the ground: the summit's own surface, rolling where it rolls and level on the stones.
+    // Without the hub it is the one flat floor at zero.
+    groundAt(x, z) {
+      if (CFG.hub?.enabled === false) return 0;
+      return heightAt(x, z) ?? 0;
     },
   };
 }

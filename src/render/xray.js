@@ -13,8 +13,11 @@
 //   - the order: the fragment has to be nearer the camera than the hero, or it is ground or wood behind
 //     them and stays solid.
 //
-// And one test in view space: wood closer to the body than CFG.xray.near metres is wood they are standing
-// beside, not hiding behind, so it is left alone.
+// And two more: wood closer to the body than CFG.xray.near metres is wood they are standing beside, not
+// hiding behind, so it is left alone; and nothing lower than CFG.xray.floor above the hero's feet is cover.
+// The camera looks down on the body, so the paving, the flowers and the low stones just in front of the
+// feet are nearer the lens than the chest — without the floor test the ground round the hero was
+// screen-doored all the time, and the hero always looked hidden.
 //
 // The materials it patches are the room's props and its nature, cloned in kitRoom.js so the walls and
 // pillars — cut from the same kit and sharing the same materials — keep their own look.
@@ -30,6 +33,10 @@ const xrayUniforms = {
   uXrayRadius: { value: 0 },
   uXrayAmount: { value: 0 },
   uXrayNear: { value: CFG.xray.near },
+  // The camera's world-up row, so a fragment can find its own height, and the height under which nothing
+  // counts as cover: the hero's feet plus CFG.xray.floor.
+  uXrayUp: { value: new THREE.Vector4(0, 1, 0, 0) },
+  uXrayFloor: { value: -1e6 },
 };
 
 // One patch per material, however many meshes share it: the program is compiled once and every instance
@@ -45,6 +52,8 @@ uniform vec3 uXrayView;
 uniform float uXrayRadius;
 uniform float uXrayAmount;
 uniform float uXrayNear;
+uniform vec4 uXrayUp;
+uniform float uXrayFloor;
 varying vec3 vXrayView;
 // A 2×2 ordered dither: 0.125, 0.375, 0.625, 0.875 by pixel parity. Ordered rather than random, so the
 // mesh is stable from frame to frame instead of crawling over the bark.
@@ -59,7 +68,8 @@ if ( uXrayAmount > 0.0 ) {
   float xrayOut = distance( gl_FragCoord.xy, uXrayFocus.xy );
   float xrayHole = 1.0 - smoothstep( uXrayRadius * 0.55, uXrayRadius, xrayOut );
   if ( xrayHole > 0.0 && gl_FragCoord.z < uXrayFocus.z
-       && distance( vXrayView, uXrayView ) > uXrayNear ) {
+       && distance( vXrayView, uXrayView ) > uXrayNear
+       && dot( uXrayUp, vec4( vXrayView, 1.0 ) ) > uXrayFloor ) {
     if ( xrayDither( gl_FragCoord.xy ) < uXrayAmount * xrayHole ) discard;
   }
 }
@@ -77,9 +87,14 @@ export function xrayMaterial(material) {
     shader.uniforms.uXrayRadius = xrayUniforms.uXrayRadius;
     shader.uniforms.uXrayAmount = xrayUniforms.uXrayAmount;
     shader.uniforms.uXrayNear = xrayUniforms.uXrayNear;
+    shader.uniforms.uXrayUp = xrayUniforms.uXrayUp;
+    shader.uniforms.uXrayFloor = xrayUniforms.uXrayFloor;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vXrayView;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\n  vXrayView = mvPosition.xyz;');
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vXrayView = mvPosition.xyz;')
+      // A material that replaces project_vertex itself (the hub's leaf cards billboard the quad) has no
+      // include left to hang the varying on: the fog stage runs after mvPosition is final, so it goes there.
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  vXrayView = mvPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>${FRAGMENT_COMMON}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>${FRAGMENT_DISCARD}`);
@@ -88,6 +103,18 @@ export function xrayMaterial(material) {
   // materials that differ only in their own onBeforeCompile would share a program.
   material.customProgramCacheKey = () => `xray|${typeof base === 'function' ? base.toString() : ''}`;
   material.needsUpdate = true;
+  return material;
+}
+
+// The same see-through for a hand-written ShaderMaterial (the portal's water), which has none of three's
+// shader chunks to hang the patch on: its vertex shader has to declare `varying vec3 vXrayView;` and set it
+// to the view-space position, and its fragment shader has to start main() with `xrayClip();`. So the door's
+// water thins out with the arch it stands in, rather than staying solid where the stone has gone.
+export const XRAY_SHADER_FRAGMENT = `${FRAGMENT_COMMON}
+void xrayClip() {${FRAGMENT_DISCARD}}
+`;
+export function xrayShaderMaterial(material) {
+  Object.assign(material.uniforms, xrayUniforms);
   return material;
 }
 
@@ -102,7 +129,10 @@ export function xraySync(camera, point, renderer, height = 1.05) {
     return;
   }
   xrayWorld.set(point.x, (point.y ?? 0) + height, point.z);
+  xrayUniforms.uXrayFloor.value = (point.y ?? 0) + (Number(CFG.xray.floor) || 0);
   camera.updateMatrixWorld();
+  const m = camera.matrixWorld.elements;
+  xrayUniforms.uXrayUp.value.set(m[1], m[5], m[9], m[13]);
   const inverse = camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   xrayUniforms.uXrayView.value.copy(xrayWorld).applyMatrix4(inverse);
   // A body behind the camera has no place on screen, and a projection of it is a point mirrored through

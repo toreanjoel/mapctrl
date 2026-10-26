@@ -7,7 +7,13 @@
 import * as THREE from 'three';
 import { CFG } from '../../config.js';
 import { SMOKE_MASS, SMOKE_SCALE, SMOKE_TOP, smokeDensity, smokeErode } from '../smokePlan.js';
-import { SMOKE_LIGHTS, smokeLights, smokeStir } from '../smokeStir.js';
+import { smokeStir } from '../smokeStir.js';
+import { SMOKE_EDGE_SAMPLES, smokeEdge } from '../smokeEdge.js';
+
+// How far inside the summit's outline the smoke starts thinning, and where it is gone: it ends on the
+// turf, short of the lip, instead of lying out over the drop.
+const SMOKE_EDGE_FADE = 3.0;
+const SMOKE_EDGE_INSET = 0.6;
 
 export const atmosphereVertex = /* glsl */ `
   varying vec2 vUv;
@@ -52,6 +58,7 @@ export const atmosphereFragment = /* glsl */ `
   uniform vec3 fogColor;
   uniform float fogNear;
   uniform float fogFar;
+  uniform float fogMax;
   uniform float cameraNear;
   uniform float cameraFar;
   uniform mat4 cameraProjectionInverse;
@@ -103,11 +110,9 @@ export const atmosphereFragment = /* glsl */ `
   uniform sampler2D smokeStir;
   uniform vec4 smokeStirBox;
   uniform float smokeStirReach;
-  // The bolts and their hits, glowing in the smoke they cross: world point and power, and colour.
-  uniform vec4 smokeLight[ ${SMOKE_LIGHTS} ];
-  uniform vec3 smokeLightColor[ ${SMOKE_LIGHTS} ];
-  uniform float smokeGlow;
-  uniform float smokeGlowReach;
+  // The platform's outline as radii round the centre (render/smokeEdge.js), and 1 once one is set.
+  uniform float smokeEdge[ ${SMOKE_EDGE_SAMPLES} ];
+  uniform float smokeEdgeOn;
 
   varying vec2 vUv;
 
@@ -185,9 +190,21 @@ export const atmosphereFragment = /* glsl */ `
   // from and how much mass is still standing there; the field's low end is cut away so what is left
   // is billows with gaps between them, overhangs and thin edges; and the lid rolls with the same
   // field, so the top of the bank is a surface rather than a plane.
+  // 1 on the platform, 0 past it: the outline read at this bearing, between its two nearest samples.
+  float atmosphereSmokeEdge(vec2 xz) {
+    if (smokeEdgeOn <= 0.0) return 1.0;
+    float at = fract(atan(xz.y, xz.x) / 6.2831853) * ${SMOKE_EDGE_SAMPLES.toFixed(1)};
+    int i0 = int(floor(at)) % ${SMOKE_EDGE_SAMPLES};
+    int i1 = (i0 + 1) % ${SMOKE_EDGE_SAMPLES};
+    float edge = mix(smokeEdge[i0], smokeEdge[i1], fract(at)) - ${SMOKE_EDGE_INSET.toFixed(2)};
+    return 1.0 - smoothstep(edge - ${SMOKE_EDGE_FADE.toFixed(2)}, edge, length(xz));
+  }
+
   float atmosphereSmoke(vec3 world) {
     float lift = max(world.y, 0.0);
     if (lift > smokeHeight * ${SMOKE_TOP.toFixed(2)}) return 0.0;
+    float onPlatform = atmosphereSmokeEdge(world.xz);
+    if (onPlatform <= 0.0) return 0.0;
     vec4 stir = texture2D(smokeStir, (world.xz - smokeStirBox.xy) / smokeStirBox.zw);
     vec2 carried = (stir.rg * 2.0 - 1.0) * smokeStirReach;
     vec3 p = vec3(world.x - carried.x, lift * smokeVertical, world.z - carried.y) * smokeScale;
@@ -198,19 +215,7 @@ export const atmosphereFragment = /* glsl */ `
     if (shaped <= 0.0) return 0.0;
     float top = smokeHeight * (0.35 + 1.25 * n);
     float lid = 1.0 - smoothstep(top * 0.55, top, lift);
-    return shaped * 1.7 * lid * stir.b * ${SMOKE_MASS.toFixed(1)};
-  }
-
-  // The light the bolts throw into the smoke at a point: each one a soft ball of its own colour.
-  vec3 atmosphereSmokeLight(vec3 world) {
-    vec3 sum = vec3(0.0);
-    for (int i = 0; i < ${SMOKE_LIGHTS}; i++) {
-      vec4 light = smokeLight[i];
-      if (light.w <= 0.0) continue;
-      vec3 delta = world - light.xyz;
-      sum += smokeLightColor[i] * light.w * exp(-dot(delta, delta) / (smokeGlowReach * smokeGlowReach));
-    }
-    return sum;
+    return shaped * 1.7 * lid * stir.b * ${SMOKE_MASS.toFixed(1)} * onPlatform;
   }
 
   // Whether the key light reaches this point of the beam, as 0 or 1. The shadow map holds depth packed
@@ -238,7 +243,10 @@ export const atmosphereFragment = /* glsl */ `
     float span = depth < 1.0 ? atmosphereViewDepth(depth) : ATMOSPHERE_SKY_REACH;
     // Zero density leaves near and far equal, and no fog at all. The background keeps stage.js's colour.
     if (depth < 1.0 && fogFar > fogNear) {
-      fog = clamp((span - fogNear) / max(fogFar - fogNear, 0.001), 0.0, 1.0);
+      // Exponential past the near edge and capped under 1: a straight ramp hit full fog at twice the near
+      // distance, so everything past the summit's lip — ledge, valley, ridge — came out one flat colour and
+      // there was no telling near from far. This keeps thickening with distance and never quite closes.
+      fog = fogMax * (1.0 - exp(-max(span - fogNear, 0.0) / max(fogFar - fogNear, 0.001)));
     }
     vec3 result = mix(color.rgb, fogColor, fog);
 
@@ -313,7 +321,6 @@ export const atmosphereFragment = /* glsl */ `
           float shade = mix(1.2, 0.62, clamp(here, 0.0, 1.0));
           shade *= mix(0.78, 1.14, clamp(at.y / max(smokeHeight, 0.001), 0.0, 1.0));
           vec3 lit = smokeColor * shade;
-          if (smokeGlow > 0.0) lit += atmosphereSmokeLight(at) * smokeGlow * 0.35;
           acc += lit * alpha * trans;
           trans *= 1.0 - alpha;
         }
@@ -341,10 +348,16 @@ export function atmosphereFogRange(density) {
 }
 
 // The shader's fog factor, in JavaScript: the checks and the panel read it without a GL context.
-export function atmosphereFogAmount(distance, density) {
+export function atmosphereFogAmount(distance, density, cap = atmosphereFogCap()) {
   const { near, far } = atmosphereFogRange(density);
   if (!(far > near)) return 0;
-  return Math.min(1, Math.max(0, (distance - near) / (far - near)));
+  return cap * (1 - Math.exp(-Math.max(0, distance - near) / (far - near)));
+}
+
+// The most the fog ever covers: past it, the farthest ridge still shows through as a shape.
+export function atmosphereFogCap() {
+  const value = Number(CFG.room.fogMax);
+  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.9;
 }
 
 // A world point in the camera's space, where the shader marches. A camera matrix is a rotation plus a
@@ -476,6 +489,7 @@ export function createAtmospherePass() {
     fogColor: { value: new THREE.Color(CFG.room.fogColor) },
     fogNear: { value: 0 },
     fogFar: { value: 1 },
+    fogMax: { value: 0.9 },
     cameraNear: { value: 0.1 },
     cameraFar: { value: 400 },
     cameraProjectionInverse: { value: new THREE.Matrix4() },
@@ -511,10 +525,9 @@ export function createAtmospherePass() {
     smokeStir: { value: null },
     smokeStirBox: { value: new THREE.Vector4(0, 0, 1, 1) },
     smokeStirReach: { value: 3 },
-    smokeLight: { value: Array.from({ length: SMOKE_LIGHTS }, () => new THREE.Vector4()) },
-    smokeLightColor: { value: Array.from({ length: SMOKE_LIGHTS }, () => new THREE.Color()) },
-    smokeGlow: { value: 1 },
-    smokeGlowReach: { value: 1.6 },
+    // The same array the hub writes into, so a rebuilt outline needs no upload step here.
+    smokeEdge: { value: smokeEdge.radii },
+    smokeEdgeOn: { value: 0 },
   };
 
   // The stir grid as a texture: bytes, filtered, so a quarter-metre grid reads as a smooth field.
@@ -597,6 +610,7 @@ export function createAtmospherePass() {
     const range = atmosphereFogRange(CFG.room.fogDensity);
     uniforms.fogNear.value = range.near;
     uniforms.fogFar.value = range.far;
+    uniforms.fogMax.value = atmosphereFogCap();
     uniforms.fogColor.value.set(CFG.room.fogColor);
     uniforms.time.value = time;
 
@@ -624,9 +638,8 @@ export function createAtmospherePass() {
     uniforms.smokeDrift.value = Number(smoke.drift) || 0;
     uniforms.smokeColor.value.set(smoke.colour || '#AEB8C2');
     uniforms.smokeSteps.value = Math.min(SMOKE_MAX_STEPS, Math.max(0, Math.round(Number(smoke.steps) || 0)));
-    uniforms.smokeGlow.value = Math.max(0, Number(smoke.glow) || 0);
-    uniforms.smokeGlowReach.value = Math.max(0.2, Number(smoke.glowReach) || 1.6);
     uniforms.smokeStirReach.value = stir.reach;
+    uniforms.smokeEdgeOn.value = smokeEdge.on;
     // The grid is uploaded while it is moving, and once more as it comes to rest so the last frame of
     // settling is not left standing.
     if (stir.active || stirLive) {
@@ -634,11 +647,6 @@ export function createAtmospherePass() {
       stirTexture.needsUpdate = true;
     }
     stirLive = stir.active;
-    for (let i = 0; i < SMOKE_LIGHTS; i += 1) {
-      const light = smokeLights[i];
-      uniforms.smokeLight.value[i].set(light.x, light.y, light.z, Math.max(0, light.power));
-      uniforms.smokeLightColor.value[i].setRGB(light.r, light.g, light.b);
-    }
 
     // No shadow map yet (the first frame, or a light without castShadow) means nothing blocks a
     // beam; the pass stays on rather than vanishing.

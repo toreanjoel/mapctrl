@@ -66,8 +66,15 @@ export function createPresets({ refresh }) {
     return BUILT_IN.includes(name);
   }
 
+  // A preset is a look, not a layout: where the portal stands is the map's, so an older preset that saved
+  // the door somewhere else does not carry it there.
   function apply(data) {
-    merge(CFG, clone(data));
+    const look = clone(data);
+    if (look.portal) {
+      delete look.portal.x;
+      delete look.portal.z;
+    }
+    merge(CFG, look);
     refresh();
     flush();
   }

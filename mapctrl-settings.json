@@ -20,8 +20,9 @@
     "archWidth": 4,
     "pillarSize": 1,
     "pillarHeight": 2,
-    "fogColor": "#52617a",
-    "fogDensity": 0.056,
+    "fogColor": "#566995",
+    "fogDensity": 0.012,
+    "fogMax": 0.59,
     "mode": "kit",
     "kitPieces": 20,
     "pillars": [
@@ -99,51 +100,78 @@
   ],
   "vagrant": {
     "health": 80,
-    "height": 1.8,
-    "radius": 0.4,
-    "runSpeed": 7,
-    "walkSpeed": 3.6,
-    "accelTime": 0.08,
-    "decelTime": 0.08,
-    "turnRate": 10,
+    "height": 2.3,
+    "radius": 0.5,
+    "runSpeed": 7.7,
+    "walkSpeed": 4.4,
+    "accelTime": 0.26,
+    "decelTime": 0.03,
+    "turnRate": 11.5,
     "roll": {
       "distance": 3.8,
       "time": 0.42,
       "invuln": 0.3,
-      "cooldown": 0.45,
+      "cooldown": 0.25,
       "wishMemory": 0.2
-    }
-  },
-  "gun": {
-    "interval": 0.33,
-    "mag": 20,
-    "reload": 0.75,
-    "damage": 8,
-    "spread": 1.9,
-    "speed": 27,
-    "range": 23,
-    "size": 0.105,
-    "hitRadius": 0.21,
-    "pierce": 1,
-    "impact": 2.2,
-    "knockback": 0.44,
-    "pool": 48,
-    "kick": 0.035,
-    "shake": 0.035,
-    "muzzle": {
-      "height": 1.42,
-      "side": -0.26,
-      "forward": 1.12
+    },
+    "blade": {
+      "length": 0.95,
+      "grip": 0.1,
+      "flip": false,
+      "edge": -1,
+      "roll": 0
+    },
+    "model": {
+      "clipFiles": [
+        "standing idle.fbx",
+        "standing walk forward.fbx",
+        "standing run forward.fbx",
+        "standing melee attack horizontal.fbx",
+        "standing melee attack backhand.fbx",
+        "standing melee attack downward.fbx",
+        "standing melee run jump attack.fbx",
+        "standing melee attack 360 high.fbx",
+        "standing react large gut.fbx",
+        "sprinting forward roll.fbx",
+        "unarmed run forward.fbx",
+        "standing melee attack 360 low.fbx",
+        "standing melee attack kick ver. 1.fbx"
+      ],
+      "clips": {
+        "idle": "standing_idle",
+        "walk": "standing_walk_forward",
+        "run": "standing_run_forward",
+        "sprint": "unarmed_run_forward",
+        "light1": "standing_melee_attack_horizontal",
+        "light2": "standing_melee_attack_backhand",
+        "light3": "standing_melee_attack_downward",
+        "heavy": "standing_melee_run_jump_attack",
+        "special": "standing_melee_attack_360_high",
+        "roll": [
+          "sprinting_forward_roll",
+          "roll"
+        ],
+        "light4": "standing_melee_attack_360_low",
+        "kick": "standing_melee_attack_kick_ver_1"
+      },
+      "runRate": 1.35,
+      "attackRate": 3.2,
+      "rollRate": 2.4,
+      "legsIn": 0,
+      "step": {
+        "radius": 0.75,
+        "strength": 1.55
+      }
     }
   },
   "input": {
-    "buffer": 0.15,
+    "buffer": 0.03,
     "deadzone": 0.18,
     "sprintStick": 0.85
   },
   "aim": {
     "assist": 0,
-    "faceCursor": true,
+    "faceCursor": false,
     "dashTowardCursor": false,
     "soft": {
       "cone": 60,
@@ -158,18 +186,14 @@
   "combat": {
     "fps": 60,
     "attacksEnabled": true,
-    "charge": {
-      "time": 3,
-      "min": 0.55,
-      "slow": 0.21
-    },
+    "heavyHold": 0.65,
     "comboWindow": 0.35,
     "attackMove": 1,
     "hitstopScale": 1,
     "shakeScale": 1.95,
     "knockbackScale": 1,
     "damageNumbers": true,
-    "hitboxDisplay": true,
+    "hitboxDisplay": false,
     "hitboxColor": "#D8D8D8",
     "shakeAmplitude": 0.5,
     "traumaDecay": 1.5,
@@ -185,12 +209,6 @@
         "shake": 0.35,
         "knockback": 2,
         "flash": 3
-      },
-      "gun": {
-        "hitstop": 0,
-        "shake": 0.02,
-        "knockback": 0.2,
-        "flash": 7
       }
     },
     "hitFlash": "#FF5FA8",
@@ -218,7 +236,7 @@
     "dust": {
       "enabled": true,
       "color": "#CFC9BC",
-      "opacity": 0.41,
+      "opacity": 0.37,
       "life": 0.55,
       "size": 0.4,
       "height": 0.1,
@@ -241,45 +259,140 @@
   },
   "moves": {
     "vagrant": {
-      "shot": {
+      "light1": {
         "frames": {
-          "startup": 0,
-          "active": 4,
-          "recovery": 0
+          "startup": 3,
+          "active": 2,
+          "recovery": 7
         },
-        "damage": 51,
+        "damage": 8,
         "hit": "light",
         "move": {
-          "distance": 0.3,
+          "distance": 0,
           "ease": "out"
         },
+        "hitbox": {
+          "radius": 2.3,
+          "arc": 110
+        },
+        "next": "light2"
+      },
+      "light2": {
+        "frames": {
+          "startup": 3,
+          "active": 2,
+          "recovery": 8
+        },
+        "damage": 8,
+        "hit": "light",
+        "move": {
+          "distance": 0,
+          "ease": "out"
+        },
+        "hitbox": {
+          "radius": 2.3,
+          "arc": 110
+        },
+        "next": "light3"
+      },
+      "light3": {
+        "frames": {
+          "startup": 5,
+          "active": 3,
+          "recovery": 12
+        },
+        "damage": 14,
+        "hit": "light",
+        "knockback": 0.9,
+        "move": {
+          "distance": 0,
+          "ease": "out"
+        },
+        "hitbox": {
+          "radius": 2.6,
+          "arc": 200
+        },
+        "next": "light4"
+      },
+      "light4": {
+        "frames": {
+          "startup": 5,
+          "active": 4,
+          "recovery": 12
+        },
+        "damage": 16,
+        "hit": "heavy",
+        "knockback": 1.1,
+        "move": {
+          "distance": 0.4,
+          "ease": "out"
+        },
+        "hitbox": {
+          "radius": 2.5,
+          "arc": 360
+        },
+        "next": null
+      },
+      "kick": {
+        "frames": {
+          "startup": 4,
+          "active": 3,
+          "recovery": 9
+        },
+        "damage": 5,
+        "hit": "light",
+        "knockback": 1.6,
+        "move": {
+          "distance": 0.2,
+          "ease": "out"
+        },
+        "hitbox": {
+          "radius": 1.9,
+          "arc": 80
+        },
+        "next": null
+      },
+      "heavy": {
+        "frames": {
+          "startup": 6,
+          "active": 4,
+          "recovery": 12
+        },
+        "damage": 24,
+        "hit": "heavy",
+        "move": {
+          "distance": 3,
+          "ease": "in"
+        },
+        "hitbox": {
+          "radius": 1.8,
+          "arc": 120
+        },
+        "next": null
+      },
+      "special": {
+        "frames": {
+          "startup": 4,
+          "active": 7,
+          "recovery": 10
+        },
+        "damage": 18,
+        "hit": "heavy",
+        "knockback": 1.2,
+        "falloff": 0.75,
+        "move": {
+          "distance": 5,
+          "ease": "out",
+          "phasing": true
+        },
+        "hitbox": {
+          "radius": 1.7,
+          "arc": 360
+        },
+        "cooldown": 2.5,
         "next": null
       }
     }
-  },
-  "bolt": {
-    "speed": 27,
-    "life": 1.95,
-    "size": 0.12,
-    "radius": 0.24,
-    "damage": 16,
-    "light": 60,
-    "lightRange": 20,
-    "lights": 3,
-    "pool": 24,
-    "muzzle": {
-      "height": 1.24,
-      "side": -0.26,
-      "forward": 0.42
-    },
-    "trail": 3.05,
-    "flare": 2.4,
-    "flash": 0.22,
-    "sparks": 48,
-    "split": 3,
-    "kick": 0.69,
-    "hit": 0.94,
-    "pull": 0.255
   },
   "dummies": {
     "radius": 0.35,
@@ -329,42 +442,202 @@
     }
   },
   "render": {
-    "scale": 0.65,
-    "ratioCap": 1,
+    "scale": 0.9,
+    "ratioCap": 0.75,
     "samples": 2,
     "shaftsHalf": false
   },
   "toon": {
     "bands": [
-      0.63,
-      0.59,
-      0.46
+      0.56,
+      0.34,
+      0.8
     ],
     "count": 3,
-    "softness": 0
+    "softness": 0.44
   },
   "outline": {
-    "px": 2.9,
+    "px": 2.3,
     "color": "#1c1c1c",
     "on": true
   },
   "floor": {
-    "metres": 2
+    "metres": 2.8
   },
   "wind": {
     "dir": 15,
-    "breakScale": 0.92
+    "breakScale": 0.92,
+    "gust": 0.4,
+    "gustScale": 0.05,
+    "gustSpeed": 1.7
   },
   "grass": {
-    "count": 313000,
-    "height": 0.69,
-    "width": 0.3,
-    "wind": 0.35,
+    "count": 330000,
+    "height": 0.35,
+    "width": 0.22,
+    "wind": 1.1,
     "chunk": 4,
     "fade": 44,
     "reach": 0,
-    "detail": 69,
-    "receiveShadow": true
+    "detail": 58,
+    "receiveShadow": true,
+    "root": "#657e63",
+    "mid": "#5e5240",
+    "tip": "#1e6226",
+    "accent": "#37202d",
+    "accentRatio": 0.24
+  },
+  "hub": {
+    "enabled": true,
+    "ground": {
+      "seed": 6317,
+      "radius": 26.5,
+      "undulation": 0.34,
+      "lip": 0.9,
+      "lipStart": 0.86,
+      "irregular": 0.13,
+      "rings": 54,
+      "segments": 132
+    },
+    "cliff": {
+      "seed": 4,
+      "voxel": 0.32,
+      "depth": 34,
+      "enabled": true
+    },
+    "rim": {
+      "seed": 5153,
+      "outset": 0.25,
+      "enabled": true
+    },
+    "distance": {
+      "seed": 7351,
+      "islands": 0,
+      "kitIslands": 23,
+      "mist": 0,
+      "clouds": 4,
+      "zenith": "#0F1526",
+      "horizon": "#33405E",
+      "below": "#222B42",
+      "mistColour": "#8794B4",
+      "enabled": false
+    },
+    "wind": {
+      "sway": 1,
+      "flutter": 1.2,
+      "attack": 2
+    },
+    "flowers": {
+      "seed": 5521,
+      "count": 1850,
+      "size": 0.35,
+      "gold": "#E2B84E",
+      "cream": "#EDE8DE",
+      "orange": "#DD8A48",
+      "pink": "#D8606E",
+      "orangeShare": 0.22,
+      "pinkShare": 0.16,
+      "drift": 7,
+      "enabled": false
+    },
+    "trees": {
+      "seed": 3109,
+      "height": 7.2,
+      "limbs": 5,
+      "spread": 4.6,
+      "gnarl": 0.35,
+      "clump": 1.5,
+      "leaves": 1,
+      "count": 10,
+      "falling": 26,
+      "colors": {
+        "leafDark": "#560C16",
+        "leafMid": "#961B22",
+        "leafLight": "#CC4428",
+        "accent": "#E0692C",
+        "bark": "#6E5446"
+      }
+    },
+    "bushes": {
+      "seed": 8807,
+      "count": 60,
+      "size": 1.45,
+      "kit": false,
+      "stems": 9,
+      "leaves": 0.7,
+      "colors": {
+        "leafDark": "#5C1424",
+        "leafMid": "#932535",
+        "leafLight": "#C0583E",
+        "accent": "#E8A040",
+        "bark": "#806452"
+      }
+    },
+    "rocks": {
+      "seed": 2213,
+      "count": 14,
+      "size": 1.3,
+      "sink": 0.35
+    },
+    "shrine": {
+      "x": 0,
+      "z": -13.2,
+      "radius": 3.8,
+      "pathWidth": 5,
+      "curve": 1.6
+    },
+    "overlook": {
+      "radius": 3.2,
+      "enabled": false
+    },
+    "ruins": {
+      "seed": 7717,
+      "count": 0
+    },
+    "landmark": {
+      "x": 12.5,
+      "z": -16,
+      "width": 3.2,
+      "height": 9.5,
+      "seed": 31,
+      "enabled": true
+    },
+    "markers": {
+      "seed": 3391,
+      "count": 32
+    },
+    "statue": {
+      "x": -11.6,
+      "z": -1.4,
+      "yaw": 1.05,
+      "scale": 2.1,
+      "enabled": true
+    },
+    "path": {
+      "seed": 6607,
+      "stone": 0.62,
+      "gap": 0.06,
+      "apron": 8,
+      "width": 4.2
+    },
+    "colors": {
+      "stone": "#1B2030",
+      "stoneWarm": "#3C3F52",
+      "stoneDark": "#0E111B",
+      "trim": "#A56B34",
+      "soil": "#2A2419",
+      "turf": "#3E4A22",
+      "turfWarm": "#6C7230",
+      "moss": "#5A6B33",
+      "canopy": "#A11B22",
+      "canopyWarm": "#D6432A",
+      "canopyGold": "#E8702E",
+      "canopyShadow": "#2C0B1F",
+      "bark": "#3A2E26",
+      "mortar": "#2C2E30",
+      "flag": "#8A6E5C",
+      "flagWarm": "#C59572"
+    }
   },
   "portal": {
     "scale": 3.2,
@@ -481,24 +754,30 @@
         ]
       }
     },
+    "frameModel": {
+      "name": "portal_frame",
+      "scale": 1.05,
+      "offsetX": 0.052
+    },
     "x": 0,
-    "z": -7.3,
+    "z": -17.5,
+    "frame": "hub",
     "reach": 6.4,
-    "flow": 1.69,
-    "brightness": 0.35,
-    "glow": 9
+    "flow": 2.25,
+    "brightness": 1.57,
+    "glow": 18
   },
   "daynight": {
-    "hours": 5.612824999794708,
-    "speed": 0.92,
-    "on": true,
-    "factor": 0.0064269506540077384,
+    "hours": 19,
+    "speed": 0.68,
+    "on": false,
+    "factor": 0,
     "night": {
-      "key": "#8FB4FF",
+      "key": "#B9D5FF",
       "keyScale": 1,
       "hemi": "#8899B8",
       "hemiScale": 1,
-      "sky": "#0E0F14",
+      "sky": "#182233",
       "brazier": 1
     },
     "day": {
@@ -523,20 +802,19 @@
   "xray": {
     "strength": 0.66,
     "radius": 0.18,
-    "near": 1.1
+    "near": 1.1,
+    "floor": 0.7
   },
   "smoke": {
     "on": true,
-    "density": 0.05,
-    "height": 0.75,
-    "scale": 0.5,
-    "vertical": 2.95,
+    "density": 0.01,
+    "height": 1.2,
+    "scale": 0.83,
+    "vertical": 2.35,
     "erode": 0.06,
-    "drift": 0,
+    "drift": 0.04,
     "steps": 5,
     "colour": "#ffffff",
-    "glow": 3.85,
-    "glowReach": 5,
     "dayScale": 0.06,
     "stir": {
       "cell": 0.25,
@@ -545,11 +823,10 @@
       "damp": 2.6,
       "viscosity": 0.8,
       "settle": 0.65,
-      "refill": 0.08,
+      "refill": 0.42,
       "blur": 2.5,
-      "walk": 3,
-      "shot": 3,
-      "wind": 3
+      "walk": 1.75,
+      "slash": 1
     }
   },
   "post": {
@@ -579,47 +856,47 @@
       "stepFloor": 12
     },
     "bloom": {
-      "threshold": 0.16,
+      "threshold": 0.01,
       "strength": 0,
-      "radius": 1
+      "radius": 0.1
     },
     "dof": {
-      "band": 0.62,
-      "centre": 0.31,
-      "blur": 0
+      "band": 0.67,
+      "centre": 0.53,
+      "blur": 0.03
     },
     "grade": {
-      "exposure": 0.95,
-      "contrast": 1.17,
-      "saturation": 1.3,
-      "temperature": 0.44,
-      "tint": 0.54,
-      "vignette": 0.72,
+      "exposure": -0.1,
+      "contrast": 1.2,
+      "saturation": 1.35,
+      "temperature": 0.05,
+      "tint": 0.23,
+      "vignette": 1,
       "grain": 0
     }
   },
   "lights": {
-    "keyIntensity": 3.8,
-    "keyColor": "#29457a",
-    "hemiIntensity": 2,
+    "keyIntensity": 6,
+    "keyColor": "#ffe852",
+    "hemiIntensity": 0.7,
     "keyPosition": [
-      -11.5,
-      18,
+      -22,
+      12.5,
       -9.5
     ],
-    "shadowMapSize": 2048,
-    "shadowSoftness": 0.5,
-    "rimIntensity": 1.95,
-    "rimColor": "#565671",
+    "shadowMapSize": 512,
+    "shadowSoftness": -0.5,
+    "rimIntensity": 3.8,
+    "rimColor": "#d6806b",
     "rimPosition": [
       11,
       12,
       24
     ],
-    "brazierIntensity": 17,
-    "brazierColor": "#8f9447",
-    "brazierDistance": 2,
-    "brazierDecay": 0.3,
+    "brazierIntensity": 2.5,
+    "brazierColor": "#ffffff",
+    "brazierDistance": 25.5,
+    "brazierDecay": 1.35,
     "brazierHeight": 1.25
   },
   "colors": {
@@ -633,27 +910,24 @@
     "teamZone": "#D8D8D8",
     "outline": "#12141A",
     "room": {
-      "floor": "#3A3D45",
-      "seam": "#2A2C33",
-      "floorWorn": "#4B4F58",
-      "wall": "#2F3038",
-      "wallCap": "#55565E",
-      "void": "#0E0F14",
+      "floor": "#404753",
+      "seam": "#313846",
+      "floorWorn": "#515B68",
+      "wall": "#2E3643",
+      "wallCap": "#697384",
+      "void": "#0B0E14",
       "apron": "#262A22",
-      "moss": "#4E5A3E",
+      "moss": "#59644A",
       "blade": "#4C5B3A",
       "wood": "#6B4A32",
-      "oxblood": "#6E2A2E"
-    },
-    "bolt": {
-      "core": "#FFFFFF",
-      "halo": 0.85
+      "oxblood": "#7A3436"
     },
     "vagrant": {
       "tunic": "#2F4A4F",
       "wraps": "#E8DCC4",
       "leather": "#8A4B2A",
       "metal": "#B8925A",
+      "steel": "#C9D2DA",
       "skin": "#C98F6B",
       "hair": "#D9D4CC",
       "trousers": "#2B2E33",

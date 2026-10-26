@@ -28,8 +28,10 @@ export function createMoveRunner({ get, hit, activate }) {
   function travel(from, to) {
     const move = current.def.move;
     if (!move?.distance) return;
-    const curve = ease(move.ease);
-    const span = current.travelEnd;
+    // A move can carry its own travel curve (0 to 1 over the move) — the rigged model's clip's own root
+    // motion — and spread it over the whole move rather than ending on the active frames.
+    const curve = typeof move.curve === 'function' ? move.curve : ease(move.ease);
+    const span = move.whole ? current.end : current.travelEnd;
     const a = curve(Math.min(from, span) / span);
     const b = curve(Math.min(to, span) / span);
     const distance = (b - a) * move.distance;

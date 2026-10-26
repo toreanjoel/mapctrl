@@ -86,3 +86,42 @@ export function addOutline(mesh) {
   mesh.add(hull);
   return mesh;
 }
+
+// The same hull for a skinned body: it is bound to the body's own skeleton, so the outline bends with the
+// arms and legs instead of standing in the bind pose. Same uniforms, so it follows the panel the same way.
+const skinnedOutlineMaterial = new THREE.ShaderMaterial({
+  uniforms,
+  side: THREE.BackSide,
+  vertexShader: /* glsl */ `
+    #include <common>
+    #include <skinning_pars_vertex>
+    uniform float uPx;
+    uniform vec2 uViewport;
+    uniform float uOrtho;
+
+    void main() {
+      #include <skinbase_vertex>
+      #include <begin_vertex>
+      #include <beginnormal_vertex>
+      #include <skinnormal_vertex>
+      #include <skinning_vertex>
+      vec4 view = modelViewMatrix * vec4(transformed, 1.0);
+      vec3 n = normalize(normalMatrix * objectNormal);
+      float depth = mix(-view.z, 1.0, uOrtho);
+      float scale = 2.0 * depth / (uViewport.y * projectionMatrix[1][1]);
+      view.xy += n.xy * uPx * scale;
+      gl_Position = projectionMatrix * view;
+    }
+  `,
+  fragmentShader: material.fragmentShader,
+});
+
+export function addSkinnedOutline(mesh) {
+  const hull = new THREE.SkinnedMesh(mesh.geometry, skinnedOutlineMaterial);
+  hull.bind(mesh.skeleton, mesh.bindMatrix);
+  hull.frustumCulled = false;
+  hull.visible = outlineOn(CFG.outline.on);
+  outlineHulls.add(hull);
+  mesh.add(hull);
+  return mesh;
+}

@@ -3,11 +3,20 @@
 
 import { CFG, clampLook, lookRange } from '../config.js';
 import { createPanel } from './panel.js';
-import { button, color, heading, note, onConfigChange, segmented, slider, toggle } from './fields.js';
+import { button, color, note, onConfigChange, segmented, slider, toggle } from './fields.js';
 import { createPresets } from './presets.js';
 import { stash } from '../core/settings.js';
+import { leafRampFrom } from '../world/hub/plantColours.js';
 
-const MOVES = [['Shot', 'shot']];
+const MOVES = [
+  ['Light 1', 'light1'],
+  ['Light 2', 'light2'],
+  ['Light 3', 'light3'],
+  ['Heavy lunge', 'heavy'],
+  ['Spin', 'special'],
+  ['Light 4 (finisher)', 'light4'],
+  ['Kick', 'kick'],
+];
 
 // Every look control, in panel order: the group, the label, the CFG path and the widget. Bounds are
 // not written here on purpose — lookField reads them from LOOK_RANGES by the same path, so there is
@@ -51,28 +60,95 @@ const LOOK_CONTROLS = [
   { group: 'Look · floor', label: 'Ground repeat (m)', path: 'floor.metres', step: 0.1, decimals: 1 },
   { group: 'Look · floor', note: 'One flush floor of seamless ground texture for the whole room, with the cobble walkway inside it; there are no per-cell pieces and no steps between them. Metres is how much ground one repeat of the texture covers — smaller is a finer ground, larger is a coarser one.' },
 
-  { group: 'Look · bolt', label: 'Speed (m/s)', path: 'bolt.speed', step: 0.5, decimals: 1 },
-  { group: 'Look · bolt', label: 'Core size (m)', path: 'bolt.size', step: 0.005, decimals: 3 },
-  { group: 'Look · bolt', label: 'Light (candela)', path: 'bolt.light', step: 0.5, decimals: 1 },
-  { group: 'Look · bolt', label: 'Light reach (m)', path: 'bolt.lightRange', step: 0.5, decimals: 1 },
-  { group: 'Look · bolt', label: 'Flight life (s)', path: 'bolt.life', step: 0.05, decimals: 2 },
-  { group: 'Look · bolt', label: 'Tracer (m)', path: 'bolt.trail', step: 0.05, decimals: 2 },
-  { group: 'Look · bolt', label: 'Hit sparks', path: 'bolt.sparks', step: 1, decimals: 0 },
-  { group: 'Look · bolt', label: 'Camera kick (m)', path: 'bolt.kick', step: 0.01, decimals: 2 },
-  { group: 'Look · bolt', label: 'Hit shake', path: 'bolt.hit', step: 0.01, decimals: 2 },
-  { group: 'Look · bolt', label: 'Charge pull-in', path: 'bolt.pull', step: 0.005, decimals: 3 },
-  { group: 'Look · bolt', note: 'The bolt the shot fires: a small white-hot head in a capsule of the thrower\'s own colour, a tracer tapering behind it, and a real point light. It leaves in a muzzle flash, lands in a flare of light and a spray of sparks thrown back off the wall (or splits into fragments that carry on past a body), and a shot that runs out of flight fizzles into embers instead of vanishing. Camera kick knocks the frame back from the facing on every shot, Hit shake is how hard a landed one shakes it, and Charge pull-in draws the camera in while a charge winds up. Every bright thing here is one draw call.' },
 
   { group: 'Look · grass', label: 'Blades', path: 'grass.count', step: 1000, decimals: 0 },
+  { group: 'Look · grass', label: 'Blade root', path: 'grass.root', kind: 'color' },
+  { group: 'Look · grass', label: 'Blade middle', path: 'grass.mid', kind: 'color' },
+  { group: 'Look · grass', label: 'Blade tip', path: 'grass.tip', kind: 'color' },
+  { group: 'Look · grass', label: 'Accent colour', path: 'grass.accent', kind: 'color' },
+  { group: 'Look · grass', label: 'Accent share', path: 'grass.accentRatio', step: 0.01 },
   { group: 'Look · grass', label: 'Blade height (m)', path: 'grass.height', step: 0.01 },
   { group: 'Look · grass', label: 'Blade width (m)', path: 'grass.width', step: 0.005, decimals: 3 },
   { group: 'Look · grass', label: 'Wind', path: 'grass.wind', step: 0.05 },
+  { group: 'Look · grass', label: 'Wind gusts', path: 'wind.gust', step: 0.05 },
+  { group: 'Look · grass', label: 'Gust speed', path: 'wind.gustSpeed', step: 0.1 },
   { group: 'Look · grass', label: 'View distance (m)', path: 'grass.fade', step: 1, decimals: 0 },
   { group: 'Look · grass', label: 'Detail distance (m)', path: 'grass.detail', step: 1, decimals: 0 },
   { group: 'Look · grass', label: 'Receives shadows', path: 'grass.receiveShadow', kind: 'bool' },
   { group: 'Look · grass', label: 'Chunk size (m)', path: 'grass.chunk', step: 1, decimals: 0 },
   { group: 'Look · grass', label: 'Attack gust', path: 'gust.scale', step: 0.05 },
   { group: 'Look · grass', label: 'Gust life (s)', path: 'gust.life', step: 0.01, decimals: 2 },
+
+  { group: 'Look · quality', label: 'Shadow map (px)', path: 'lights.shadowMapSize', step: 256, decimals: 0 },
+  { group: 'Look · quality', label: 'Blades (see Grass)', path: 'grass.count', step: 1000, decimals: 0 },
+  { group: 'Look · quality', note: 'The two knobs that cost the most: shadow resolution and blade density. Everything else in the hub is a seed or a size and costs the same whatever it is set to.' },
+
+  { group: 'Look · hub', label: 'Ground seed', path: 'hub.ground.seed', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Summit radius (m)', path: 'hub.ground.radius', step: 0.5, decimals: 1 },
+  { group: 'Look · hub', label: 'Unevenness (m)', path: 'hub.ground.undulation', step: 0.01 },
+  { group: 'Look · hub', label: 'Lip drop (m)', path: 'hub.ground.lip', step: 0.05 },
+  { group: 'Look · hub', label: 'Cliff grain (m)', path: 'hub.cliff.voxel', step: 0.01 },
+  { group: 'Look · hub', label: 'Cliff seed', path: 'hub.cliff.seed', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Cliff depth (m)', path: 'hub.cliff.depth', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Flowers', path: 'hub.flowers.enabled', kind: 'bool' },
+  { group: 'Look · hub', label: 'Flower count', path: 'hub.flowers.count', step: 50, decimals: 0 },
+  { group: 'Look · hub', label: 'Flower size', path: 'hub.flowers.size', step: 0.05 },
+  { group: 'Look · hub', label: 'Rock under the summit', path: 'hub.cliff.enabled', kind: 'bool' },
+  { group: 'Look · hub', label: 'Court radius (m)', path: 'hub.shrine.radius', step: 0.1 },
+  { group: 'Look · hub', label: 'Path width (m)', path: 'hub.shrine.pathWidth', step: 0.1 },
+  { group: 'Look · hub', label: 'Path curve (m)', path: 'hub.shrine.curve', step: 0.1 },
+  { group: 'Look · hub', label: 'Broken slabs', path: 'hub.ruins.count', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Landmark tower', path: 'hub.landmark.enabled', kind: 'bool' },
+  { group: 'Look · hub', label: 'Tower height (m)', path: 'hub.landmark.height', step: 0.5, decimals: 1 },
+  { group: 'Look · hub', label: 'Tree leaves', path: 'hub.trees.colors.leafMid', kind: 'leaves' },
+  { group: 'Look · hub', label: 'Bush leaves', path: 'hub.bushes.colors.leafMid', kind: 'leaves' },
+  { group: 'Look · hub', label: 'Tree height (m)', path: 'hub.trees.height', step: 0.1, decimals: 1 },
+  { group: 'Look · hub', label: 'Tree seed', path: 'hub.trees.seed', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Leaf clump (m)', path: 'hub.trees.clump', step: 0.05 },
+  { group: 'Look · hub', label: 'Falling leaves', path: 'hub.trees.falling', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Bushes', path: 'hub.bushes.count', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Bush size', path: 'hub.bushes.size', step: 0.05 },
+  { group: 'Look · hub', label: 'Rocks', path: 'hub.rocks.count', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Rock size', path: 'hub.rocks.size', step: 0.05 },
+  { group: 'Look · hub', label: 'Rock sink', path: 'hub.rocks.sink', step: 0.01 },
+  { group: 'Look · hub', label: 'Rock seed', path: 'hub.rocks.seed', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Bough sway ×', path: 'hub.wind.sway', step: 0.05 },
+  { group: 'Look · hub', label: 'Leaf flutter ×', path: 'hub.wind.flutter', step: 0.05 },
+  { group: 'Look · hub', label: 'Attack gust in trees ×', path: 'hub.wind.attack', step: 0.05 },
+  { group: 'Look · hub', label: 'Path stone (m)', path: 'hub.path.stone', step: 0.02 },
+  { group: 'Look · hub', label: 'Path gap (m)', path: 'hub.path.gap', step: 0.005, decimals: 3 },
+  { group: 'Look · hub', label: 'Gathering floor (m)', path: 'hub.path.apron', step: 0.5, decimals: 1 },
+  { group: 'Look · hub', label: 'Trees', path: 'hub.trees.count', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Flower orange share', path: 'hub.flowers.orangeShare', step: 0.01 },
+  { group: 'Look · hub', label: 'Flower pink share', path: 'hub.flowers.pinkShare', step: 0.01 },
+  { group: 'Look · hub', label: 'Flower patch size (m)', path: 'hub.flowers.drift', step: 0.5, decimals: 1 },
+  { group: 'Look · hub', label: 'Grave markers', path: 'hub.markers.count', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Marker seed', path: 'hub.markers.seed', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Statue', path: 'hub.statue.enabled', kind: 'bool' },
+  { group: 'Look · hub', label: 'Statue size', path: 'hub.statue.scale', step: 0.05 },
+  { group: 'Look · hub', label: 'Kit bush models', path: 'hub.bushes.kit', kind: 'bool' },
+  { group: 'Look · hub', label: 'Stone rim', path: 'hub.rim.enabled', kind: 'bool' },
+  { group: 'Look · hub', label: 'Rim outset (m)', path: 'hub.rim.outset', step: 0.05 },
+  { group: 'Look · hub', label: 'Sky, mist and far islands', path: 'hub.distance.enabled', kind: 'bool' },
+  { group: 'Look · hub', label: 'Far islands', path: 'hub.distance.kitIslands', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Mist banks', path: 'hub.distance.mist', step: 1, decimals: 0 },
+  { group: 'Look · hub', label: 'Clouds', path: 'hub.distance.clouds', step: 1, decimals: 0 },
+  { group: 'Look · plants', label: 'Tree leaf dark', path: 'hub.trees.colors.leafDark', kind: 'color' },
+  { group: 'Look · plants', label: 'Tree leaf', path: 'hub.trees.colors.leafMid', kind: 'color' },
+  { group: 'Look · plants', label: 'Tree leaf light', path: 'hub.trees.colors.leafLight', kind: 'color' },
+  { group: 'Look · plants', label: 'Tree accent', path: 'hub.trees.colors.accent', kind: 'color' },
+  { group: 'Look · plants', label: 'Tree bark', path: 'hub.trees.colors.bark', kind: 'color' },
+  { group: 'Look · plants', label: 'Bush leaf dark', path: 'hub.bushes.colors.leafDark', kind: 'color' },
+  { group: 'Look · plants', label: 'Bush leaf', path: 'hub.bushes.colors.leafMid', kind: 'color' },
+  { group: 'Look · plants', label: 'Bush leaf light', path: 'hub.bushes.colors.leafLight', kind: 'color' },
+  { group: 'Look · plants', label: 'Bush accent', path: 'hub.bushes.colors.accent', kind: 'color' },
+  { group: 'Look · plants', label: 'Bush bark', path: 'hub.bushes.colors.bark', kind: 'color' },
+  { group: 'Look · plants', label: 'Turf', path: 'hub.colors.turf', kind: 'color' },
+  { group: 'Look · plants', label: 'Turf, dry', path: 'hub.colors.turfWarm', kind: 'color' },
+  { group: 'Look · plants', label: 'Moss', path: 'hub.colors.moss', kind: 'color' },
+  { group: 'Look · plants', label: 'Soil at the lip', path: 'hub.colors.soil', kind: 'color' },
+  { group: 'Look · plants', note: 'Tree leaves and Bush leaves (in Hub) set the whole leaf ramp from one colour; these pick each shade on its own. Tree colours paint the summit trees and the leaf litter. A colour change repaints the plants and the turf in a few tens of milliseconds; nothing else is rebuilt.' },
+  { group: 'Look · hub', note: 'The hub is generated at load from these seeds and sizes. A change to a seeded value rebuilds it once the slider settles; the flowers toggle, the wind and the colours are live. The summit is the whole world: nothing stands past its lip, and the rocks on it have no collision.' },
   { group: 'Look · grass', label: 'Gust arc ×', path: 'gust.spread', step: 0.05, decimals: 2 },
   { group: 'Look · grass', note: 'Blades cover every grass cell of the floor and the whole apron outside the walls, at one density; the cobble walkway from the gate takes none. View distance is a radius around the player, not a distance from the camera: past it a blade folds into the ground, so the camera can pull back without the field moving. Count and chunk size rebuild the field, settling a moment after the slider stops, and the rest are live. The console prints the blade count and the density per square metre on every rebuild — over the whole floor and apron, 8000 blades is under 3/m² and reads as bare ground. Every move that goes active also pushes a gust into the blades: a WEDGE aimed the way the body faces and as wide as the move\'s own hitbox arc, so a cut stirs the grass in front of the character and leaves the grass behind it standing — a 360 move has no front and pushes straight out instead. Attack gust is how far a tip moves, Gust life is how long it takes to settle, and Gust arc × opens or closes the wedge against the move\'s arc.' },
 
@@ -83,6 +159,7 @@ const LOOK_CONTROLS = [
 
   { group: 'Look · cover', label: 'See-through strength', path: 'xray.strength', step: 0.01 },
   { group: 'Look · cover', label: 'See-through size', path: 'xray.radius', step: 0.005, decimals: 3 },
+  { group: 'Look · cover', label: 'Cover above (m)', path: 'xray.floor', step: 0.05 },
   { group: 'Look · cover', note: 'A tree, a bush or a stone standing between the camera and the hero is dithered away where it covers them, so a body fighting behind cover is still readable. Size is the hole\'s radius as a share of the frame height; strength is how much of the cover it takes away at the hole\'s centre. Nothing in front of the hero is touched, and nothing the hero is standing against: cover they are beside is cover they are not hidden behind.' },
 
   { group: 'Look · portal', label: 'Flow speed', path: 'portal.flow', step: 0.01 },  { group: 'Look · portal', label: 'Surface brightness', path: 'portal.brightness', step: 0.01 },
@@ -90,6 +167,7 @@ const LOOK_CONTROLS = [
 
   { group: 'Look · fog', label: 'Fog colour', path: 'room.fogColor', kind: 'color' },
   { group: 'Look · fog', label: 'Fog density', path: 'room.fogDensity', step: 0.002, decimals: 3 },
+  { group: 'Look · fog', label: 'Fog most', path: 'room.fogMax', step: 0.01 },
   { group: 'Look · fog', note: 'Haze starts 1/density metres out and is full at twice that. The slider stops at 0.08 because past it the far wall merges into the void and the frame reads flat; 0 leaves the cones alone on the image.' },
 
   { group: 'Look · smoke', label: 'Smoke', path: 'smoke.on', kind: 'bool' },
@@ -100,17 +178,14 @@ const LOOK_CONTROLS = [
   { group: 'Look · smoke', label: 'Cut away (holes)', path: 'smoke.erode', step: 0.01, decimals: 2 },
   { group: 'Look · smoke', label: 'Drift (m/s)', path: 'smoke.drift', step: 0.01, decimals: 2 },
   { group: 'Look · smoke', label: 'March steps', path: 'smoke.steps', step: 1, decimals: 0 },
-  { group: 'Look · smoke', label: 'Bolt glow', path: 'smoke.glow', step: 0.05, decimals: 2 },
-  { group: 'Look · smoke', label: 'Glow reach (m)', path: 'smoke.glowReach', step: 0.05, decimals: 2 },
   { group: 'Look · smoke', label: 'Walk stirs', path: 'smoke.stir.walk', step: 0.05, decimals: 2 },
-  { group: 'Look · smoke', label: 'Shots stir', path: 'smoke.stir.shot', step: 0.05, decimals: 2 },
-  { group: 'Look · smoke', label: 'Wind stirs', path: 'smoke.stir.wind', step: 0.05, decimals: 2 },
+  { group: 'Look · smoke', label: 'Cuts stir', path: 'smoke.stir.slash', step: 0.05, decimals: 2 },
   { group: 'Look · smoke', label: 'Thickness of the moving smoke', path: 'smoke.stir.viscosity', step: 0.01, decimals: 2 },
   { group: 'Look · smoke', label: 'Settles back (/s)', path: 'smoke.stir.settle', step: 0.01, decimals: 2 },
   { group: 'Look · smoke', label: 'Refills (/s)', path: 'smoke.stir.refill', step: 0.01, decimals: 2 },
   { group: 'Look · smoke', label: 'Fades in daylight', path: 'smoke.dayScale', step: 0.01 },
   { group: 'Look · smoke', label: 'Smoke colour', path: 'smoke.colour', kind: 'color' },
-  { group: 'Look · smoke', note: 'Smoke as a volume, not a floor pattern: the density is read at every point in the air, so it has billows, holes, overhangs and a rolling top, and the pass composites it front to back so a billow has a bright edge and a dark core like a cloud. It is sampled in world space, so it stays where it is and you walk through it. It does not crawl on its own (Drift 0) — the fight moves it, and it moves as a fluid: walking shoves the mass aside and piles it into a ridge along the edge of the lane, a bolt cuts a tunnel and drags the air along its line, a charge swirls it round you, a hit blows a hole that closes again. Cut away is how much of the low end is torn out: low is a solid block, high is separate clouds. Thickness of the moving smoke is how syrupy the flow is. Settles back is how fast carried smoke eases home, Refills how fast the room fills back in. Bolts light the smoke they pass (Bolt glow, Glow reach). It is occluded by walls and bodies, because it is marched against the depth of the frame.' },
+  { group: 'Look · smoke', note: 'Smoke as a volume, not a floor pattern: the density is read at every point in the air, so it has billows, holes, overhangs and a rolling top, and the pass composites it front to back so a billow has a bright edge and a dark core like a cloud. It is sampled in world space, so it stays where it is and you walk through it. It does not crawl on its own (Drift 0) — the fight moves it, and it moves as a fluid: walking shoves the mass aside and piles it into a ridge along the edge of the lane, and a cut blows it out of the arc the blade sweeps, leaving a wedge (or a ring, for the spin) that closes again. Cut away is how much of the low end is torn out: low is a solid block, high is separate clouds. Thickness of the moving smoke is how syrupy the flow is. Settles back is how fast carried smoke eases home, Refills how fast the room fills back in. It is occluded by walls and bodies, because it is marched against the depth of the frame.' },
 
   { group: 'Look · shafts', label: 'Key shaft strength', path: 'post.shafts.keyStrength', step: 0.01 },
   { group: 'Look · shafts', label: 'Key shaft width (deg)', path: 'post.shafts.keyAngle', step: 0.5, decimals: 1 },
@@ -242,53 +317,21 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     slider({ label: 'Deceleration', path: 'vagrant.decelTime', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Turn speed', path: 'vagrant.turnRate', min: 1, max: 30, step: 0.5, decimals: 1 }),
     slider({ label: 'Input buffer', path: 'input.buffer', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
-    slider({ label: 'Roll distance', path: 'vagrant.roll.distance', min: 1, max: 10, step: 0.1, decimals: 1 }),
-    slider({ label: 'Roll time', path: 'vagrant.roll.time', min: 0.15, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Roll distance', path: 'vagrant.roll.distance', min: 1, max: 14, step: 0.1, decimals: 1 }),
+    slider({ label: 'Roll time (no model)', path: 'vagrant.roll.time', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
+    note('With the rigged model in, the walk and run speeds above are the clips\' own, times Run pace: the feet stay planted at any pace. The rates below speed the clips up, and the body with them.'),
+    slider({ label: 'Run pace ×', path: 'vagrant.model.runRate', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Roll speed ×', path: 'vagrant.model.rollRate', min: 0.5, max: 5, step: 0.05, decimals: 2 }),
+    slider({ label: 'Attack speed ×', path: 'vagrant.model.attackRate', min: 0.25, max: 5, step: 0.05, decimals: 2 }),
+    slider({ label: 'Pause between attacks (s)', path: 'combat.chainDelay', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Legs in (rad)', path: 'vagrant.model.legsIn', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
+    slider({ label: 'Footstep gust', path: 'vagrant.model.step.strength', min: 0, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Roll cooldown', path: 'vagrant.roll.cooldown', min: 0, max: 2, step: 0.01, decimals: 2 }),
-  );
-
-  // One group for both weapons. The gun's pulse and the charged bolt answer the same questions — how
-  // big, how fast, how hard, what it does on contact — so they are asked in the same place, in the same
-  // order, and a change to one can be judged against the other. The gun is many and weak; the bolt is
-  // one, charged, and worth what the charge reached.
-  panel.group('Shooting').add(
-    heading('Gun · the shot'),
-    note('Hold the left button. One pulse every Interval seconds, each for Damage, for as long as you hold it: no magazine, no reload. Shorten the interval for more shots a second and drop Damage to keep the stream as weak as you want it.'),
-    slider({ label: 'Interval s', path: 'gun.interval', min: 0.02, max: 0.6, step: 0.005, decimals: 3 }),
-    slider({ label: 'Damage', path: 'gun.damage', min: 1, max: 40, step: 1, decimals: 0 }),
-    slider({ label: 'Spread °', path: 'gun.spread', min: 0, max: 10, step: 0.1, decimals: 1 }),
-
-    heading('Gun · the pulse'),
-    note('A pulse is a flying pod, not a hitscan: it takes time to arrive and can be walked out of.'),
-    slider({ label: 'Speed m/s', path: 'gun.speed', min: 5, max: 120, step: 1, decimals: 0 }),
-    slider({ label: 'Range m', path: 'gun.range', min: 2, max: 60, step: 0.5, decimals: 1 }),
-    slider({ label: 'Size m', path: 'gun.size', min: 0.02, max: 0.5, step: 0.005, decimals: 3 }),
-    slider({ label: 'Hit radius m', path: 'gun.hitRadius', min: 0.02, max: 0.8, step: 0.01, decimals: 2 }),
-    slider({ label: 'Pierce bodies', path: 'gun.pierce', min: 1, max: 5, step: 1, decimals: 0 }),
-    slider({ label: 'Impact burst', path: 'gun.impact', min: 0, max: 3, step: 0.05, decimals: 2 }),
-    slider({ label: 'Knockback', path: 'gun.knockback', min: 0, max: 3, step: 0.02, decimals: 2 }),
-
-    heading('Bolt · the charge'),
-    note('Hold E or the right button to wind up, let go to fire. Least power is what a tap fires at; a full charge is 1, and speed, size, damage and light all scale between the two. The body walks at Speed while winding.'),
-    slider({ label: 'Full charge s', path: 'combat.charge.time', min: 0.1, max: 3, step: 0.05, decimals: 2 }),
-    slider({ label: 'Least power', path: 'combat.charge.min', min: 0.05, max: 1, step: 0.01, decimals: 2 }),
-    slider({ label: 'Speed while winding', path: 'combat.charge.slow', min: 0.05, max: 1, step: 0.01, decimals: 2 }),
-    slider({ label: 'Damage at full charge', path: 'moves.vagrant.shot.damage', min: 0, max: 60, step: 1, decimals: 0 }),
-
-    heading('Bolt · the flight'),
-    note('The bolt is one body that travels and stops on what it meets. Its light is a real point light, so it is the most expensive thing on this list.'),
-    slider({ label: 'Speed m/s', path: 'bolt.speed', min: 5, max: 120, step: 1, decimals: 0 }),
-    slider({ label: 'Life s', path: 'bolt.life', min: 0.2, max: 4, step: 0.05, decimals: 2 }),
-    slider({ label: 'Size m', path: 'bolt.size', min: 0.02, max: 0.5, step: 0.005, decimals: 3 }),
-    slider({ label: 'Hit radius m', path: 'bolt.radius', min: 0.02, max: 1, step: 0.01, decimals: 2 }),
-    slider({ label: 'Light', path: 'bolt.light', min: 0, max: 60, step: 0.5, decimals: 1 }),
-    slider({ label: 'Trail m', path: 'bolt.trail', min: 0, max: 6, step: 0.05, decimals: 2 }),
-    slider({ label: 'Sparks on a hit', path: 'bolt.sparks', min: 0, max: 60, step: 1, decimals: 0 }),
   );
 
   panel.group('Input').add(
     toggle({ label: 'Attacks on (T)', path: 'combat.attacksEnabled' }),
-    note('Off, the gun and the charged bolt are eaten at the press, so walk, run and roll can be tested alone. The roll stays on.'),
+    note('Off, the cuts, the lunge and the spin are eaten at the press, so walk, run and roll can be tested alone. The roll stays on.'),
     note('Walk by default, hold Shift to run. Space rolls. Jump (C) and block (Q or U) have no move yet.'),
   );
 
@@ -299,9 +342,20 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
       slider({ label: 'Startup (frames)', path: path('frames.startup'), min: 0, max: 40, step: 1, decimals: 0 }),
       slider({ label: 'Active (frames)', path: path('frames.active'), min: 0, max: 30, step: 1, decimals: 0 }),
       slider({ label: 'Recovery (frames)', path: path('frames.recovery'), min: 0, max: 40, step: 1, decimals: 0 }),
-      // Damage is not here: it belongs with the bolt it fires, in Shooting.
-      slider({ label: 'Step in (m)', path: path('move.distance'), min: 0, max: 3, step: 0.05, decimals: 2 }),
+      slider({ label: 'Damage', path: path('damage'), min: 0, max: 60, step: 1, decimals: 0 }),
+      slider({ label: 'Reach (m)', path: path('hitbox.radius'), min: 0.5, max: 6, step: 0.1, decimals: 1 }),
+      slider({ label: 'Arc (°)', path: path('hitbox.arc'), min: 20, max: 360, step: 5, decimals: 0 }),
+      slider({ label: 'Step in (m)', path: path('move.distance'), min: 0, max: 6, step: 0.05, decimals: 2 }),
     );
+    if (id === 'light1') {
+      group.add(slider({ label: 'Combo window (s)', path: 'combat.comboWindow', min: 0.05, max: 1, step: 0.01, decimals: 2 }));
+    }
+    if (id === 'heavy') {
+      group.add(slider({ label: 'Hold to lunge (s)', path: 'combat.heavyHold', min: 0.1, max: 1.5, step: 0.05, decimals: 2 }));
+    }
+    if (id === 'special') {
+      group.add(slider({ label: 'Cooldown (s)', path: 'moves.vagrant.special.cooldown', min: 0, max: 10, step: 0.1, decimals: 1 }));
+    }
   }
 
   panel.group('Combat feel').add(
@@ -323,6 +377,21 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
   function lookField(control) {
     if (control.note) return note(control.note);
     if (control.kind === 'color') return color({ label: control.label, path: control.path });
+    // One picker for a whole crown: it sets the body colour and steps the dark, light and accent leaves
+    // off it, then the per-shade pickers in Look · plants are refreshed to show what it wrote.
+    if (control.kind === 'leaves') {
+      return color({
+        label: control.label,
+        path: control.path,
+        onChange: () => {
+          const keys = control.path.split('.');
+          const colours = keys.slice(0, -1).reduce((node, key) => node?.[key], CFG);
+          if (!colours) return;
+          Object.assign(colours, leafRampFrom(colours[keys[keys.length - 1]]));
+          panel.refresh();
+        },
+      });
+    }
     if (control.kind === 'bool') return toggle({ label: control.label, path: control.path });
     const range = lookRange(control.path);
     if (!range) throw new Error(`look control "${control.label}" has no range for ${control.path}`);

@@ -89,7 +89,7 @@ if ( bladeFade < 0.004 ) {
 float bladePhase = fract( sin( dot( bladeBase.xz, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ) * 6.2831;
 float bladeSway = sin( uTime * 1.6 + bladeBase.x * 0.35 + bladeBase.z * 0.2 + bladePhase * 0.15 ) * 0.5
                 + sin( uTime * 2.7 + bladeBase.x * 0.9 + bladeBase.z * 0.4 + bladePhase * 0.3 ) * 0.2;
-float bladeGust = smoothstep( 0.35, 1.0, sin( uTime * 0.55 + bladeBase.x * 0.09 - bladeBase.z * 0.05 ) * 0.5 + 0.5 );
+float bladeGust = sharedGust( bladeBase.xz ) * uGustStrength;
 // How much of the wind reaches this blade: 1 in the open, next to nothing behind a wall. Baked from the
 // world's colliders when the blades are planted, so it costs one attribute read here and nothing per frame.
 float bladeShelter = 1.0;
@@ -179,6 +179,9 @@ export function createGrassField(scene) {
     uTime: { value: 0 },
     uWind: { value: CFG.grass.wind },
     uWindDir: { value: new THREE.Vector2(1, 0) },
+    uGustScale: { value: 0.05 },
+    uGustSpeed: { value: 4 },
+    uGustStrength: { value: 1 },
     uHeight: { value: CFG.grass.height },
     uWidth: { value: CFG.grass.width },
     uFade: { value: CFG.grass.fade },
@@ -187,10 +190,19 @@ export function createGrassField(scene) {
     uGustArc: { value: gustArcUniform },
     // The field's own edge: centre x/z, half-extent in metres, and 1 when there is an edge at all.
     uField: { value: new THREE.Vector4(0, 0, 1, 0) },
+    // The blade's own ramp, root to tip, and the accent blades. These are panel values now, so the field
+    // can be re-tinted live; the default is the olive it has always been.
+    uRootColour: { value: new THREE.Color(CFG.grass.root ?? '#2C3617') },
+    uMidColour: { value: new THREE.Color(CFG.grass.mid ?? '#56622A') },
+    uTipColour: { value: new THREE.Color(CFG.grass.tip ?? '#8A8A3A') },
+    uAccentColour: { value: new THREE.Color(CFG.grass.accent ?? '#D8742A') },
+    uAccentRatio: { value: Number(CFG.grass.accentRatio ?? 0.14) },
   };
 
   const material = new THREE.MeshToonMaterial({
-    color: PALETTE.room.blade,
+    // White: the blade's colour comes out of the three stops below, so the material's own tint would
+    // darken every one of them.
+    color: 0xffffff,
     gradientMap: toonRamp(),
     side: THREE.DoubleSide,
   });
@@ -198,6 +210,9 @@ export function createGrassField(scene) {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uWind = uniforms.uWind;
     shader.uniforms.uWindDir = uniforms.uWindDir;
+    shader.uniforms.uGustScale = uniforms.uGustScale;
+    shader.uniforms.uGustSpeed = uniforms.uGustSpeed;
+    shader.uniforms.uGustStrength = uniforms.uGustStrength;
     shader.uniforms.uHeight = uniforms.uHeight;
     shader.uniforms.uWidth = uniforms.uWidth;
     shader.uniforms.uFade = uniforms.uFade;
@@ -205,6 +220,11 @@ export function createGrassField(scene) {
     shader.uniforms.uGust = uniforms.uGust;
     shader.uniforms.uGustArc = uniforms.uGustArc;
     shader.uniforms.uField = uniforms.uField;
+    shader.uniforms.uRootColour = uniforms.uRootColour;
+    shader.uniforms.uMidColour = uniforms.uMidColour;
+    shader.uniforms.uTipColour = uniforms.uTipColour;
+    shader.uniforms.uAccentColour = uniforms.uAccentColour;
+    shader.uniforms.uAccentRatio = uniforms.uAccentRatio;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -213,6 +233,28 @@ export function createGrassField(scene) {
         uniform float uTime;
         uniform float uWind;
         uniform vec2 uWindDir;
+        uniform float uGustScale;
+        uniform float uGustSpeed;
+        uniform float uGustStrength;
+        // The one gust field: the same travelling noise the trees and bushes read (hub/lab/wind.js
+        // windGust), on the same clock, so a gust rolls through the blades and the crowns together.
+        float gwHash( vec2 p ) {
+          vec3 p3 = fract( vec3( p.xyx ) * 0.1031 );
+          p3 += dot( p3, p3.yzx + 33.33 );
+          return fract( ( p3.x + p3.y ) * p3.z );
+        }
+        float gwNoise( vec2 p ) {
+          vec2 i = floor( p ); vec2 f = fract( p );
+          vec2 u = f * f * ( 3.0 - 2.0 * f );
+          return mix( mix( gwHash( i ), gwHash( i + vec2( 1.0, 0.0 ) ), u.x ),
+                      mix( gwHash( i + vec2( 0.0, 1.0 ) ), gwHash( i + vec2( 1.0, 1.0 ) ), u.x ), u.y );
+        }
+        float sharedGust( vec2 xz ) {
+          vec2 d = normalize( uWindDir + vec2( 1e-5 ) );
+          vec2 q = ( xz - d * uTime * uGustSpeed ) * uGustScale;
+          float n = gwNoise( q ) * 0.65 + gwNoise( q * 2.17 + 13.7 ) * 0.35;
+          return smoothstep( 0.3, 0.85, n );
+        }
         uniform float uHeight;
         uniform float uWidth;
         uniform float uFade;
@@ -220,6 +262,11 @@ export function createGrassField(scene) {
         uniform vec4 uGust[ ${GUST_MAX} ];
         uniform vec4 uGustArc[ ${GUST_MAX} ];
         uniform vec4 uField;
+        uniform vec3 uRootColour;
+        uniform vec3 uMidColour;
+        uniform vec3 uTipColour;
+        uniform vec3 uAccentColour;
+        uniform float uAccentRatio;
         // How sheltered a blade is from the wind, one value per blade, baked from the world's colliders.
         attribute float aShelter;
         varying float vBladeH;
@@ -243,16 +290,27 @@ export function createGrassField(scene) {
       .replace(
         '#include <common>',
         `#include <common>
+        uniform vec3 uRootColour;
+        uniform vec3 uMidColour;
+        uniform vec3 uTipColour;
+        uniform vec3 uAccentColour;
+        uniform float uAccentRatio;
         varying float vBladeH;
         varying float vBladeShade;`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-        // Three hard steps up the blade, as the rest of the scene steps: dark at the root, the base
-        // colour through the middle, and a lit tip.
-        float bladeStep = vBladeH < 0.42 ? 0.62 : ( vBladeH < 0.78 ? 0.9 : 1.3 );
-        diffuseColor.rgb *= bladeStep * ( 0.85 + vBladeShade * 0.3 );`,
+        // Three stops up the blade — root, mid, tip — with the same hard banding as the rest of the scene,
+        // and a share of the blades carrying the accent colour. Both are uniforms, so a colour can be
+        // changed from the panel without a blade being rebuilt.
+        vec3 bladeRamp = vBladeH < 0.42
+          ? mix( uRootColour, uMidColour, vBladeH / 0.42 )
+          : mix( uMidColour, uTipColour, ( vBladeH - 0.42 ) / 0.58 );
+        float bladeStep = vBladeH < 0.42 ? 0.86 : ( vBladeH < 0.78 ? 1.0 : 1.18 );
+        float bladeAccent = step( 1.0 - uAccentRatio, vBladeShade );
+        vec3 bladeColour = mix( bladeRamp, uAccentColour * ( 0.8 + vBladeH * 0.45 ), bladeAccent * 0.85 );
+        diffuseColor.rgb = bladeColour * bladeStep * ( 0.88 + vBladeShade * 0.22 );`,
       );
   };
 
@@ -436,6 +494,17 @@ export function createGrassField(scene) {
     get count() {
       return placed;
     },
+    // The wind's clock: the hub's trees read the same one, so the gust field is in one place for both.
+    get time() {
+      return uniforms.uTime.value;
+    },
+    // The strength the blades bend to and where the body stands in them, so the flowers bend the same way.
+    get wind() {
+      return uniforms.uWind.value;
+    },
+    get player() {
+      return uniforms.uPlayer.value;
+    },
     get chunks() {
       return chunks.length;
     },
@@ -509,11 +578,19 @@ export function createGrassField(scene) {
       uniforms.uWind.value = settings.wind;
       const dir = windDirection();
       uniforms.uWindDir.value.set(dir.x, dir.z);
+      uniforms.uGustScale.value = Number(CFG.wind?.gustScale ?? 0.05);
+      uniforms.uGustSpeed.value = Number(CFG.wind?.gustSpeed ?? 4);
+      uniforms.uGustStrength.value = Number(CFG.wind?.gust ?? 1);
       uniforms.uHeight.value = settings.height;
       uniforms.uWidth.value = settings.width;
       uniforms.uFade.value = settings.fade;
       const edge = Number(settings.edge) || 0;
       uniforms.uField.value.set(0, 0, edge > 0 ? edge : 1, edge > 0 ? 1 : 0);
+      uniforms.uRootColour.value.set(CFG.grass.root ?? '#2C3617');
+      uniforms.uMidColour.value.set(CFG.grass.mid ?? '#56622A');
+      uniforms.uTipColour.value.set(CFG.grass.tip ?? '#8A8A3A');
+      uniforms.uAccentColour.value.set(CFG.grass.accent ?? '#D8742A');
+      uniforms.uAccentRatio.value = Number(CFG.grass.accentRatio ?? 0.14);
       if (player) uniforms.uPlayer.value.set(player.x, 0, player.z);
 
       const next = Math.round(settings.count);

@@ -1,9 +1,10 @@
 // Owns both rooms and which one the arena shows: the kit built from assets/mapctrl_kit.glb, or the
 // blockout it replaces.
 //
-// The blockout is on screen the moment the page runs, so the first frame is never empty; the kit room
-// swaps in as soon as its file has loaded. Each room carries its own collision set and only the live
-// one is handed to collide.js, so the toggle can never leave a mix of the two in force.
+// The blockout is only drawn when it is asked for, or when the kit fails to load. It used to stand in
+// while the kit's file loaded, which flashed the old room on every page load before the summit replaced
+// it; the page now stays covered until the kit is in (main.js). Each room carries its own collision set and
+// only the live one is handed to collide.js, so the toggle can never leave a mix of the two in force.
 
 import { CFG } from '../config.js';
 import { createRoom } from './room.js';
@@ -27,7 +28,7 @@ export function createRooms(scene, renderer) {
 
   function apply() {
     const live = mode === 'kit' && kit ? kit : null;
-    placeholder.visible = !live;
+    placeholder.visible = mode === 'placeholder';
     if (kit) kit.group.visible = Boolean(live);
     setRoomCollision(live ? live.collision : placeholderSet);
     for (const listener of selectListeners) listener(mode, Boolean(kit));
@@ -90,6 +91,11 @@ export function createRooms(scene, renderer) {
       templates = pieces;
       kit = createKitRoom(pieces, renderer);
       scene.add(kit.group);
+      // A hub rebuild changes the room's boxes: hand the set out again, so the portal's stone is added
+      // back and the wind's lee is rebaked over the new trees.
+      kit.onChange(() => {
+        if (mode === 'kit') apply();
+      });
       apply();
       announce(`Kit room: ${names.length} pieces from ${CFG.assets.root}/${CFG.assets.kit}`);
     })

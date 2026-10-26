@@ -9,15 +9,17 @@
 
 import { CFG, portalFootprint } from '../config.js';
 import { tileName } from './kitLayout.js';
+import { heightAt } from './hub/groundShape.js';
+import { hubClearings } from './hub/placement.js';
+import { pavedAt, grassHeightAt } from './hub/layout.js';
 
 // The apron plane is centred now — it runs out to the same rim north and south — so its edges come from
 // CFG.room.apron, and the sample stays just inside them so no blade hangs over the rim.
 function apronBounds() {
-  const apron = CFG.room.apron ?? {};
-  const x = Number(apron.x) || 39;
-  const north = Number(apron.north) || -29;
-  const south = Number(apron.south) || 29;
-  return { minX: -x + 0.6, maxX: x - 0.6, minZ: north + 0.6, maxZ: south - 0.6 };
+  // Phase 6: the apron is the summit's own top, so the sample runs out to the lip's furthest point and
+  // every blade past the edge is dropped by heightAt below.
+  const radius = Number(CFG.hub?.ground?.radius ?? 27) * (1 + Number(CFG.hub?.ground?.irregular ?? 0.13));
+  return { minX: -radius, maxX: radius, minZ: -radius, maxZ: radius };
 }
 // The tiles' plate sits at y = 0 and the apron a touch lower, so a blade's root is not buried.
 const TILE_ROOT = 0.005;
@@ -49,6 +51,9 @@ export function propHoles() {
   for (const brazier of CFG.room.braziers ?? []) {
     holes.push({ x: brazier.x, z: brazier.z, r: BRAZIER_RADIUS });
   }
+  // The hub's own pieces — the hero trees, the bushes and the boulders — keep their patches bare too,
+  // through the same list the blade sampler reads, so a blade never stands through a trunk.
+  if (CFG.hub?.enabled !== false) holes.push(...hubClearings());
   return holes;
 }
 
@@ -136,9 +141,36 @@ export function sampleBlades(count, seed = 0x9e3779b9) {
   let inside = 0;
   let outside = 0;
 
+  // With the hub: one field over the whole summit, the room included — the flat floor and its straight lane
+  // are not drawn, the curving paving is. A blade is never on the stones (the ragged test lets it reach in
+  // over their edge) and grows cropped beside them, ordinary in the open and long toward the lip.
+  if (CFG.hub?.enabled !== false) {
+    let tries = 0;
+    const budget = target * 60 + 200;
+    while (placed < target && tries < budget) {
+      tries += 1;
+      const px = region.apron.minX + random() * (region.apron.maxX - region.apron.minX);
+      const pz = region.apron.minZ + random() * (region.apron.maxZ - region.apron.minZ);
+      const ground = heightAt(px, pz);
+      if (ground === null) continue;
+      if (pavedAt(px, pz)) continue;
+      if (inHole(region.holes, px, pz)) continue;
+      x[placed] = px;
+      z[placed] = pz;
+      y[placed] = ground + 0.01;
+      spin[placed] = random() * Math.PI * 2;
+      jitter[placed * 2] = 0.7 + random() * 0.6;
+      jitter[placed * 2 + 1] = (0.55 + random() * 0.7) * grassHeightAt(px, pz);
+      if (inRoom(region, px, pz)) inside += 1;
+      else outside += 1;
+      placed += 1;
+    }
+  }
+
+  // Without it: the room's grass cells, then the apron round them.
   // Inside: a grass cell picked at random, then a point in it, then the props' clear patches removed.
   let tries = 0;
-  const insideBudget = insideTarget * 200 + 200;
+  const insideBudget = CFG.hub?.enabled !== false ? 0 : insideTarget * 200 + 200;
   while (inside < insideTarget && tries < insideBudget) {
     tries += 1;
     const cell = region.cells[Math.floor(random() * region.cells.length)];
@@ -157,15 +189,18 @@ export function sampleBlades(count, seed = 0x9e3779b9) {
 
   // Outside: anywhere on the apron that is not over the floor, the nature pieces included.
   tries = 0;
-  const outsideBudget = outsideTarget * 200 + 200;
+  const outsideBudget = CFG.hub?.enabled !== false ? 0 : outsideTarget * 200 + 200;
   while (outside < outsideTarget && tries < outsideBudget) {
     tries += 1;
     const px = region.apron.minX + random() * (region.apron.maxX - region.apron.minX);
     const pz = region.apron.minZ + random() * (region.apron.maxZ - region.apron.minZ);
     if (inRoom(region, px, pz)) continue;
+    // The summit's own surface: no blade past the lip, and every root on the ground it grows from.
+    const ground = heightAt(px, pz);
+    if (ground === null) continue;
     x[placed] = px;
     z[placed] = pz;
-    y[placed] = APRON_ROOT;
+    y[placed] = ground + 0.01;
     spin[placed] = random() * Math.PI * 2;
     jitter[placed * 2] = 0.7 + random() * 0.6;
     jitter[placed * 2 + 1] = 0.55 + random() * 0.7;
@@ -180,7 +215,10 @@ export function sampleBlades(count, seed = 0x9e3779b9) {
   for (let i = 0; i < placed; i += 1) {
     const px = x[i];
     const pz = z[i];
-    if (inRoom(region, px, pz)) {
+    if (CFG.hub?.enabled !== false) {
+      if (pavedAt(px, pz)) onCobble += 1;
+      if (inHole(region.holes, px, pz)) inProp += 1;
+    } else if (inRoom(region, px, pz)) {
       if (cellNameAt(region, px, pz) !== 'tile_grass') onCobble += 1;
       if (inHole(region.holes, px, pz)) inProp += 1;
     }
