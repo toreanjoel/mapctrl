@@ -1,0 +1,63 @@
+{
+  "id": "s06",
+  "goal": "phase 6: the hub scene matched to the reference sheet \u00b7 the island kit in Tripo \u00b7 Vagrant melee with a rigged Mixamo-animated model",
+  "harness": "claude-code",
+  "model": "claude-opus-5-5",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/world/*",
+    "src/characters/*",
+    "src/combat/*",
+    "src/core/settings.js",
+    "src/config.js",
+    "src/ui/*",
+    "island-kit/*",
+    "assets/vagrant/*",
+    "reports/phase-6/*"
+  ],
+  "stop": [
+    "user"
+  ],
+  "state": "closed",
+  "started": "2026-10-26",
+  "closed": "2026-10-26",
+  "entries": [],
+  "close": {
+    "verdict": "unmeasured",
+    "shipped": [
+      "summit ground and cliff generated from seeds",
+      "trees and bushes on the leaf system with falling leaves",
+      "flowers in drifts through the grass",
+      "hub laid out to the reference sheet with the portal at the back rim",
+      "Tripo island kit models in place of the code stand-ins",
+      "stone models colour-matched to the reference sheet",
+      "painted flagstone path in one seamless texture",
+      "portal water fitted to its arch and following it live",
+      "stone rim and depth haze under the island",
+      "smoke wisps round and under the island",
+      "far islands at summit height in their own smoke",
+      "Shrine Dusk look with warm key light and lit braziers",
+      "Vagrant melee only with the gun and bolts removed",
+      "Vagrant rigged model from the four reference views",
+      "Mixamo melee clips played at their own speed",
+      "four-cut combo with queued presses and a pause slider",
+      "leaping strike moved by its clip root motion",
+      "roll that tumbles along the ground",
+      "footsteps that stir the grass",
+      "run and roll and attack speed sliders"
+    ],
+    "left": [
+      "Blender kit still the base room under the hub",
+      "trees and flowers and markers and far islands not yet matched to the reference",
+      "empty scabbard on the back reads as a second sword",
+      "collide-check needs an experimental Node flag",
+      "depths-check and gate-check and walls-check read removed hub settings",
+      "smoke-check 18/21 with the smoke volume off in the dusk look"
+    ],
+    "flag": "Phase 6 ran outside the series' harness: Claude Code driving claude-opus-5-5 directly on the user's subscription with no per-call record, so it is booked unmeasured and kept out of the money totals. It merges the generated hub (summit, cliff, plants, walls, gate, path) with the reference pass, the Tripo island kit, and the melee Vagrant on a Tripo model with Mixamo clips.",
+    "spent": 0,
+    "turns": 0
+  },
+  "unmeasured": "Claude Code + Opus on the user's subscription, outside nullrouter"
+}

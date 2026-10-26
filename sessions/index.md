@@ -12,7 +12,10 @@ worth beating, and it moves independently of `$/turn`.
 | `s03` | phase 3b: environment models in Blender (non-spec mode) | $8.72 / $1.00 | 241 | 0.036 | 11 | $0.79 | 6 | overrun | closed |
 | `s04` | phase 4: environment kit in the game (M6a) | $5.55 / $1.00 | 212 | 0.026 | 9 | $0.62 | 5 | overrun | closed |
 | `s05` | phase 5: the playable pass — gun, roll, charged bolt, smoke volume, wind | $11.46 / $1.00 | 1627 | 0.007 | 14 | $0.82 | 8 | overrun | closed |
+| `s06` | phase 6: the hub scene matched to the reference sheet · the island kit in Tripo · Vagrant melee with a rigged Mixamo-animated model | unmeasured | — | — | 20 | — | 6 | unmeasured | closed |
 | **Total** | | **$28.68** | **3460** | | **48** | **$0.60** | **33** | | |
 
 Baseline — `s01`: $0.93 over 366 turns, $0.003/turn.
 Cost vs outcome — $28.68 over 5 sessions bought 48 delivered items at $0.60 each, with 33 carried forward.
+
+Unmeasured — `s06` (Claude Code + Opus on the user's subscription, outside nullrouter): 20 delivered, 6 carried. Listed, and kept out of the totals: there is no per-call record to put a cost beside them.

@@ -57,6 +57,12 @@ session runs, and the ledger refuses an entry that would break the cap. Escalati
 past the 25% share does not fail the run, it marks it — the useful comparison is not
 *whether* a second model helps, but how little of it you can get away with.
 
+A session that ran outside the per-call record — another harness, or a subscription with no bill per
+call — is booked **unmeasured** (`new --unmeasured "why"`): it is opened and closed like any other, with what
+it shipped and what it left, but `log` refuses it a cost, its row reads `unmeasured`, and it stays out of the
+money totals so `$/delivered` keeps meaning what it says. `s06` (phase 6, Claude Code driving
+`claude-opus-5-5` directly) is the first.
+
 Episode 1 already happened before this ledger existed. `s01` was backfilled from
 `reports/phase-1/` — $0.74 on `deepseek-v4.1-flash`, $0.19 escalated to
 `claude-opus-5-5`, 366 turns, closed under the cap at $0.93 with $0.07 left. The turn

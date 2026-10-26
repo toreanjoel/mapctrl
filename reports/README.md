@@ -31,6 +31,13 @@ reports/
     costs.json        what each system costs to run, measured (not money — that is the ledger)
     score-d8a195e4.svg  raw score data the report quotes
     phase-5.mov       the playable pass in the game
+  phase-6/
+    README.md         the phase report (A: the hub generated from seeds; B: the reference look,
+                      the Tripo island kit and the melee Vagrant)
+    phase-6.mov       the reference hub and the melee Vagrant in the game
+    closeup-vs-reference.jpg   the door close-up beside the reference sheet's
+    overview-vs-reference.jpg  the hub overview beside the reference sheet's
+    vagrant-in-map.jpg         Vagrant idle, running, cutting and rolling in the map
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -56,27 +63,44 @@ asked for, every item is done, not just the report:
 | [3](#phase-3) | [phase-3/](./phase-3/) | 4 | 3b scored 2026-10-23; 3a open |
 | [4](#phase-4) | [phase-4/](./phase-4/) | 4 | scored 2026-10-24 |
 | [5](#phase-5) | [phase-5/](./phase-5/) | 4 | scored 2026-10-24 |
-| [6](#phase-6) | [phase-6/](./phase-6/) | — | report only, 2026-10-26 |
-| [7](#phase-7) | [phase-7/](./phase-7/) | 2 | report only, 2026-10-27 (Claude Code + Opus, no ledger) |
+| [6](#phase-6) | [phase-6/](./phase-6/) | 3 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
 
 ---
 
 ## Phase 6
 
-**The hub scene · the summit, its cliff and depths, and every asset in the room**
-Report only, closed 2026-10-26 · [report](./phase-6/) · [delivery](../../HUB_CHANGES.md) · [back to top](#phase-index)
+**The hub scene, matched to the reference, with a melee Vagrant**
+Report only, closed 2026-10-27 · [report](./phase-6/) · [video](./phase-6/phase-6.mov) · ledger
+[`s06`](../sessions/data/s06.json) unmeasured · [back to top](#phase-index)
 
-Twelve tasks, one commit's worth of work: the courtyard's ground became a mountain summit, the rock under it
-falls away into fog, the walls and the gate are hand-laid stone generated from a seed, and the nature — grass,
-flowers, trees, bushes, rocks — is built in the project's own engine from the prototype's techniques. Score
-and ledger are intentionally absent: the phase closes report only.
+Two parts, one phase. **A** made the courtyard a mountain summit generated from seeds: ground, cliff, depths,
+grass, flowers, trees, bushes, rocks, walls, gate and path, in the project's own engine. **B** took that hub
+to the reference sheet: its layout, its stone and props modelled in Tripo and colour-matched to the sheet,
+its dusk look, smoke and depth. B also made Vagrant melee-only: a Tripo model rigged on the Mixamo skeleton,
+playing Mixamo's one-handed melee clips at their own speed. B ran in Claude Code on Opus outside
+nullrouter, so `s06` is booked unmeasured: no dollar figure, and kept out of the series totals. There is no
+score card.
 
 ### Phase 6 state
 
-- **Room** — 24×16 m, same layout, same camera, same hero; walls 4.4 m (6.0 beside the gate), gate 10.8 m.
-- **Hub** — `src/world/hub/`, fourteen modules, all generated at load, all parameters on the panel.
-- **Wind** — one field, the blade layer's own gusts, read by every moving hub asset.
-- **Checks** — six new ones; the suite passes, and the reference folder is deleted.
+- **Hub** — the reference layout. Tripo kit pieces in `island-kit/glb/` replace the generated stand-ins as
+  they load; the path is one painted texture; smoke, depth haze and far islands round the island.
+- **Vagrant** — the rigged model in `assets/vagrant/`, 13 Mixamo clips, a four-cut combo plus leap, spin, kick
+  and roll. No shooting.
+- **Blender kit** — still the base room under the hub; its removal is open.
+- **Checks** — world 26/26, panel 84/84, portal 13/13, shrine and hub-smoke clean; collide, depths, gate and
+  walls fail, all from before part B.
+
+<a id="phase-6-commits"></a>
+### Phase 6 commits
+
+| Commit | Subject |
+| --- | --- |
+| `878a761` | feat: the reference hub, the Tripo island kit, and a melee Vagrant |
+| `a82ba44` | docs: add the phase 7 report, a Claude Code + Opus session snapshot |
+
+A third commit merges the phase 7 write-up into phase 6, books `s06` and adds the video. It can't name itself,
+since its hash only exists once it lands.
 
 ---
 
@@ -346,34 +370,3 @@ fills in this table, so it is named in the commit after it.
   expected to move with play.
 - **Before this phase** — the room rearrange, low broken side walls, void edge without health
   loss; M6b characters and M4 enemies not started.
-
----
-
-## Phase 7
-
-**The reference look, the island kit and a melee Vagrant**
-Report only, closed 2026-10-27 · [report](./phase-7/) · [back to top](#phase-index)
-
-One Claude Code session on Opus, outside nullrouter: no ledger row and no score. The hub was laid out and lit
-to the reference sheet, its stone, props and far islands were modelled in Tripo and colour-matched to the
-sheet, and Vagrant became melee-only, with a Tripo model rigged on the Mixamo skeleton and Mixamo's
-one-handed melee clips played at their own speed.
-
-### Phase 7 state
-
-- **Hub**: the reference layout. Tripo kit pieces in `island-kit/glb/` replace the code stand-ins as they
-  load, and the path is one painted texture.
-- **Vagrant**: the rigged model in `assets/vagrant/`, 13 Mixamo clips, a four-cut combo plus leap, spin, kick
-  and roll. No shooting.
-- **Blender kit**: still the base room under the hub; its removal is open.
-- **Checks**: world 26/26, panel 84/84, portal 13/13, shrine and hub-smoke clean.
-
-<a id="phase-7-commits"></a>
-### Phase 7 commits
-
-| Commit | Subject |
-| --- | --- |
-| `878a761` | feat: the reference hub, the Tripo island kit, and a melee Vagrant |
-
-The report and these index rows land in the commit after it.
-
