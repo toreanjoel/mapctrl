@@ -20,58 +20,55 @@
     "archWidth": 4,
     "pillarSize": 1,
     "pillarHeight": 2,
-    "fogColor": "#566995",
-    "fogDensity": 0.012,
-    "fogMax": 0.59,
+    "fogColor": "#2B3651",
+    "fogDensity": 0.008,
+    "fogMax": 0.9,
     "mode": "kit",
     "kitPieces": 20,
     "pillars": [
       {
-        "x": -3,
-        "z": -2.2
+        "x": -12.4,
+        "z": -12.6
       },
       {
-        "x": 3,
-        "z": -2.2
+        "x": -15.2,
+        "z": -6.8,
+        "fallen": true
       },
       {
-        "x": -3,
-        "z": 2.2
+        "x": 12.8,
+        "z": -12.2
       },
       {
-        "x": 3,
-        "z": 2.2
+        "x": 17.2,
+        "z": -2.6
       }
     ],
     "braziers": [
       {
-        "x": -9,
-        "z": -5.5
+        "x": -3.7,
+        "z": -13.9
       },
       {
-        "x": 9,
-        "z": -5.5
+        "x": 3.7,
+        "z": -13.9
       },
       {
-        "x": -9,
-        "z": 5.5
-      },
-      {
-        "x": 9,
-        "z": 5.5
+        "x": 4.6,
+        "z": 1.2
       }
     ]
   },
   "camera": {
     "projection": "perspective",
-    "fov": 59,
-    "pitch": 48,
-    "yaw": -30,
+    "fov": 61,
+    "pitch": 49,
+    "yaw": -15,
     "distance": 19,
     "distanceMin": 16,
     "distanceMax": 24,
-    "lag": 0.27,
-    "lookAhead": 2,
+    "lag": 0.18,
+    "lookAhead": 1.1,
     "focusHeight": 1,
     "freeFly": {
       "speed": 9,
@@ -102,16 +99,16 @@
     "health": 80,
     "height": 2.3,
     "radius": 0.5,
-    "runSpeed": 7.7,
-    "walkSpeed": 4.4,
-    "accelTime": 0.26,
-    "decelTime": 0.03,
-    "turnRate": 11.5,
+    "runSpeed": 5.5,
+    "walkSpeed": 3,
+    "accelTime": 0.08,
+    "decelTime": 0.08,
+    "turnRate": 18,
     "roll": {
       "distance": 3.8,
       "time": 0.42,
       "invuln": 0.3,
-      "cooldown": 0.25,
+      "cooldown": 0.45,
       "wishMemory": 0.2
     },
     "blade": {
@@ -154,18 +151,18 @@
         "light4": "standing_melee_attack_360_low",
         "kick": "standing_melee_attack_kick_ver_1"
       },
-      "runRate": 1.35,
+      "runRate": 1.3,
       "attackRate": 1.4,
-      "rollRate": 2.4,
-      "legsIn": 0,
+      "rollRate": 1.6,
+      "legsIn": 0.14,
       "step": {
         "radius": 0.75,
-        "strength": 1.55
+        "strength": 0.55
       }
     }
   },
   "input": {
-    "buffer": 0.03,
+    "buffer": 0.15,
     "deadzone": 0.18,
     "sprintStick": 0.85
   },
@@ -186,13 +183,13 @@
   "combat": {
     "fps": 60,
     "attacksEnabled": true,
-    "heavyHold": 0.1,
-    "comboWindow": 0.15,
+    "heavyHold": 0.28,
+    "comboWindow": 0.35,
     "chainDelay": 0.16,
-    "attackMove": 0.2,
-    "hitstopScale": 0.75,
-    "shakeScale": 0.55,
-    "knockbackScale": 0.45,
+    "attackMove": 1,
+    "hitstopScale": 1,
+    "shakeScale": 1.95,
+    "knockbackScale": 1,
     "damageNumbers": true,
     "hitboxDisplay": true,
     "hitboxColor": "#D8D8D8",
@@ -237,7 +234,7 @@
     "dust": {
       "enabled": true,
       "color": "#CFC9BC",
-      "opacity": 0.37,
+      "opacity": 0.41,
       "life": 0.55,
       "size": 0.4,
       "height": 0.1,
@@ -264,16 +261,16 @@
         "frames": {
           "startup": 3,
           "active": 2,
-          "recovery": 25
+          "recovery": 7
         },
         "damage": 8,
         "hit": "light",
         "move": {
-          "distance": 0,
+          "distance": 0.35,
           "ease": "out"
         },
         "hitbox": {
-          "radius": 1.8,
+          "radius": 2.3,
           "arc": 110
         },
         "next": "light2"
@@ -287,7 +284,7 @@
         "damage": 8,
         "hit": "light",
         "move": {
-          "distance": 0,
+          "distance": 0.25,
           "ease": "out"
         },
         "hitbox": {
@@ -300,13 +297,13 @@
         "frames": {
           "startup": 5,
           "active": 3,
-          "recovery": 23
+          "recovery": 12
         },
         "damage": 14,
         "hit": "light",
         "knockback": 0.9,
         "move": {
-          "distance": 0,
+          "distance": 0.5,
           "ease": "out"
         },
         "hitbox": {
@@ -329,8 +326,8 @@
           "ease": "out"
         },
         "hitbox": {
-          "radius": 1.5,
-          "arc": 245
+          "radius": 2.5,
+          "arc": 360
         },
         "next": null
       },
@@ -355,19 +352,19 @@
       },
       "heavy": {
         "frames": {
-          "startup": 6,
+          "startup": 16,
           "active": 4,
-          "recovery": 3
+          "recovery": 12
         },
-        "damage": 44,
+        "damage": 24,
         "hit": "heavy",
         "move": {
-          "distance": 0,
+          "distance": 3,
           "ease": "in"
         },
         "hitbox": {
-          "radius": 0.5,
-          "arc": 20
+          "radius": 2.6,
+          "arc": 120
         },
         "next": null
       },
@@ -443,65 +440,65 @@
     }
   },
   "render": {
-    "scale": 0.9,
-    "ratioCap": 0.75,
+    "scale": 0.8,
+    "ratioCap": 2,
     "samples": 2,
     "shaftsHalf": false
   },
   "toon": {
     "bands": [
-      0.56,
-      0.34,
-      0.8
+      0.3,
+      0.66,
+      1
     ],
     "count": 3,
-    "softness": 0.44
+    "softness": 0
   },
   "outline": {
-    "px": 2.3,
-    "color": "#1c1c1c",
+    "px": 2.5,
+    "color": "#12141A",
     "on": true
   },
   "floor": {
-    "metres": 2.8
+    "metres": 3.7
   },
   "wind": {
     "dir": 15,
     "breakScale": 0.92,
-    "gust": 0.4,
+    "gust": 1,
     "gustScale": 0.05,
-    "gustSpeed": 1.7
+    "gustSpeed": 4
   },
   "grass": {
-    "count": 330000,
-    "height": 0.35,
-    "width": 0.22,
-    "wind": 1.1,
+    "count": 299000,
+    "height": 0.95,
+    "width": 0.145,
+    "wind": 0.35,
     "chunk": 4,
     "fade": 44,
     "reach": 0,
-    "detail": 58,
+    "detail": 69,
     "receiveShadow": true,
-    "root": "#657e63",
-    "mid": "#5e5240",
-    "tip": "#1e6226",
-    "accent": "#37202d",
-    "accentRatio": 0.24
+    "root": "#222C14",
+    "mid": "#46542A",
+    "tip": "#7A8538",
+    "accent": "#211b36",
+    "accentRatio": 0.15
   },
   "hub": {
     "enabled": true,
     "ground": {
       "seed": 6317,
-      "radius": 26.5,
+      "radius": 27,
       "undulation": 0.34,
-      "lip": 0.9,
-      "lipStart": 0.86,
+      "lip": 0.35,
+      "lipStart": 0.94,
       "irregular": 0.13,
       "rings": 54,
       "segments": 132
     },
     "cliff": {
-      "seed": 4,
+      "seed": 4271,
       "voxel": 0.32,
       "depth": 34,
       "enabled": true
@@ -514,14 +511,14 @@
     "distance": {
       "seed": 7351,
       "islands": 0,
-      "kitIslands": 23,
-      "mist": 0,
-      "clouds": 4,
+      "kitIslands": 10,
+      "mist": 110,
+      "clouds": 34,
       "zenith": "#0F1526",
       "horizon": "#33405E",
       "below": "#222B42",
       "mistColour": "#8794B4",
-      "enabled": false
+      "enabled": true
     },
     "wind": {
       "sway": 1,
@@ -530,8 +527,8 @@
     },
     "flowers": {
       "seed": 5521,
-      "count": 1850,
-      "size": 0.35,
+      "count": 8000,
+      "size": 0.5,
       "gold": "#E2B84E",
       "cream": "#EDE8DE",
       "orange": "#DD8A48",
@@ -539,16 +536,16 @@
       "orangeShare": 0.22,
       "pinkShare": 0.16,
       "drift": 7,
-      "enabled": false
+      "enabled": true
     },
     "trees": {
       "seed": 3109,
       "height": 7.2,
       "limbs": 5,
-      "spread": 4.6,
+      "spread": 4.1,
       "gnarl": 0.35,
-      "clump": 1.5,
-      "leaves": 1,
+      "clump": 1.9,
+      "leaves": 1.5,
       "count": 10,
       "falling": 26,
       "colors": {
@@ -577,8 +574,8 @@
     "rocks": {
       "seed": 2213,
       "count": 14,
-      "size": 1.3,
-      "sink": 0.35
+      "size": 3.1,
+      "sink": 0.3
     },
     "shrine": {
       "x": 0,
@@ -601,7 +598,7 @@
       "width": 3.2,
       "height": 9.5,
       "seed": 31,
-      "enabled": true
+      "enabled": false
     },
     "markers": {
       "seed": 3391,
@@ -764,21 +761,21 @@
     "z": -17.5,
     "frame": "hub",
     "reach": 6.4,
-    "flow": 2.25,
-    "brightness": 1.57,
-    "glow": 18
+    "flow": 1.69,
+    "brightness": 0.55,
+    "glow": 9
   },
   "daynight": {
-    "hours": 20.5,
-    "speed": 0.68,
+    "hours": 12.75,
+    "speed": 0.05,
     "on": false,
-    "factor": 0,
+    "factor": 1,
     "night": {
-      "key": "#B9D5FF",
-      "keyScale": 1,
-      "hemi": "#8899B8",
-      "hemiScale": 1,
-      "sky": "#182233",
+      "key": "#FFDDB8",
+      "keyScale": 1.1,
+      "hemi": "#B4BCD8",
+      "hemiScale": 1.15,
+      "sky": "#141B2E",
       "brazier": 1
     },
     "day": {
@@ -808,14 +805,14 @@
   },
   "smoke": {
     "on": true,
-    "density": 0.12,
-    "height": 0.35,
-    "scale": 1.21,
-    "vertical": 2.35,
-    "erode": 0.06,
-    "drift": 0.04,
+    "density": 0.17,
+    "height": 0.75,
+    "scale": 0.34,
+    "vertical": 0.45,
+    "erode": 0,
+    "drift": 0,
     "steps": 5,
-    "colour": "#ffffff",
+    "colour": "#adf5ff",
     "dayScale": 0.06,
     "stir": {
       "cell": 0.25,
@@ -824,81 +821,81 @@
       "damp": 2.6,
       "viscosity": 0.8,
       "settle": 0.65,
-      "refill": 0.42,
+      "refill": 0.08,
       "blur": 2.5,
-      "walk": 1.75,
+      "walk": 2.05,
       "slash": 1
     }
   },
   "post": {
     "shafts": {
-      "keyStrength": 0.46,
-      "brazierStrength": 0.23,
+      "keyStrength": 0,
+      "brazierStrength": 0,
       "keyColor": "#8FB4FF",
-      "brazierColor": "#FFE2A8",
+      "brazierColor": "#FF9A3C",
       "brazierPosition": [
-        -9,
+        -3.7,
         1.25,
-        -5.5
+        -13.9
       ],
-      "keyAngle": 18,
-      "brazierAngle": 29.5,
-      "brazierTilt": 21,
+      "keyAngle": 7,
+      "brazierAngle": 22,
+      "brazierTilt": 20,
       "brazierAim": [
-        -8.6,
-        0
+        -1.6,
+        -11.5
       ],
-      "keyReach": 23,
-      "brazierReach": 7.4,
-      "shadow": 0.65,
-      "noiseScale": 0.05,
+      "keyReach": 40,
+      "brazierReach": 4.6,
+      "shadow": 0.85,
+      "noiseScale": 1.4,
       "noiseSpeed": 0.6,
-      "steps": 8,
+      "steps": 24,
       "stepFloor": 12
     },
     "bloom": {
-      "threshold": 0.01,
-      "strength": 0,
-      "radius": 0.1
+      "threshold": 0.5,
+      "strength": 0.15,
+      "radius": 3
     },
     "dof": {
-      "band": 0.67,
-      "centre": 0.53,
-      "blur": 0.03
+      "band": 0.34,
+      "centre": 0.5,
+      "blur": 0
     },
     "grade": {
-      "exposure": -0.1,
-      "contrast": 1.2,
-      "saturation": 1.35,
-      "temperature": 0.05,
-      "tint": 0.23,
-      "vignette": 1,
-      "grain": 0
+      "exposure": 0.32,
+      "contrast": 1.1,
+      "saturation": 1.18,
+      "temperature": 0.04,
+      "tint": 0,
+      "vignette": 0.3,
+      "grain": 0.01
     }
   },
   "lights": {
-    "keyIntensity": 6,
-    "keyColor": "#ffe852",
-    "hemiIntensity": 0.7,
+    "keyIntensity": 1,
+    "keyColor": "#FFDDB8",
+    "hemiIntensity": 1,
     "keyPosition": [
-      -22,
-      12.5,
-      -9.5
+      -11,
+      18,
+      -12
     ],
-    "shadowMapSize": 512,
-    "shadowSoftness": -0.5,
-    "rimIntensity": 3.8,
-    "rimColor": "#d6806b",
+    "shadowMapSize": 2048,
+    "shadowSoftness": 0,
+    "rimIntensity": 0.8,
+    "rimColor": "#8FB4FF",
     "rimPosition": [
       11,
       12,
-      24
+      10
     ],
-    "brazierIntensity": 2.5,
-    "brazierColor": "#ffffff",
-    "brazierDistance": 25.5,
-    "brazierDecay": 1.35,
-    "brazierHeight": 1.25
+    "brazierIntensity": 18,
+    "brazierColor": "#FF9A3C",
+    "brazierDistance": 9,
+    "brazierDecay": 1.3,
+    "brazierHeight": 1.8
   },
   "colors": {
     "reserved": {
@@ -911,17 +908,17 @@
     "teamZone": "#D8D8D8",
     "outline": "#12141A",
     "room": {
-      "floor": "#404753",
-      "seam": "#313846",
-      "floorWorn": "#515B68",
-      "wall": "#2E3643",
-      "wallCap": "#697384",
-      "void": "#0B0E14",
+      "floor": "#3A3D45",
+      "seam": "#2A2C33",
+      "floorWorn": "#4B4F58",
+      "wall": "#2F3038",
+      "wallCap": "#55565E",
+      "void": "#0E0F14",
       "apron": "#262A22",
-      "moss": "#59644A",
+      "moss": "#4E5A3E",
       "blade": "#4C5B3A",
       "wood": "#6B4A32",
-      "oxblood": "#7A3436"
+      "oxblood": "#6E2A2E"
     },
     "vagrant": {
       "tunic": "#2F4A4F",
@@ -944,12 +941,12 @@
     "portal": {
       "stone": "#2B2F36",
       "trim": "#3C424B",
-      "light": "#DCE8F5",
+      "light": "#8FB2FF",
       "water": [
-        "#3A3F47",
-        "#565D66",
-        "#8A929B",
-        "#E9F1F8"
+        "#28357E",
+        "#4654AC",
+        "#7E8CD6",
+        "#F2F5FF"
       ]
     }
   }
