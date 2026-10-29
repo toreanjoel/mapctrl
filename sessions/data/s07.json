@@ -1,0 +1,62 @@
+{
+  "id": "s07",
+  "goal": "phase 7: one Creep in the hub — Tripo model, Mixamo clips, brain, hit feedback, grass and smoke",
+  "harness": "nullrouter",
+  "model": "claude-opus-5-5",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/combat/*",
+    "src/characters/*",
+    "src/world/*",
+    "src/ui/*",
+    "src/config.js",
+    "src/main.js",
+    "assets/creep/*",
+    "reports/phase-7/*"
+  ],
+  "stop": [
+    "cap",
+    "user",
+    "browser-only",
+    "push requested"
+  ],
+  "state": "closed",
+  "started": "2026-10-29",
+  "closed": "2026-10-29",
+  "entries": [
+    {
+      "t": "2026-10-29T00:35:43.879Z",
+      "cost": 5.43,
+      "turns": 416,
+      "model": "claude-opus-5-5",
+      "note": "score N° 7DFC2755: 31.0M tokens, $4.73 opus + $0.70 deepseek; turns not split by model in the score"
+    }
+  ],
+  "close": {
+    "verdict": "hit",
+    "shipped": [
+      "one Creep from the real Tripo golem at 4.5 m",
+      "feet on the ground",
+      "five Mixamo clips: idle walk attack hit death",
+      "fights: aggro chase swing leash home keeping damage",
+      "hits land as on a dummy: flash numbers hitstop shake",
+      "heavy or mid-swing cuts only flinch it",
+      "kill: death clip from frame 0 then sinks then respawns at 120",
+      "enemies part the grass",
+      "enemies shove the smoke",
+      "dummies moved into the open lawn",
+      "left click no longer holds a lunge"
+    ],
+    "left": [
+      "path finder: no route round walls",
+      "dissolve death style; dispose and rebuild per death",
+      "creep panel rows and settings v15",
+      "the phase video",
+      "golem colour against the reference"
+    ],
+    "flag": "the golem's Mixamo rig lost its Z-up correction; the feet floated 0.4 m until the clip fit took the ratio from each file's own rest pose",
+    "spent": 5.43,
+    "turns": 416
+  }
+}

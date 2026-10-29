@@ -556,17 +556,18 @@ A side panel where every value changes live while playing, with no reload. It is
 
 **Build order.** The milestones keep their numbers, but they are not built in number order. After
 M2 the work moved to models first: the environment models for the main scene (built in phase 3b,
-put into the game in phase 4), then the character models. Enemy work (M4) has not started and
-comes after the characters. Order so far and planned: M1 → M3 → M2 → M6a → M6b → M4 → M5 → M7.
+put into the game in phase 4), then the character models. Enemy work (M4) opened in phase 7 with
+one Creep; traps, hazards and the full attack telegraph are still to come. Order so far and
+planned: M1 → M3 → M2 → M6a → M6b → M4 → M5 → M7.
 
 - [x] **M1 Room, camera and movement:** room blockout, one hero running and dashing, the tuning lab with Camera, Movement, Time and presets. Check: movement feels responsive at 7 m/s with no sliding, and camera changes show instantly.
 - [x] **M2 Look lab:** lighting, fog, light shafts, bloom, depth of field, color grade, vignette, shading and outline controls. Check: the room can go from bright to deep gloom using only the panel.
 - [x] **M3 Attacks and hit feel:** move framework, full Vagrant moveset, hitstop, shake, damage numbers, dummies, Combat feel group. Check: a 3-hit combo on a dummy reads clearly with sound off.
-- [ ] **M4 Enemies and hazards:** Creeps with telegraphs, spike traps, void, breakables. Check: every Creep hit can be avoided by watching the telegraph. *Not started; comes after the character models. Only the void fall and respawn exist (phase 4).*
+- [ ] **M4 Enemies and hazards:** Creeps with telegraphs, spike traps, void, breakables. Check: every Creep hit can be avoided by watching the telegraph. *Started in phase 7: one Creep, at 3× size and 120 health, with aggro, chase, a basic swing, leash, death and respawn, hit feedback, and its effect on the grass and the smoke. The telegraph, windup, lunge and damage are not built; the void fall and respawn exist since phase 4.*
 - [ ] **M5 All heroes, co-op and universal moves:** Warden and Binder movesets, Player 2, downed and revive, roll, jump, block, parry, optional stamina. Check: Bind followed by Vagrant dash-strike kills a group of 3 Creeps, and a parry staggers a lunging Creep.
 - [ ] **M6 Real models and animation**, in two parts, built before M4 and M5:
   - [x] **M6a Environment models:** the room, ground and nature built in Blender and exported as one kit (`assets/mapctrl_kit.glb`) that builds the arena at run time, with collision measured from the pieces. Check: the arena is built from the kit at modelled size, walls and pillars block, and the lab switches back to the placeholder room. *Phase 3b (models) and phase 4 (in the game); the layout is a first pass, to be rearranged.*
-  - [ ] **M6b Character models and animation:** Tripo GLBs replace the placeholder bodies, weapons attached, clips mapped, Animation group live. Check: all four models animate in the room with team tint, and clips can be scrubbed frame by frame. *Next.*
+  - [ ] **M6b Character models and animation:** Tripo GLBs replace the placeholder bodies, weapons attached, clips mapped, Animation group live. Check: all four models animate in the room with team tint, and clips can be scrubbed frame by frame. *Vagrant (phase 6) and the Creep (phase 7) are in, both rigged in Mixamo; Warden and Binder are not.*
 - [ ] **M7 Effects and final look:** VFX and decal atlases, final lighting preset. Check: a 2-player fight against 6 Creeps stays readable from the camera.
 
 ## Open decisions and changelog
@@ -584,6 +585,7 @@ comes after the characters. Order so far and planned: M1 → M3 → M2 → M6a �
 
 | Date | Change |
 | --- | --- |
+| 2026-10-28 | Phase 7: the Creep, the first enemy in the room. Its model is the stone golem from Tripo, auto-rigged in Mixamo on the Standard Skeleton and given five clips (idle, walk, attack, hit, death), converted to GLB in headless Chromium because there is no Blender here; it stands in the hub's east corner at 4.5 m, three times the Vagrant, with 120 health. It aggros at 7 m, swings at 3 m, leashes home at 16 m keeping its damage, and on death plays its clip, sinks and respawns after 6 s. Hits resolve as on a dummy, but a light cut only flinches it when its arm is already up, so a combo no longer freezes it; a heavy cut flinches it once per 1.4 s. Enemies part the grass and shove the smoke through one `bodies()` list. The attack key is a press only: the hold-to-lunge is removed. This departs from the Creep section's windup, telegraph, lunge and 12 damage, which are still to come, and it has no path finder yet: the body walks straight and slides on collision. Scored at $5.43 over 416 turns, 11 delivered at $0.49, `s07` `hit`. |
 | 2026-10-24 | Phase 5 scored: $11.46 over 1,627 turns and 148.6M tokens, 14 items delivered at $0.82 each and 8 carried, verdict overrun against the $1.00 cap. It is the most expensive phase in money and the cheapest per unit of output; escalation to the flash model and sonnet came to 29% of the spend, the first session over the 25% share. |
 | 2026-10-24 | The gun loses its magazine and its reload: the interval between pulses is the only thing that gates a shot, so a held trigger streams until it is let go, and the reload key is unbound. |
 | 2026-10-24 | Phase 5, the playable pass, in place of new milestones: feel work that M3 and M7 had parked. The sword is gone — the attack key is a gun of many weak pulses, and the alternate key winds up and fires the charged bolt, power scaling its speed, size, damage and light. Dash became a roll. Smoke is now a 3D volume that holds mass and velocity, so bodies, shots and wind move it as water and it settles by itself, never drifting on its own. The room gets its portal, a ground apron with grass, one wall course and no gates; the battleground is deleted. The frame costs 73.5M of work against 433.4M before the quality levers. Scored on 2026-10-24 at $11.46. |

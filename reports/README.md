@@ -38,6 +38,10 @@ reports/
     closeup-vs-reference.jpg   the door close-up beside the reference sheet's
     overview-vs-reference.jpg  the hub overview beside the reference sheet's
     vagrant-in-map.jpg         Vagrant idle, running, cutting and rolling in the map
+  phase-7/
+    README.md         the phase report (one Creep: Tripo model, Mixamo clips, brain, hit feedback)
+    score-7dfc2755.svg  raw score data the report quotes
+    phase-7.mov       the Creep in the hub
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -64,6 +68,50 @@ asked for, every item is done, not just the report:
 | [4](#phase-4) | [phase-4/](./phase-4/) | 4 | scored 2026-10-24 |
 | [5](#phase-5) | [phase-5/](./phase-5/) | 4 | scored 2026-10-24 |
 | [6](#phase-6) | [phase-6/](./phase-6/) | 3 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
+| [7](#phase-7) | [phase-7/](./phase-7/) | 2 | scored 2026-10-28 · $5.43, `s07` `hit` |
+
+---
+
+## Phase 7
+
+**One Creep in the hub**
+Closed for report 2026-10-28 · [report](./phase-7/) · [video](./phase-7/phase-7.mov) · ledger
+[`s07`](../sessions/data/s07.json) · [back to top](#phase-index)
+
+One enemy, end to end. The Creep is the stone golem from the user's Tripo account, auto-rigged in Mixamo on
+the Standard Skeleton and given five clips there (idle, walk, attack, hit, death), converted to GLB in headless
+Chromium and built into the hub at three times the Vagrant's height. It stands in the east corner until a hero
+comes within seven metres, walks them down, swings, flinches on a heavy cut or on a cut that lands on its arm,
+and on its last point of health plays its death clip, sinks through the floor and stands up again six seconds
+later. Hits land exactly as they do on a dummy, because the enemy is a target in `combat/resolve.js` like the
+dummies are. The grass parts round it and the smoke opens a lane as it walks, through one `bodies()` list, so
+the next enemy gets both for free.
+
+### Phase 7 state
+
+- **Creep** — 4.5 m at scale 3, 120 health, aggro 7 m, leash 16 m, swing reach 3 m, respawn 6 s. One instance,
+  in the hub's east corner. Its clips start on the frame they are asked for, so a kill happens on the hit.
+- **Feedback** — flash, damage numbers, hitstop and shake unchanged from the dummies, plus the heavy-only
+  flinch so a light combo does not freeze the body in a restarting hit clip.
+- **Effects** — `grass.js` takes four enemy bodies with a radius and a push; the smoke is stirred by the same
+  bodies at 1.6× the hero's strength.
+- **Attack key** — the hold-to-lunge is gone from `hero.js`, the panel and `CFG`; left click is a single cut.
+- **Dummies** — moved from the west edge at `z −3` to the open lawn at `z 4, 7, 10`, so the grass grows round
+  them.
+- **Checks** — `build` 107 modules, `hub-smoke` 0 errors, `creep-check` 0 errors, `panel-check` 83/83,
+  `creep-assets-check` 6/6 real downloads.
+- **Open** — no path finder (the body slides on collision), the sink is the only death style (no dissolve, no
+  per-death dispose and rebuild), and `CFG.creep` has no panel rows yet (settings still v14).
+
+<a id="phase-7-commits"></a>
+### Phase 7 commits
+
+| Commit | Subject |
+| --- | --- |
+| — | feat: one Creep in the hub — Tripo golem, Mixamo clips, brain, hit feedback, grass and smoke |
+| — | docs: add the phase 7 report, book `s07`, update the docs |
+
+Their hashes exist once they land, so the table is filled after the push.
 
 ---
 
