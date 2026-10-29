@@ -201,11 +201,19 @@ mechanic written into the README, and the card and deck check suites. Carried: t
 - [x] `SPEC.md` milestone note and changelog updated.
 - [x] Video in this folder (`phase-9.mov`).
 - [x] Checks run: `build`, `verify`, `panel-check`, `cards-check`, `deck-check`, `creep-check`, `hub-smoke`.
-- [ ] Committed and pushed.
-- [ ] Commit table filled.
+- [x] Committed and pushed to `main`.
+- [x] Commit table filled.
 
 ## Commits
 
 | Commit | Subject |
 | --- | --- |
-| — | pending: the phase lands as one code commit, one docs commit and a settings chore |
+| `528c250` | feat: the shrine and the deck — lip clamp, turning by degrees, ground force, robed shrine, base cards, pool, deck clock |
+| `ff9257d` | chore: update the system settings |
+| `d5e2e10` | docs: add the phase 9 report, the video, book s09, update the docs |
+
+`528c250` carries the code, the rebuilt bundle and the three feel docs. `d5e2e10` carries this report, the
+68 MB video, the score card, the ledger row and the phase rows. The commit that fills this table cannot name
+itself, since its hash only exists once it lands. All three were made on `main` and pushed to
+`origin/main` (GitHub warns the video is over its 50 MB recommendation, under its 100 MB limit; the phase 7
+and 8 videos are the same).

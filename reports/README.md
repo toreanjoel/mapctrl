@@ -125,7 +125,9 @@ the pauses it swallowed were the point.
 
 | Commit | Subject |
 | --- | --- |
-| — | pending: the phase lands as one code commit, one docs commit and a settings chore |
+| `528c250` | feat: the shrine and the deck — lip clamp, turning by degrees, ground force, robed shrine, base cards, pool, deck clock |
+| `ff9257d` | chore: update the system settings |
+| `d5e2e10` | docs: add the phase 9 report, the video, book s09, update the docs |
 
 ---
 
