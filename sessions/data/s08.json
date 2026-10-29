@@ -1,0 +1,74 @@
+{
+  "id": "s08",
+  "goal": "phase 8: the feel pass — fixed tick, per-body hitstop, data moves, three-cut combo, roll, string, guard, tuning lab, verify suite",
+  "harness": "nullrouter",
+  "model": "claude-opus-5-5",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/core/*",
+    "src/combat/*",
+    "src/characters/*",
+    "src/camera/*",
+    "src/vfx/*",
+    "src/ui/*",
+    "src/feel/*",
+    "src/debug/*",
+    "src/config.js",
+    "src/main.js",
+    "tests/feel/*",
+    "reports/phase-8/*"
+  ],
+  "stop": [
+    "cap",
+    "user",
+    "browser-only",
+    "commit requested"
+  ],
+  "state": "closed",
+  "started": "2026-10-29",
+  "closed": "2026-10-29",
+  "entries": [
+    {
+      "t": "2026-10-29T20:31:33.040Z",
+      "cost": 26.87,
+      "turns": 421,
+      "model": "claude-opus-5-5",
+      "note": "score N° 0939F263: 62.2M tokens, $26.86 opus + $0.01 deepseek; turns not split by model in the score"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "fixed 60 Hz tick verified at 60/120/144",
+      "per-body clocks and per-target hitstop",
+      "moves as data on one runner",
+      "hit resolver with reactions on the contact tick",
+      "camera punch and shake with an accessibility slider",
+      "two-tick white flash",
+      "tuning lab with per-move timeline and Snappy/Original presets on B",
+      "verify suite 28 checks plus playtest measure and frame strips",
+      "run 3.73 to 4.98 m/s with a wider stride plus strafe and backpedal",
+      "roll in the held direction with i-frames and through enemies",
+      "three-cut combo with random openers and cut-to-cut blending",
+      "blade trail on the real blade",
+      "grass and smoke gusts along the travel",
+      "the string on a held attack key",
+      "the guard on the right button: one arm and front blows only",
+      "feel research notes and tuning guide"
+    ],
+    "left": [
+      "strafe and backpedal clips with a 4-way blend",
+      "foot-slide meter misses the forward run",
+      "roll clip plays twice as fast",
+      "the skip still uses the 360 spin clip",
+      "a blocked Creep swing gets no recoil",
+      "Creep shake small and the spin travels in its wind-up",
+      "right-hand panel contents",
+      "on-screen frame-rate check and Mixamo licence"
+    ],
+    "flag": "all of it on Opus ($26.86 of $26.87); cache reads were 45% of the spend over a long conversation of play-asked rounds, and output cost $65.83 per million against $16.48 in phase 7",
+    "spent": 26.87,
+    "turns": 421
+  }
+}

@@ -42,6 +42,11 @@ reports/
     README.md         the phase report (one Creep: Tripo model, Mixamo clips, brain, hit feedback)
     score-7dfc2755.svg  raw score data the report quotes
     phase-7.mov       the Creep in the hub
+  phase-8/
+    README.md         the phase report (the feel pass: fixed tick, per-body hitstop, combo, roll,
+                      string, guard, tuning lab, verify suite)
+    score-0939f263.svg  raw score data the report quotes
+    phase-8.mov       the feel pass in play
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -69,6 +74,41 @@ asked for, every item is done, not just the report:
 | [5](#phase-5) | [phase-5/](./phase-5/) | 4 | scored 2026-10-24 |
 | [6](#phase-6) | [phase-6/](./phase-6/) | 3 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
 | [7](#phase-7) | [phase-7/](./phase-7/) | 3 | scored 2026-10-28 · $5.43, `s07` `hit` |
+| [8](#phase-8) | [phase-8/](./phase-8/) | — | scored 2026-10-29 · $26.87, `s08` `overrun` |
+
+---
+
+## Phase 8
+
+**The feel pass**
+Closed for report 2026-10-29 · [report](./phase-8/) · [video](./phase-8/phase-8.mov) · ledger
+[`s08`](../sessions/data/s08.json) · [back to top](#phase-index)
+
+No new content, all feel. The simulation moved onto a fixed 60 Hz tick with a clock per body, so hitstop
+freezes only the attacker and the target, and every move became data on one runner with cancel windows and
+input buffers. On top of that, the Vagrant was retuned while the user played it. The run is faster with a
+wider stride. The roll follows the held direction and goes through enemies. The combo is three cuts that
+blend into each other. Holding the attack key throws the string, and holding the right button raises a
+one-arm guard. A tuning lab, two presets and a verify suite keep it measurable.
+
+### Phase 8 state
+
+- **Core** — `fixedStep.js`, `bodyTime.js`, per-target hitstop; resolver and reactions on the contact tick;
+  camera punch and shake with an accessibility slider; 2-tick flash.
+- **Vagrant** — run 4.98 m/s; combo horizontal 5/2/12 + overhead 4/2/12 in random order, then finisher
+  10/3/20, 6-tick overlap; string on a held left (18 ticks); guard on the right button, front 150°; roll 22
+  ticks, untouchable 1–12, through enemies. Backhand, lunge and kick removed.
+- **Effects** — blade trail on the real blade; grass and smoke gusts along a move's travel.
+- **Lab** — per-move timeline, attack switches, guard group, Snappy and Original presets (`B` swaps);
+  settings v19.
+- **Checks** — `build` 118 modules, `verify` 28/28, `playtest` no errors.
+- **Open** — strafe/backpedal clips, roll clip speed, a dash-slash clip for the skip, no recoil on a blocked
+  Creep swing, frame rate on a real screen.
+
+<a id="phase-8-commits"></a>
+### Phase 8 commits
+
+To be filled once the phase is committed on `feel-pass`.
 
 ---
 

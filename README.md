@@ -8,9 +8,9 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 7 — One Creep in the hub](./reports/phase-7/) · [video](./reports/phase-7/phase-7.mov) |
+| Latest phase | [Phase 8 — The feel pass](./reports/phase-8/) · [video](./reports/phase-8/phase-8.mov) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 7 (one Creep: the Tripo stone golem, auto-rigged in Mixamo with five clips, fought in the hub) closed for report on 2026-10-28 — scored $5.43 over 416 turns, 11 delivered at $0.49, ledger `s07` `hit`. M1, M2, M3, M6a and M6b built; M4 started with the Creep (no path finder, no dissolve, no panel rows yet). |
+| Status | Phase 8 (the feel pass: fixed 60 Hz tick, per-body hitstop, a three-cut combo, the roll, a held-attack string, a right-button guard, a tuning lab and a verify suite) closed for report on 2026-10-29 — scored $26.87 over 421 turns, 16 delivered at $1.68, ledger `s08` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 started with the Creep. |
 
 ## Milestones
 
@@ -18,6 +18,7 @@ install; `index.html` is generated from the ES modules in `src/`.
 flowchart LR
   M1["M1 room, camera, movement<br/>done"] --> M3["M3 attacks and hit feel<br/>done"]
   M3 --> M2["M2 Look lab<br/>done"]
+  M3 -.-> F["Feel pass<br/>phase 8, M3 re-tuned"]
   M2 --> M6a["M6a environment models<br/>done, phases 3b and 4"]
   M6a --> M6b["M6b character models and animation<br/>done, phases 6 and 7"]
   M6b --> M4["M4 enemies and hazards<br/>started: one Creep"]
@@ -51,16 +52,16 @@ otherwise each character uses its placeholder body.
 | Move | WASD | Arrow keys | Left stick |
 | Walk / run | default / hold Shift | hold Shift | stick past 85% |
 | Aim | mouse | — | Right stick |
-| Light cuts | click left (chains three, a fourth finisher) | J | X / Square |
-| Spin (heavy) | click right, or E | K or L | B / Circle |
-| Kick | E | L | B / Circle |
+| Cuts | click left (two openers in random order, then the finisher) | Numpad 1 | X / Square |
+| String | hold left, or K | Numpad 2 | Y / Triangle |
+| Guard | hold right, or Q / U | Numpad 4 | LB |
 | Roll | Space | Numpad 0 | A / Cross |
-| Jump | C | Numpad Enter | RB |
-| Block | Q or U | Numpad 4 | LB |
+| A/B feel preset | B | | |
 | Hide panel | `` ` `` | | |
 
 Every number behind these binds is a slider in the panel, and the whole state saves to
-localStorage plus JSON export/import. A press starts a move; nothing is held.
+localStorage plus JSON export/import. A press starts a cut; holding the attack key 18 ticks throws the
+string after it, and the guard is up for as long as the right button is held.
 
 ## Layout
 
@@ -71,10 +72,12 @@ index.template.html   page shell, styles, import map
 build.mjs             joins src/ + template into index.html
 src/                  ES modules, all tunables in config.js
   assets/             model paths and the GLB loader seam
-  camera/             rig, follow, free-fly
+  camera/             rig, follow, free-fly, punch and shake
   characters/         hero body, Vagrant stats, the Creep's model and clips
-  combat/             move framework, moveset, resolve; the dummies and the Creeps
-  core/               devices, input, aim, time, hitstop, settings, patch, fps
+  combat/             move runner, moveset, resolve, reactions; the dummies and the Creeps
+  feel/               the Snappy and Original feel presets
+  debug/              feel overlay, meters, time control (pause, step, slow-mo)
+  core/               devices, input, aim, fixed tick, body clocks, hitstop, settings, patch, fps
   lights/             key, fill and brazier from the panel; day/night and its sky curve
   render/             toon and outline materials, primitives, stage, xray
     passes/           post chain: atmosphere (fog and the smoke volume), bloom, tilt-shift, grade
@@ -83,11 +86,16 @@ src/                  ES modules, all tunables in config.js
     smokeStir.js      the mass-and-velocity grid that makes smoke move
   shaders/            slash, dust, outline GLSL
   ui/                 panel, fields, presets, lab, hud
-  vfx/                bolts, the charge wind, glow, dust, damage numbers, flash
+  vfx/                bolts, the charge wind, glow, dust, damage numbers, flash, blade trail
   world/              kit loader, layout and room; ground, grass, wind, portal, collision
 assets/<character>/   reference views, then models; assets/room/ for props; assets/creep/ for the enemy
                       (manifest.json says what the files must be, creep-assets-check.py checks them)
+tests/feel/           verify (28 checks), playtest, measure, results/ (baseline, after), strips/
 reports/phase-N/       one folder per phase: report and its score data
+sessions/             the capped-session ledger: index.md and data/sNN.json
+FEEL_RESEARCH.md      feel pass: sources and target numbers
+FEEL_NOTES.md         feel pass: step-by-step notes, before/after, animation shopping list
+TUNING_GUIDE.md       every feel knob and where it lives
 ```
 
 ## Phases
@@ -104,6 +112,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | 5 | The playable pass: machine gun and roll, charged bolt, smoke as a moving volume, wind, portal, ground and sky | [report](./reports/phase-5/) | [commits](./reports/README.md#phase-5) |
 | 6 | The hub scene: generated from seeds, then matched to the reference sheet with a Tripo island kit; Vagrant melee-only with a rigged, Mixamo-animated model | [report](./reports/phase-6/) · [video](./reports/phase-6/phase-6.mov) | [commits](./reports/README.md#phase-6) |
 | 7 | One Creep: the Tripo stone golem, auto-rigged in Mixamo with five clips, fought in the hub — aggro, leash, heavy-only flinch, death and respawn; enemies part the grass and shove the smoke | [report](./reports/phase-7/) · [video](./reports/phase-7/phase-7.mov) | [commits](./reports/README.md#phase-7) |
+| 8 | The feel pass: fixed 60 Hz tick, per-body hitstop, moves as data, a three-cut combo that blends, roll through enemies, string on a held attack, a one-arm guard, tuning lab and verify suite | [report](./reports/phase-8/) · [video](./reports/phase-8/phase-8.mov) | [commits](./reports/README.md#phase-8) |
 
 ## Notes
 
@@ -113,6 +122,11 @@ the index: one entry per phase, with its commits and the state the phase closed 
   is copied into that phase's folder under `reports/`.
 - Closing a phase means the score, the report, the session ledger in `sessions/` and these docs
   together; the checklist is in [`reports/README.md`](./reports/README.md#layout).
+- Phase 8 is scored: $26.87 over 421 turns, 62.2M tokens, 16 delivered at $1.68 each, ledger `s08`
+  `overrun` ([score](./reports/phase-8/score-0939f263.svg)). It ran entirely on Opus, on the `feel-pass`
+  branch, and cost the most of any phase: one long conversation where cache reads were 45% of the spend.
+  Clips are only retimed, held or stepped in-engine (no Blender); new ones come from a separate Tripo/Mixamo
+  session, listed in [`FEEL_NOTES.md`](./FEEL_NOTES.md).
 - Phase 7 is scored: $5.43 over 416 turns, 31.0M tokens, 11 delivered at $0.49 each, ledger `s07`
   `hit` ([score](./reports/phase-7/score-7dfc2755.svg)). The Creep's model and clips are the first
   character assets fetched from Tripo and Mixamo rather than built in the repo:
