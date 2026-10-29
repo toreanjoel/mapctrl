@@ -1,19 +1,25 @@
 // Hero movement, facing, the blade and the roll, for one player.
 //
-// The Vagrant fights with a curved blade and nothing else. The attack key chains three light cuts — each
-// press inside CFG.combat.comboWindow of the last carries the chain on, and a pause starts it again from
-// the first. A click is all it is: holding does nothing more. The heavy cuts come off the other buttons —
-// the spin on the right button (K or E), which goes through everything round the body on its own cooldown,
-// and the chain's finisher. Space rolls. Every move is data (CFG.moves.vagrant, combat/moveset.js) run by
-// combat/moves.js, and the body keeps steering while a cut plays out, at CFG.combat.attackMove of its pace.
+// The Vagrant faces the cursor at all times and runs any way under it: forward, strafing and backpedalling,
+// at CFG.vagrant's strafe and backpedal shares of its pace. The attack key chains three cuts: the openers
+// in a random order, then the finisher; held, it throws the string after the cut. The right button held is
+// the guard, the blade up flat across the body. Space rolls the way the keys are held, untouchable for the
+// roll's invuln ticks. A press is buffered for its bufferTicks, so a click made
+// during a swing comes out on the first tick the swing allows it.
+//
+// Every move is data (CFG.moves.vagrant, combat/moveset.js) run by combat/moves.js, in ticks of the body's
+// own clock (core/bodyTime.js): main.js does not update a body in hitstop at all.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { turnToward } from '../core/math.js';
+import { turnToward, angleDelta } from '../core/math.js';
 import { resolveCollision } from '../world/collide.js';
 import { createMoveRunner } from '../combat/moves.js';
+import { createBodyTime } from '../core/bodyTime.js';
+import { createFlash } from '../vfx/flash.js';
 
-const LIGHTS = new Set(['light1', 'light2', 'light3', 'light4']);
+const LIGHTS = new Set(['light1', 'light3', 'light4']);
+const HERO_DEG = Math.PI / 180;
 
 // How far through its current phase a move is, 0 to 1: the startup, then the active frames, then recovery.
 function phaseShare(frames, frame) {
@@ -21,6 +27,25 @@ function phaseShare(frames, frame) {
   if (frame < startup) return startup > 0 ? frame / startup : 1;
   if (frame < startup + active) return active > 0 ? (frame - startup) / active : 1;
   return recovery > 0 ? Math.min(1, (frame - startup - active) / recovery) : 1;
+}
+
+// The nearest living target inside a cone round `angle`, within `range`, or null.
+function magnetTarget(position, angle, magnet, targets) {
+  if (!magnet || !(magnet.range > 0)) return null;
+  const half = (Number(magnet.cone ?? 60) * HERO_DEG) / 2;
+  let best = null;
+  let bestDistance = Infinity;
+  for (const target of targets) {
+    if (target.alive === false) continue;
+    const dx = target.position.x - position.x;
+    const dz = target.position.z - position.z;
+    const distance = Math.hypot(dx, dz) - (target.radius ?? 0);
+    if (distance > magnet.range || distance >= bestDistance) continue;
+    if (Math.abs(angleDelta(angle, Math.atan2(dx, dz))) > half) continue;
+    best = target;
+    bestDistance = distance;
+  }
+  return best;
 }
 
 export function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
@@ -35,44 +60,166 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     hitbox: null,
     // How far through the roll the body is, 0 to 1; 0 when not rolling.
     roll: 0,
+    invulnerable: false,
+    // Hits a roll's invulnerable ticks took, and hits that landed (no health yet: M5).
+    dodged: 0,
+    struck: 0,
+    // Read by the feel meters: the speed the body is steering toward, and the way it is turning to face.
+    topSpeed: 0,
+    facingGoal: null,
+    // The run's direction against the facing, radians (0 forward, ±π/2 strafing, π backpedalling).
+    runAngle: 0,
     cooldowns: { roll: 0, special: 0 },
+    // How long the attack key has been held, in ticks, for the string.
+    held: 0,
+    // The guard: how far up the blade is, 0 to 1, ticks it has been up, whether it stops blows now, and the
+    // blows it has stopped.
+    guard: 0,
+    guardTicks: 0,
+    blocking: false,
+    blocked: 0,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
+  const time = createBodyTime();
+  // A shove the body is carrying out (from a hit), in metres left and ticks left.
+  const knock = { x: 0, z: 0, ticks: 0, total: 1, phasing: false };
+
+  // A roll that ends inside an enemy carries on through it along the roll, at the roll's own pace, rather
+  // than being popped out of whichever side is nearest (which is often back the way it came).
+  function carryThrough(angle) {
+    const dx = Math.sin(angle);
+    const dz = Math.cos(angle);
+    let far = 0;
+    for (const c of world.enemies ?? []) {
+      const rx = state.position.x - c.x;
+      const rz = state.position.z - c.z;
+      const reach = c.r + stats.radius;
+      const inside = rx * rx + rz * rz - reach * reach;
+      if (inside >= 0) continue;
+      // The far crossing of the enemy's edge along the roll line.
+      const b = rx * dx + rz * dz;
+      far = Math.max(far, -b + Math.sqrt(b * b - inside) + 0.02);
+    }
+    if (far <= 0) return;
+    // At the roll's mean pace, evenly: the roll has slowed to its end, so an eased push would jolt.
+    const perTick = Number(stats.roll?.distance ?? 3.8) / Math.max(1, Number(stats.roll?.ticks ?? 22));
+    const ticks = Math.max(2, Math.ceil(far / perTick));
+    Object.assign(knock, { x: dx * far, z: dz * far, ticks, total: ticks, phasing: 'enemies', even: true });
+  }
+  let stun = 0;
+  let flash = null;
+  let flashHost = null;
+
+  // The flash on whichever body is showing (the rigged model once it has loaded).
+  function flashOn() {
+    const holder = rig.getObjectByName('vagrant-model') ?? rig;
+    if (holder !== flashHost) {
+      flash = createFlash(holder);
+      flashHost = holder;
+    }
+    return flash;
+  }
 
   const owner = {
     position: state.position,
     color,
+    time,
+    radius: stats.radius,
     targets: world.targets,
     get facing() {
       return state.facing;
     },
+    get invulnerable() {
+      return state.invulnerable;
+    },
+    // `phasing` true passes through every body; 'enemies' (the roll) through the enemies only.
     push(dx, dz, phasing) {
       state.position.x += dx;
       state.position.z += dz;
-      resolveCollision(state.position, stats.radius, phasing ? [] : world.obstacles);
+      resolveCollision(state.position, stats.radius, phasing === true ? [] : phasing === 'enemies' ? world.solid ?? world.obstacles : world.obstacles);
+    },
+    // An enemy's blade. A roll's invulnerable ticks take it whole; otherwise the body flashes, freezes,
+    // drops what it was doing and is shoved along the blow once its hitstop ends.
+    takeHit({ dirX = 0, dirZ = 0, knockback = 0 }) {
+      if (state.invulnerable) {
+        state.dodged += 1;
+        return { dodged: true };
+      }
+      // The guard stops a blow from in front: the blow runs from the attacker to the body, so it comes from
+      // ahead when it runs against the facing.
+      const guard = stats.block ?? {};
+      const against = -(dirX * Math.sin(state.facing) + dirZ * Math.cos(state.facing));
+      if (state.blocking && against >= Math.cos((Number(guard.arc ?? 150) * HERO_DEG) / 2)) {
+        state.blocked += 1;
+        flashOn().flash('#FFFFFF', Number(guard.flash ?? 2) / 60);
+        time.hold(Number(guard.hitstop ?? 4) * Number(CFG.combat.hitstopScale ?? 1));
+        const metres = Number(guard.push ?? 0.3) * Number(CFG.combat.knockbackScale ?? 1);
+        Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
+        return { dodged: false, blocked: true };
+      }
+      const hit = CFG.combat.playerHit ?? {};
+      state.struck += 1;
+      flashOn().flash(hit.color ?? '#E83A8C', Number(hit.flash ?? 3) / 60);
+      time.hold(Number(hit.hitstop ?? 6) * Number(CFG.combat.hitstopScale ?? 1));
+      const metres = Number(knockback || hit.knockback || 0) * Number(CFG.combat.knockbackScale ?? 1);
+      Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
+      if (runner.def && runner.def.id !== 'roll') runner.stop();
+      stun = 8;
+      return { dodged: false };
     },
   };
 
   const runner = createMoveRunner({
     get: moveset.get,
     hit: (payload) => onHit({ ...payload, attacker: owner }),
-    activate: (def) => onActive?.(def, state),
+    activate: (def, travel) => onActive?.(def, state, travel),
   });
 
   const wish = new THREE.Vector3();
   const wanted = new THREE.Vector3();
-  // The light the next press starts, and how long the chain stays open for it.
-  let chain = 'light1';
+  // The cuts still to come in this combo, and how long it stays open after a move has ended.
+  let chain = null;
   let chainTimer = 0;
-  // Attacks pressed while a move is still playing wait for it: every swing plays to its end, and the
-  // presses that came during it start the next ones in turn, up to QUEUE_MAX of them — four quick clicks
-  // are the whole four-cut combo.
-  const QUEUE_MAX = 3;
-  let queued = [];
-  let sinceMove = 0;
+  // Ticks since the last move ended (the "Original" preset's breath between cuts reads it).
+  let sinceMove = Infinity;
   let lastWish = null;
   let wishMemory = 0;
+  // Presses waiting for the move playing now to end (CFG.combat.queue), oldest first.
+  const queue = [];
+  let lastOpener = null;
+  // The string a held attack key has asked for, waiting for the cut before it; and whether this hold has
+  // asked already.
+  let stringWanted = false;
+  let stringAsked = false;
+
+  // Whether an attack is switched on (CFG.combat.allow) and exists.
+  const allowed = (id) => CFG.combat.allow?.[id] !== false && Boolean(moveset.get(id));
+
+  // A new combo: every opener that is on, in a random order that never opens on the last one's opener
+  // again, then the finisher.
+  function newCombo() {
+    const list = (CFG.combat.openers ?? ['light1']).filter(allowed);
+    for (let i = list.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    if (list.length > 1 && list[0] === lastOpener) list.push(list.shift());
+    if (list.length) lastOpener = list[0];
+    const finisher = CFG.combat.finisher ?? 'light4';
+    if (allowed(finisher)) list.push(finisher);
+    return list;
+  }
+
+  // The cut an attack press starts: the combo's next that is on, else the first of a new combo; null when
+  // every cut is off. The rest of the combo waits in `chain`.
+  function lightCut() {
+    const rest = (chain ?? []).filter(allowed);
+    const combo = rest.length ? rest : newCombo();
+    if (!combo.length) return null;
+    chain = combo.slice(1);
+    return combo[0];
+  }
 
   // A roll follows the held direction; the cursor only decides when nothing is held.
   function rollAngle(aimAngle, wishAngle) {
@@ -81,87 +228,189 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     return CFG.aim.dashTowardCursor && aimAngle !== null ? aimAngle : state.facing;
   }
 
-  function startMove(id, aimAngle, wishAngle) {
-    const angle = (id === 'roll' ? rollAngle(aimAngle, wishAngle) : aimAngle ?? wishAngle) ?? state.facing;
-    state.facing = angle;
-    const def = runner.start(id, owner);
+  // Starts a move aimed on its first tick: at the cursor (with the aim's assist), stepped toward the enemy in
+  // its magnet cone, or for the roll the held direction.
+  function startMove(id, aimAngle, wishAngle, lead = 0) {
+    const def = moveset.get(id);
     if (!def) return false;
-
+    let angle = (id === 'roll' ? rollAngle(aimAngle, wishAngle) : aimAngle ?? wishAngle) ?? state.facing;
+    let distance = def.move?.distance ?? 0;
+    const target = id === 'roll' ? null : magnetTarget(state.position, angle, def.magnet, world.targets());
+    if (target) {
+      const dx = target.position.x - state.position.x;
+      const dz = target.position.z - state.position.z;
+      angle = Math.atan2(dx, dz);
+      const gap = Math.hypot(dx, dz) - (target.radius ?? 0);
+      if (def.lunge) {
+        distance = THREE.MathUtils.clamp(gap - Number(def.lunge.stop ?? 1.4), Number(def.lunge.min ?? 0), Number(def.lunge.max ?? 6));
+      } else {
+        // Close the gap to a comfortable striking distance, never more than `max`, never into the body.
+        const want = gap - (def.hitbox?.radius ?? 2) * 0.5;
+        distance = want > distance ? Math.min(Number(def.magnet.max ?? 0.8), want) : Math.min(distance, Math.max(0, want));
+      }
+    }
+    state.facing = angle;
+    if (!runner.start(id, owner, { angle, distance, lead })) return false;
     // The roll's scripted travel is its whole movement; every other move keeps momentum.
     if (id === 'roll') state.velocity.set(0, 0, 0);
     state.cooldowns[id] = def.cooldown ?? 0;
-    // A light hands the chain on to the one after it; anything else starts it again from the first.
-    chain = LIGHTS.has(id) ? def.next ?? 'light1' : 'light1';
+    if (!LIGHTS.has(id)) chain = null;
     chainTimer = CFG.combat.comboWindow;
     return true;
   }
 
-  // Roll, then the spin, then the next light in the chain. The attack key is a press only: nothing heavier
-  // hides behind holding it.
-  function tryActions(input, aimAngle, wishAngle) {
-    if (state.cooldowns.roll <= 0 && input.take('dash')) {
-      queued = [];
-      return startMove('roll', aimAngle, wishAngle);
+  // Everything a press may start this tick, in order: the roll, the string and the next cut. A press that
+  // cannot start yet is left in its buffer, so it comes out on the first tick the move allows.
+  function act(input, aimAngle, wishAngle) {
+    input.take('alt');
+    const def = runner.def;
+    const allows = (kind) => !def || runner.canCancel(kind);
+    const rollCuts = CFG.combat.rollCancels !== false;
+    if (state.cooldowns.roll <= 0 && stun <= 0 && (rollCuts || allows('roll')) && input.take('dash')) {
+      queue.length = 0;
+      stringWanted = false;
+      startMove('roll', aimAngle, wishAngle);
+      return;
     }
-
+    if (stun > 0) return;
     if (!CFG.combat.attacksEnabled) {
       input.take('attack');
       input.take('special');
-      input.take('alt');
-      queued = [];
-      return false;
+      return;
     }
-
-    // A press waiting from the last move counts as a press now.
-    const press = (key) => {
-      if (queued[0] === key) {
-        queued.shift();
-        return true;
+    if (!allowed('special')) input.take('special');
+    // The held attack key's string comes out the tick the cut before it has struck, or straight away.
+    if (stringWanted) {
+      const after = !def || (LIGHTS.has(def.id) && runner.phase === 'recovery') || (def.id === 'roll' && runner.canCancel('attack'));
+      if (!allowed('special')) stringWanted = false;
+      else if (after && state.cooldowns.special <= 0) {
+        stringWanted = false;
+        queue.length = 0;
+        input.take('attack');
+        startMove('special', aimAngle, wishAngle);
+        return;
       }
-      return !queued.length && input.take(key);
-    };
-    if (press('special') && state.cooldowns.special <= 0) return startMove('special', aimAngle, wishAngle);
-    if (press('alt')) return startMove('kick', aimAngle, wishAngle);
-    if (press('attack')) return startMove(chain, aimAngle, wishAngle);
-    return false;
+    }
+    if (CFG.combat.queue !== false) {
+      queued(input, aimAngle, wishAngle);
+      return;
+    }
+    // The "Original" preset's pause between cuts.
+    if (!def && sinceMove < Number(CFG.combat.chainDelay ?? 0)) return;
+    if (state.cooldowns.special <= 0 && allows('attack') && input.take('special')) {
+      startMove('special', aimAngle, wishAngle);
+      return;
+    }
+    const chaining = def && LIGHTS.has(def.id) && chain?.length;
+    if (allows(chaining ? 'combo' : 'attack') && input.take('attack')) {
+      const cut = lightCut();
+      if (cut) startMove(cut, aimAngle, wishAngle);
+    }
   }
 
-  // Input-driven travel; scale below 1 slows the body while a move runs instead of rooting it.
-  // The walk and run speeds: the rigged model's own, when it has them — the ground speed its walk and run
-  // clips were made at, so the feet keep to the ground with the clips played at their own speed — and the
-  // panel's otherwise.
+  // Every attack plays to its end. A press while a move plays joins the queue (up to queueDepth), and the
+  // queue's oldest comes out on the tick the move ends, or the roll's attackFrom tick — or, for a cut after a
+  // cut, chainOverlap ticks before the end, so the arm travels out of one into the next. The combo carries
+  // on from whatever ended last.
+  function queued(input, aimAngle, wishAngle) {
+    const depth = Math.max(1, Number(CFG.combat.queueDepth ?? 2));
+    for (const kind of ['special', 'attack']) {
+      if (queue.length < depth && input.take(kind)) queue.push(kind);
+    }
+    const def = runner.def;
+    const overlap = Math.max(0, Number(CFG.combat.chainOverlap ?? 0));
+    const flowing = def && LIGHTS.has(def.id) && queue[0] === 'attack' && overlap > 0 && runner.left <= overlap;
+    const free = !def || flowing || (def.id === 'roll' && runner.canCancel('attack'));
+    if (!free || !queue.length) return;
+    if (!def && sinceMove < Number(CFG.combat.chainDelay ?? 0)) return;
+    const kind = queue.shift();
+    if (kind === 'special') {
+      if (state.cooldowns.special <= 0) startMove('special', aimAngle, wishAngle);
+    } else {
+      const cut = lightCut();
+      if (cut) startMove(cut, aimAngle, wishAngle, flowing ? runner.left : 0);
+    }
+  }
+
+  // The pace the body runs at: the rigged model's own, when it has them — the ground speed its run and
+  // sprint clips were made at, so the feet keep to the ground — and the panel's otherwise.
   const paceOf = (sprint) => (sprint
     ? rig.userData.paces?.run ?? stats.runSpeed
     : rig.userData.paces?.walk ?? stats.walkSpeed);
 
+  // The share of the pace the body keeps running `rel` radians off its facing: 1 forward, strafeSpeed side
+  // on, backSpeed backwards, blended on the angle between.
+  function directionShare(rel) {
+    const c = Math.cos(rel);
+    const strafe = Number(stats.strafeSpeed ?? 1);
+    const back = Number(stats.backSpeed ?? 1);
+    return c >= 0 ? strafe + (1 - strafe) * c : strafe + (back - strafe) * -c;
+  }
+
+  // The guard comes up while the block key is held and no move plays, and stops blows once it has been up
+  // holdFrom ticks; it drops at once for a move, and eases down over `lower` ticks when let go.
+  function raiseGuard(ticks, input) {
+    const guard = stats.block ?? {};
+    const up = Boolean(input.held.block) && !runner.def && stun <= 0;
+    const rate = up ? 1 / Math.max(1, Number(guard.raise ?? 4)) : -1 / Math.max(1, Number(guard.lower ?? 6));
+    state.guard = runner.def ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
+    state.guardTicks = up ? state.guardTicks + ticks : 0;
+    state.blocking = up && state.guardTicks >= Number(guard.holdFrom ?? 3);
+  }
+
+  // Input-driven travel; scale below 1 slows the body while a move runs instead of rooting it.
   function steer(dt, input, scale) {
-    const top = paceOf(input.sprint) * scale;
     wish.set(input.wish.x, 0, input.wish.y);
     const moving = wish.lengthSq() > 0.01;
+    const rel = moving ? angleDelta(state.facing, Math.atan2(wish.x, wish.z)) : 0;
+    const sprint = input.sprint && state.guard <= 0;
+    const top = paceOf(sprint) * scale * (moving ? directionShare(rel) : 1);
+    state.topSpeed = top;
     wanted.copy(wish).multiplyScalar(top);
 
-    const ramp = Math.max(moving ? stats.accelTime : stats.decelTime, 1e-3);
+    const accel = input.sprint ? stats.sprintAccelTime ?? stats.accelTime : stats.accelTime;
+    const ramp = Math.max(moving ? accel : stats.decelTime, 1e-3);
     const rate = (moving ? paceOf(input.sprint) : paceOf(true)) / ramp;
     const delta = wanted.sub(state.velocity);
     if (delta.length() > rate * dt) delta.setLength(rate * dt);
     state.velocity.add(delta);
 
     state.position.addScaledVector(state.velocity, dt);
-    resolveCollision(state.position, stats.radius, world.obstacles);
+    // While a roll's carry takes the body out the far side of an enemy, the enemy does not shove it back.
+    const carrying = knock.ticks > 0 && knock.phasing === 'enemies';
+    resolveCollision(state.position, stats.radius, carrying ? world.solid ?? world.obstacles : world.obstacles);
+  }
+
+  // Where the body faces when no move holds it: the cursor (snapped, or at aimTurn degrees a second), the
+  // run while sprinting if sprintFacing says so, and the run when there is no cursor or stick.
+  function face(dt, input, aim, faceAngle, wishAngle) {
+    state.facingGoal = null;
+    const sprinting = input.sprint && wishAngle !== null && stats.sprintFacing === 'move';
+    if (CFG.aim.faceCursor && faceAngle !== null && aim.mode !== 'move' && !sprinting) {
+      state.facingGoal = faceAngle;
+      const rate = Number(stats.aimTurn ?? 0) * HERO_DEG;
+      state.facing = rate > 0 ? turnToward(state.facing, faceAngle, rate * dt) : faceAngle;
+    } else if (wishAngle !== null) {
+      state.facingGoal = wishAngle;
+      state.facing = turnToward(state.facing, wishAngle, stats.turnRate * dt);
+    }
   }
 
   function update(dt, input, aim) {
+    const ticks = dt * CFG.combat.fps;
     for (const key of Object.keys(state.cooldowns)) {
       state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
     }
+    stun = Math.max(0, stun - ticks);
     // The chain stays open while a move plays and for the combo window after it; then it starts over.
     chainTimer = Math.max(0, chainTimer - dt);
     if (runner.def) chainTimer = CFG.combat.comboWindow;
-    if (chainTimer <= 0) chain = 'light1';
-    // How long the body has stood free of a move: queued attacks wait out the pause between cuts.
-    sinceMove = runner.def ? 0 : sinceMove + dt;
+    if (chainTimer <= 0) chain = null;
+    sinceMove = runner.def ? 0 : sinceMove + ticks;
 
     const aimAngle = aim.direction.lengthSq() > 1e-6 ? Math.atan2(aim.direction.x, aim.direction.y) : null;
+    const raw = aim.raw ?? aim.direction;
+    const faceAngle = raw.lengthSq() > 1e-6 ? Math.atan2(raw.x, raw.y) : aimAngle;
     const wishAngle = input.wish.lengthSq() > 0.01 ? Math.atan2(input.wish.x, input.wish.y) : null;
 
     if (wishAngle !== null) {
@@ -170,50 +419,56 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     } else {
       wishMemory = Math.max(0, wishMemory - dt);
     }
-
-    const breathing = queued.length > 0 && sinceMove < Number(CFG.combat.chainDelay ?? 0);
-    if (!runner.def && breathing) {
-      // The pause between cuts: the roll still answers, and further presses join the queue.
-      if (state.cooldowns.roll <= 0 && input.take('dash')) {
-        queued = [];
-        startMove('roll', aimAngle, wishAngle);
-      } else {
-        for (const key of ['attack', 'special', 'alt']) {
-          if (input.take(key) && queued.length < QUEUE_MAX) queued.push(key);
-        }
-      }
-      chainTimer = CFG.combat.comboWindow;
-    } else if (!runner.def) {
-      tryActions(input, aimAngle, wishAngle);
-    } else {
-      // Mid-move: the roll may cut a swing's follow-through short (a dodge is never locked out once the
-      // blade has landed); anything else pressed now waits for the swing to finish.
-      if (runner.canAct() && state.cooldowns.roll <= 0 && input.take('dash')) {
-        queued = [];
-        startMove('roll', aimAngle, wishAngle);
-      } else {
-        for (const key of ['attack', 'special', 'alt']) {
-          if (input.take(key) && queued.length < QUEUE_MAX) queued.push(key);
-        }
+    if (input.held.attack) state.held += ticks;
+    else state.held = 0;
+    if (state.held <= 0) stringAsked = false;
+    else if (!stringAsked && state.held >= Number(CFG.combat.stringHold ?? 18)) {
+      stringAsked = true;
+      if (state.cooldowns.special <= 0 && allowed('special') && CFG.combat.attacksEnabled) {
+        stringWanted = true;
+        queue.length = 0;
       }
     }
+    if (stun > 0) stringWanted = false;
+
+    act(input, aimAngle, wishAngle);
+    raiseGuard(ticks, input);
+    // Running breaks out of a move's follow-through, unless an attack is queued behind it.
+    if (runner.def && runner.def.id !== 'roll' && !queue.length && wishAngle !== null && runner.canCancel('move')) runner.stop();
 
     if (runner.def) {
-      const rolling = runner.def.id === 'roll';
+      const def = runner.def;
+      const rolling = def.id === 'roll';
       if (rolling) state.velocity.set(0, 0, 0);
+      const rollAngleNow = runner.angle;
       runner.update(dt);
-      // An attack keeps the held direction; the move's scripted travel adds on top.
-      if (!rolling) steer(dt, input, CFG.combat.attackMove);
+      if (rolling && runner.def?.id !== 'roll') carryThrough(rollAngleNow);
+      const index = runner.phase === 'startup' ? 0 : runner.phase === 'active' ? 1 : 2;
+      const share = Array.isArray(def.steer) ? Number(def.steer[index] ?? 0) : CFG.combat.attackMove;
+      if (!rolling) steer(dt, input, share * CFG.combat.attackMove);
+      // The move holds the facing it was aimed at; the roll faces where it rolls.
+      state.facing = runner.def ? runner.angle : state.facing;
+      if (!runner.def) face(dt, input, aim, faceAngle, wishAngle);
     } else {
-      steer(dt, input, 1);
-
-      if (CFG.aim.faceCursor && aimAngle !== null && aim.mode !== 'move') {
-        state.facing = turnToward(state.facing, aimAngle, stats.turnRate * dt);
-      } else if (wishAngle !== null) {
-        state.facing = turnToward(state.facing, wishAngle, stats.turnRate * dt);
-      }
+      const guardPace = 1 - (1 - Number(stats.block?.move ?? 0.45)) * state.guard;
+      steer(dt, input, (stun > 0 ? 0.3 : 1) * guardPace);
+      face(dt, input, aim, faceAngle, wishAngle);
     }
 
+    // A shove from a hit, eased out over its ticks.
+    if (knock.ticks > 0) {
+      const t0 = 1 - knock.ticks / knock.total;
+      knock.ticks = Math.max(0, knock.ticks - ticks);
+      const t1 = 1 - knock.ticks / knock.total;
+      const e = knock.even ? (t) => t : (t) => 1 - (1 - t) * (1 - t);
+      const share = e(t1) - e(t0);
+      owner.push(knock.x * share, knock.z * share, knock.phasing);
+    }
+    flash?.update(dt);
+
+    const def = runner.def;
+    state.invulnerable = Boolean(def?.invuln && runner.frame >= def.invuln[0] && runner.frame <= def.invuln[1]);
+    if (state.velocity.lengthSq() > 0.01) state.runAngle = angleDelta(state.facing, Math.atan2(state.velocity.x, state.velocity.z));
     state.speed = state.velocity.length();
     state.move = runner.def?.id ?? null;
     state.frame = runner.frame;
@@ -238,24 +493,64 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
       rig.position.y += lift;
     }
     rig.userData.roll?.(state.roll);
-    const def = runner.def;
+    const playing = runner.def;
     rig.userData.animate?.({
       dt,
       speed: state.speed,
       maxSpeed: paceOf(true),
+      // The run's angle off the facing, so the legs can run that way under a chest that faces the cursor.
+      runAngle: state.runAngle,
+      guard: state.guard,
       // `phase` is startup, active or recovery and `t` how far through that phase the move is, 0 to 1, so
-      // a body can wind up, cut and come back to its guard on the move's own frames.
-      move: def
+      // a body can wind up, cut and come back to its guard on the move's own frames; `frame` and `def` give
+      // the model the whole of the move's data for its retime.
+      move: playing
         ? {
-            id: def.id,
+            id: playing.id,
+            def: playing,
+            frame: runner.frame,
+            lead: runner.lead,
+            rawFrame: runner.rawFrame,
             progress: runner.progress,
-            swing: Math.min(1, runner.frame / Math.max(def.frames.startup + def.frames.active, 1)),
+            swing: Math.min(1, runner.frame / Math.max(playing.frames.startup + playing.frames.active, 1)),
             phase: runner.phase,
-            t: phaseShare(def.frames, runner.frame),
+            t: phaseShare(playing.frames, runner.frame),
           }
         : null,
     });
   }
 
-  return { state, update, owner };
+  // Where the drawn frame puts the body between two ticks (main.js, on screens faster than 60 Hz).
+  // `view` is the body's ground position as drawn, for the camera to follow.
+  const drawn = { from: new THREE.Vector3(), to: new THREE.Vector3(), at: new THREE.Vector3(), atFrom: new THREE.Vector3(), yawFrom: 0, yawTo: 0, ready: false };
+  const view = new THREE.Vector3().copy(state.position);
+  function settle() {
+    drawn.from.copy(drawn.ready ? drawn.to : rig.position);
+    drawn.atFrom.copy(drawn.ready ? drawn.at : state.position);
+    drawn.yawFrom = drawn.ready ? drawn.yawTo : rig.rotation.y;
+    drawn.to.copy(rig.position);
+    drawn.at.copy(state.position);
+    drawn.yawTo = rig.rotation.y;
+    drawn.ready = true;
+    view.copy(state.position);
+  }
+  function interpolate(alpha) {
+    if (!drawn.ready) return;
+    rig.position.lerpVectors(drawn.from, drawn.to, alpha);
+    rig.rotation.y = drawn.yawFrom + angleDelta(drawn.yawFrom, drawn.yawTo) * alpha;
+    view.lerpVectors(drawn.atFrom, drawn.at, alpha);
+  }
+
+  return {
+    state,
+    update,
+    owner,
+    time,
+    settle,
+    interpolate,
+    view,
+    // Starts a move as a press would, aimed along the facing (tests/feel/verify.mjs).
+    start: (id) => startMove(id, state.facing, null),
+    canCancel: (kind) => runner.canCancel(kind),
+  };
 }

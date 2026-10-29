@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 14;
+export const SETTINGS_VERSION = 19;
 const MIGRATIONS = [
   {
     version: 2,
@@ -69,6 +69,23 @@ const MIGRATIONS = [
   { version: 13, reset: ['vagrant.model', 'moves.vagrant.light3', 'moves.vagrant.light4', 'moves.vagrant.kick', 'vagrant.roll'] },
   // A breath between cuts, and the cuts themselves a little slower.
   { version: 14, reset: ['combat.chainDelay', 'vagrant.model.attackRate'] },
+  // The feel pass: frame data, hit events, cancels and retimes per move, a fixed tick, mouse facing, the
+  // directional roll and per-body hitstop. Every timing a save carries meant something else before it.
+  {
+    version: 15,
+    reset: [
+      'moves', 'combat.chainDelay', 'combat.playerHit', 'input', 'aim.faceCursor', 'vagrant.roll', 'vagrant.turnRate',
+      'vagrant.accelTime', 'vagrant.decelTime', 'creep.react', 'feel',
+    ],
+  },
+  // The kick became a straight front push on one body, not an arc.
+  { version: 16, reset: ['moves.vagrant.kick'] },
+  // The sword trail is the swipe now (the flat streak is off for sword cuts), held a little longer.
+  { version: 17, reset: ['vfx.bladeTrail.life', 'vfx.bladeTrail.follow'] },
+  // The lunge ships switched off, with the kick.
+  { version: 18, reset: ['combat.allow.heavy', 'combat.allow.kick'] },
+  // The backhand, the kick and the lunge are gone: the combo is three cuts, each flowing out of the last.
+  { version: 19, reset: ['moves.vagrant.light1', 'combat.openers', 'combat.allow', 'input.bufferTicks', 'vfx.bladeTrail.skip'] },
 ];
 
 function forget(saved, path) {

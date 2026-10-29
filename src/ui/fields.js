@@ -13,8 +13,23 @@ function resolve(path) {
   const keys = path.split('.');
   const key = keys.pop();
   let target = CFG;
-  for (const step of keys) target = target[step];
+  for (const step of keys) target = target?.[step];
   return { target, key };
+}
+
+// A live handle on one CFG value: the path is walked on every read and write, so a widget stays bound
+// after a preset or a pasted JSON replaces the object (or the array) it sits in.
+function bind(path) {
+  return {
+    get value() {
+      const { target, key } = resolve(path);
+      return target?.[key];
+    },
+    set value(v) {
+      const { target, key } = resolve(path);
+      if (target) target[key] = v;
+    },
+  };
 }
 
 function row(label) {
@@ -33,7 +48,7 @@ function row(label) {
 }
 
 export function slider({ label, path, min, max, step, decimals = 2, onChange }) {
-  const { target, key } = resolve(path);
+  const ref = bind(path);
   const { line, value } = row(label);
   const input = document.createElement('input');
   input.type = 'range';
@@ -42,12 +57,12 @@ export function slider({ label, path, min, max, step, decimals = 2, onChange }) 
   input.step = step;
 
   const sync = () => {
-    input.value = target[key];
-    value.textContent = Number(target[key]).toFixed(decimals);
+    input.value = ref.value;
+    value.textContent = Number(ref.value).toFixed(decimals);
   };
 
   input.addEventListener('input', () => {
-    target[key] = Number(input.value);
+    ref.value = Number(input.value);
     sync();
     notify();
     onChange?.();
@@ -61,19 +76,19 @@ export function slider({ label, path, min, max, step, decimals = 2, onChange }) 
 
 // A hex colour with a swatch: the browser's picker writes the string straight into CFG.
 export function color({ label, path, onChange }) {
-  const { target, key } = resolve(path);
+  const ref = bind(path);
   const { line, value } = row(label);
   const input = document.createElement('input');
   input.type = 'color';
 
   const sync = () => {
-    const hex = String(target[key] ?? '');
+    const hex = String(ref.value ?? '');
     input.value = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#000000';
     value.textContent = input.value;
   };
 
   input.addEventListener('input', () => {
-    target[key] = input.value;
+    ref.value = input.value;
     sync();
     notify();
     onChange?.();
@@ -86,7 +101,7 @@ export function color({ label, path, onChange }) {
 }
 
 export function toggle({ label, path, onChange }) {
-  const { target, key } = resolve(path);
+  const ref = bind(path);
   const wrap = document.createElement('label');
   wrap.className = 'toggle';
 
@@ -97,11 +112,11 @@ export function toggle({ label, path, onChange }) {
   wrap.append(input, name);
 
   const sync = () => {
-    input.checked = Boolean(target[key]);
+    input.checked = Boolean(ref.value);
   };
 
   input.addEventListener('change', () => {
-    target[key] = input.checked;
+    ref.value = input.checked;
     notify();
     onChange?.(input.checked);
   });
@@ -112,7 +127,7 @@ export function toggle({ label, path, onChange }) {
 }
 
 export function segmented({ label, path, options, onChange }) {
-  const { target, key } = resolve(path);
+  const ref = bind(path);
   const wrap = document.createElement('div');
   wrap.className = 'segmented';
   if (label) {
@@ -128,7 +143,7 @@ export function segmented({ label, path, options, onChange }) {
     button.textContent = option.label;
     button.dataset.value = option.value;
     button.addEventListener('click', () => {
-      target[key] = option.value;
+      ref.value = option.value;
       sync();
       notify();
       onChange?.(option.value);
@@ -138,7 +153,7 @@ export function segmented({ label, path, options, onChange }) {
   });
 
   const sync = () => {
-    for (const button of buttons) button.classList.toggle('on', button.dataset.value === String(target[key]));
+    for (const button of buttons) button.classList.toggle('on', button.dataset.value === String(ref.value));
   };
 
   sync();

@@ -23,6 +23,8 @@ export function createPanel(title) {
 
   const syncers = [];
   const sections = [];
+  // Groups asked for with `top` stack above every other group, in the order they were made.
+  let topCount = 0;
 
   function toggle(force) {
     const closed = force ?? !root.classList.contains('closed');
@@ -61,7 +63,12 @@ export function createPanel(title) {
 
     sections.push(entry);
     section.append(head, content);
-    body.append(section);
+    if (options.top) {
+      body.insertBefore(section, body.children[topCount] ?? null);
+      topCount += 1;
+    } else {
+      body.append(section);
+    }
 
     return {
       ...entry,

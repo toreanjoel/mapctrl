@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { buildDummy } from '../characters/dummy.js';
 import { createFlash } from '../vfx/flash.js';
+import { createBodyTime } from '../core/bodyTime.js';
+import { createReaction } from './react.js';
 
 export function createDummies(scene) {
   const config = CFG.dummies;
@@ -26,6 +28,9 @@ export function createDummies(scene) {
       alive: true,
       group: body.group,
       flash,
+      // Its own clock (it holds still through a hit's hitstop, shaking) and the shake and pop of a hit.
+      time: createBodyTime(),
+      react: createReaction(body.group),
       hits: [],
       last: 0,
       wobble: 0,
@@ -33,14 +38,16 @@ export function createDummies(scene) {
       wobbleX: 0,
       wobbleZ: 0,
 
-      takeHit({ damage, knockback, dirX, dirZ, flash: seconds }) {
+      takeHit({ damage, knockback, dirX, dirZ, flash: seconds, flashFade = null, flashColor, vibrate = 0 }) {
+        // A dummy is planted: it shakes and pops on the blow and wobbles after it, but is never shoved.
+        dummy.react.hit({ dirX, dirZ, facing: 0, vibrate });
         dummy.hits.push({ time: clock, damage });
         dummy.last = damage;
         dummy.wobble = Math.min(0.6, dummy.wobble + 0.1 * knockback + damage * 0.01);
         dummy.wobbleX = dirX;
         dummy.wobbleZ = dirZ;
         dummy.wobblePhase = 0;
-        flash.flash(CFG.combat.hitFlash ?? '#FF5FA8', seconds);
+        flash.flash(flashColor ?? CFG.combat.hitFlash ?? '#FFFFFF', seconds, flashFade);
         lastHit = dummy;
         return { killed: false };
       },
@@ -82,7 +89,8 @@ export function createDummies(scene) {
     clock += dt;
     for (const dummy of list) {
       dummy.flash.update(dt);
-      applyWobble(dummy, dt);
+      dummy.react.update(dt, dummy.time.frozen, dummy.time.through);
+      applyWobble(dummy, dummy.time.take(dt));
     }
   }
 

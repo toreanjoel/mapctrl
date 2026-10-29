@@ -1,39 +1,65 @@
-// Turns one hitbox contact into damage, hit feel and feedback.
+// Turns one hit event into damage and feedback, all of it on the contact tick: the target's reaction, both
+// bodies' hitstop, the camera's punch along the blow and, for a finisher, the world's brief slow-down.
+//
+// A move's hit event (CFG.moves.*.hits, combat/moves.js) carries its own amounts; CFG.feel switches and
+// scales each kind of feedback for every move at once. A move without events (an old save) falls back on
+// its class in CFG.combat.classes.
 
 import { CFG } from '../config.js';
 
-export function createResolver({ hitstop, shake, numbers }) {
-  function hit({ attacker, target, def, index = 0 }) {
+export function createResolver({ hitstop, shake, punch, numbers }) {
+  function hit({ attacker, target, def, event = null, index = 0, angle = null }) {
     const combat = CFG.combat;
+    const feel = CFG.feel ?? {};
     const kind = combat.classes[def.hit] ?? combat.classes.light;
+    const e = event ?? { hitstop: kind.hitstop * 60, knockback: def.knockback ?? kind.knockback, flash: kind.flash, shake: kind.shake * 0.2, shakeTicks: 6 };
     const falloff = Math.pow(def.falloff ?? 1, index);
     const armor = target.armored ? CFG.dummies.armoredDamage : 1;
-    const damage = Math.max(1, Math.round(def.damage * falloff * armor));
+    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor));
 
     const dx = target.position.x - attacker.position.x;
     const dz = target.position.z - attacker.position.z;
     const length = Math.hypot(dx, dz) || 1;
-    const knockback = (def.knockback ?? kind.knockback) * combat.knockbackScale;
+    // `push: 'facing'` shoves straight down the attacker's line (the kick), not out from its centre.
+    const along = e.push === 'facing' && angle !== null;
+    const dirX = along ? Math.sin(angle) : dx / length;
+    const dirZ = along ? Math.cos(angle) : dz / length;
+    const stop = feel.hitstop === false ? 0 : Math.round(Number(e.hitstop ?? 0) * Number(combat.hitstopScale ?? 1));
+    const knockback = Number(e.knockback ?? 0) * Number(combat.knockbackScale ?? 1);
+
+    // Both bodies freeze from this tick: the attacker's next `stop` updates are skipped, and the target's.
+    attacker.time?.hold(stop);
+    target.time?.hold(stop);
 
     const result = target.takeHit({
       damage,
       knockback,
-      dirX: dx / length,
-      dirZ: dz / length,
-      // The class the move hits in ('light' or 'heavy'), so a target that cares can tell a heavy cut from
-      // a light one: the Creep only flinches to a heavy unless it is caught mid-swing.
+      knockbackTicks: e.knockbackTicks ?? null,
+      dirX,
+      dirZ,
+      // The class the move hits in ('light' or 'heavy'), and the event's own reaction and poise damage.
       hit: def.hit,
-      flash: kind.flash / combat.fps,
+      reaction: e.reaction ?? (def.hit === 'heavy' ? 'stagger' : 'flinch'),
+      poise: Number(e.poise ?? 10),
+      hitstop: stop,
+      vibrate: Number(e.vibrate ?? 0),
+      flash: feel.flash === false ? 0 : Number(e.flash ?? 2) / combat.fps,
+      flashFade: Number(feel.flashFade ?? 2) / combat.fps,
+      flashColor: feel.flashColor ?? combat.hitFlash,
     });
 
-    hitstop.trigger(kind.hitstop * combat.hitstopScale);
-    shake.add(kind.shake);
+    // The camera: along the blow, from the attacker to the target.
+    punch?.shake(dirX, dirZ, Number(e.shake ?? 0), Number(e.shakeTicks ?? 6));
+    punch?.zoom(Number(e.zoom ?? 0), 14);
+    const slow = Array.isArray(e.slowmo) ? e.slowmo : null;
+    if (feel.slowmo !== false && slow && slow[0] < 1 && slow[1] > 0) hitstop.slow(slow[0], slow[1] + stop);
     if (combat.damageNumbers) numbers.spawn(target.position, damage, attacker.color, target.height);
 
     if (result?.killed) {
-      hitstop.trigger(combat.kill.hitstop * combat.hitstopScale);
+      attacker.time?.hold(stop + 2);
       shake.add(combat.kill.shake);
     }
+    return result;
   }
 
   return { hit };

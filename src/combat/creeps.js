@@ -3,13 +3,15 @@
 // its health runs out — then sinks, and stands up again at its spot after `respawn` seconds. A Creep that
 // wanders `leash` metres from its spot gives up and walks home.
 //
-// A flinch is a punctuation, not a stutter: a hit always flashes, numbers and shoves, but it only takes the
-// body out of what it is doing when the cut is a heavy one, or when the body is already mid-swing and the
-// arm is open. A light combo laid on inside the window is a flash and nothing else, so the swing the Creep
-// was in finishes.
+// Every hit is answered on the tick it lands (CFG.creep.react): the flash, a shake along the blow while the
+// body sits in its own hitstop (core/bodyTime.js), a squash pop, a lean away from the cut and an additive
+// flinch laid over whatever it is doing, then the shove once the hitstop ends. Whether the hit also takes it
+// OUT of what it is doing is its poise: each hit spends some, and when it runs out the swing or the walk is
+// dropped and the body is held in the reaction for that reaction's ticks.
 //
-// It is a target as the dummies are (position, radius, height, takeHit), so the moveset, the aim and the
-// resolver need nothing new. Its swing hurts nobody yet: the heroes have no health to take.
+// It is a target as the dummies are (position, radius, height, takeHit, time), so the moveset, the aim and
+// the resolver need nothing new. Its swing lands on a hero inside its reach at `strikeAt` of the clip; a
+// rolling hero's invulnerable ticks take it whole.
 //
 // bodies() hands each one over as a body moving through the world — where it stands, how fast it is going —
 // so the grass and the smoke answer an enemy walking exactly as they answer a hero (main.js feeds both).
@@ -24,6 +26,8 @@ import { cylinder, sphere, group } from '../render/primitives.js';
 import { createFlash } from '../vfx/flash.js';
 import { resolveCollision } from '../world/collide.js';
 import { loadCreep, mountCreep } from '../characters/creepModel.js';
+import { createBodyTime } from '../core/bodyTime.js';
+import { createReaction } from './react.js';
 
 // How long each one-shot lasts when there is no clip to time it.
 const CREEP_FALLBACK = { attack: 1.0, hit: 0.4, death: 1.2 };
@@ -50,8 +54,12 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
     const group = new THREE.Group();
     group.position.set(spot.x, groundAt(spot.x, spot.z), spot.z);
     scene.add(group);
+    // The visuals hang off `pose`, so the reaction can shake, pop and lean them without moving the body.
+    const pose = new THREE.Group();
+    pose.name = 'creep-pose';
+    group.add(pose);
     const standIn = buildCreepStandIn();
-    group.add(standIn);
+    pose.add(standIn);
 
     const collider = { x: spot.x, z: spot.z, r: config.radius };
     colliders.push(collider);
@@ -64,7 +72,13 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
       alive: true,
       health: config.health,
       group,
+      pose,
       body: null,
+      time: createBodyTime(),
+      react: createReaction(pose),
+      poise: Number(config.react?.poise ?? 15),
+      // Whether this swing has landed yet.
+      landed: false,
       flash: createFlash(standIn),
       state: 'idle',
       timer: 0,
@@ -76,23 +90,29 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
       facing: Math.PI,
       sunk: 0,
 
-      takeHit({ damage, flash: seconds, hit }) {
+      takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10 }) {
         if (!creep.alive) return { killed: false };
+        const react = CFG.creep.react ?? {};
         creep.health = Math.max(0, creep.health - damage);
-        creep.flash.flash(CFG.combat.hitFlash ?? '#FF5FA8', seconds);
+        creep.flash.flash(flashColor ?? CFG.combat.hitFlash ?? '#FFFFFF', seconds, flashFade);
+        const lean = CFG.feel?.reaction === false ? 0 : Number(react.lean ?? 0.14) * (reaction === 'flinch' ? 1 : 1.5);
+        creep.react.hit({
+          dirX, dirZ, facing: creep.facing, vibrate, lean, leanTicks: Number(react.leanTicks ?? 10),
+          knockback: knockback / Math.max(0.1, Number(react.mass ?? 1)),
+          knockbackTicks,
+        });
         if (creep.health <= 0) {
           enter(creep, 'death');
           return { killed: true };
         }
-        // What takes the body out of what it is doing: a heavy cut — the right button's spin, or the chain's
-        // finisher — and any cut at all while it is mid-swing, because the arm is committed and so the arm is
-        // open. A light cut into a standing or a flinching body only flashes and counts, so hacking at it
-        // does not freeze it in a hit clip that restarts on every cut. The flash, the numbers and the shake
-        // above are every hit, whatever this decides.
-        const swinging = creep.state === 'attack';
-        if ((hit === 'heavy' || swinging) && creep.stagger <= 0 && creep.state !== 'hit') {
-          enter(creep, 'hit');
-          creep.stagger = Number(CFG.creep.stagger ?? 1.4);
+        if (CFG.feel?.reaction !== false) {
+          // The flinch over whatever the body is doing, already under way on this tick.
+          creep.body?.flinch(Number(react.clipStart ?? 0.12), Number(react.clipWeight ?? 0.9) * (reaction === 'flinch' ? 1 : 1.2));
+          creep.poise -= poise;
+          if (creep.poise <= 0) {
+            creep.poise = Number(react.poise ?? 15);
+            enter(creep, 'hit', Number(react.ticks?.[reaction] ?? 14) / 60);
+          }
         }
         return { killed: false };
       },
@@ -110,8 +130,8 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
     if (!asset) return;
     for (const creep of list) {
       const body = mountCreep(asset);
-      creep.group.add(body.holder);
-      creep.group.remove(creep.standIn);
+      creep.pose.add(body.holder);
+      creep.pose.remove(creep.standIn);
       creep.flash = createFlash(body.holder);
       body.outline();
       creep.body = body;
@@ -124,15 +144,20 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
   // straight from whatever was playing, so a hit lands and the arm drops at once, or the body is dying the
   // frame its health runs out rather than easing in from the middle of an idle. Only the loops crossfade,
   // and only briefly, so a walk that starts and stops does not snap.
-  function enter(creep, state) {
+  function enter(creep, state, seconds = null) {
     creep.state = state;
     if (state === 'death') {
       creep.alive = false;
       creep.collider.r = 0;
       creep.timer = creep.body?.duration('death') || CREEP_FALLBACK.death;
       creep.body?.play('death', 0);
-    } else if (state === 'hit' || state === 'attack') {
+    } else if (state === 'hit') {
+      // Held in the reaction: the additive flinch plays over the idle, so nothing snaps.
+      creep.timer = seconds ?? (creep.body?.duration('hit') || CREEP_FALLBACK.hit);
+      creep.body?.play('idle', 0.05);
+    } else if (state === 'attack') {
       creep.timer = creep.body?.duration(state) || CREEP_FALLBACK[state];
+      creep.landed = false;
       creep.body?.play(state, 0);
     } else if (state === 'chase' || state === 'home') {
       creep.body?.play('walk', 0.1);
@@ -158,13 +183,15 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
     let best = null;
     let distance = Infinity;
     for (const hero of heroes) {
-      const d = Math.hypot(hero.x - creep.position.x, hero.z - creep.position.z);
+      const at = hero.position ?? hero;
+      const d = Math.hypot(at.x - creep.position.x, at.z - creep.position.z);
       if (d < distance) {
         distance = d;
         best = hero;
       }
     }
-    return { hero: best, distance };
+    // `hero` is where it stands (what the Creep walks at), `owner` the body itself (what its swing strikes).
+    return { hero: best ? best.position ?? best : null, owner: best, distance };
   }
 
   function step(creep, goal, dt) {
@@ -179,16 +206,48 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
     creep.position.y = groundAt(creep.position.x, creep.position.z);
   }
 
-  // `heroes` are the positions of the bodies a Creep can go after.
-  function update(dt, heroes = []) {
+  // The swing landing: once per swing, at `strikeAt` of it, on the hero inside its reach and in front.
+  function land(creep, hero) {
+    const duration = creep.body?.duration('attack') || CREEP_FALLBACK.attack;
+    if (creep.landed || 1 - creep.timer / duration < Number(config.strikeAt ?? 0.45)) return;
+    creep.landed = true;
+    if (!hero?.takeHit) return;
+    const at = hero.position;
+    const dx = at.x - creep.position.x;
+    const dz = at.z - creep.position.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - creep.facing), Math.cos(Math.atan2(dx, dz) - creep.facing)));
+    if (d > config.reach + (hero.radius ?? 0.5) || off > 1.2) return;
+    hero.takeHit({ dirX: dx / d, dirZ: dz / d, knockback: Number(CFG.combat.playerHit?.knockback ?? 0.8) });
+  }
+
+  // `heroes` are the bodies a Creep can go after (each with a position, and takeHit to be struck). `dt` is
+  // the world's tick; each Creep runs on its own clock and stands still through its hitstop, shaking.
+  function update(worldDt, heroes = []) {
     for (const creep of list) {
-      creep.flash.update(dt);
+      creep.flash.update(worldDt);
+      creep.react.update(worldDt, creep.time.frozen, creep.time.through);
+      const dt = creep.time.take(worldDt);
+      if (dt <= 0) {
+        creep.vx = 0;
+        creep.vz = 0;
+        continue;
+      }
+      const shove = creep.react.knock(dt, false);
+      if (shove && creep.alive) {
+        creep.position.x += shove.x;
+        creep.position.z += shove.z;
+        const others = [...obstacles(), ...colliders].filter((c) => c !== creep.collider && c.r > 0);
+        resolveCollision(creep.position, config.radius, others);
+        creep.position.y = groundAt(creep.position.x, creep.position.z);
+      }
+      creep.poise = Math.min(Number(config.react?.poise ?? 15), creep.poise + Number(config.react?.poiseRegen ?? 20) * dt);
       const wasX = creep.position.x;
       const wasZ = creep.position.z;
       creep.cooldown = Math.max(0, creep.cooldown - dt);
       creep.stagger = Math.max(0, creep.stagger - dt);
       creep.timer -= dt;
-      const { hero, distance } = nearest(creep, heroes);
+      const { hero, owner, distance } = nearest(creep, heroes);
       const home = Math.hypot(creep.position.x - creep.spot.x, creep.position.z - creep.spot.z);
 
       switch (creep.state) {
@@ -206,6 +265,7 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
           if (creep.timer <= 0) enter(creep, hero && distance < config.aggro ? 'chase' : 'idle');
           break;
         case 'attack':
+          land(creep, owner);
           if (hero) creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt * 0.3);
           if (creep.timer <= 0) {
             creep.cooldown = Number(config.cooldown ?? 1.6);

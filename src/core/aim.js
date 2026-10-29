@@ -72,10 +72,12 @@ export function createAim({ cameras, scene, color, ground = null }) {
   const point = new THREE.Vector3();
   const direction = new THREE.Vector2();
   const last = new THREE.Vector2();
+  // The cursor's own direction, before the assist bends it toward a target: what the body faces.
+  const raw = new THREE.Vector2();
   const reticle = buildReticle(color);
   scene.add(reticle);
 
-  const aim = { direction, point, mode: 'move', assisted: false, reticle, update };
+  const aim = { direction, raw, point, mode: 'move', assisted: false, reticle, update };
 
   // Resolves this frame's aim in place; the reticle follows the cursor or the stick.
   function update(position, facing, input, targets) {
@@ -102,6 +104,7 @@ export function createAim({ cameras, scene, color, ground = null }) {
     }
 
     if (mode === 'move') {
+      raw.set(0, 0);
       if (input.wish.lengthSq() > 0.01) {
         direction.copy(input.wish);
       } else {
@@ -112,6 +115,8 @@ export function createAim({ cameras, scene, color, ground = null }) {
         }
       }
     } else {
+      // The cursor's own way, kept unless the cursor sits on the body (then the last one stands).
+      if (direction.lengthSq() > 0.15 * 0.15) raw.copy(direction).normalize();
       const target = direction.lengthSq() > 1e-6 ? assistTarget(position, direction, targets) : null;
       if (target) {
         assisted = true;

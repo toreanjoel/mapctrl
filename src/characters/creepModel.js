@@ -100,6 +100,14 @@ export function loadCreep() {
         if (CREEP_LOOPS.has(role)) pinCreepRoot(clip);
         clips[role] = clip;
       });
+      // The flinch as a layer: the hit clip made relative to its own first frame, so it bends whatever pose
+      // the body is in rather than replacing it (combat/creeps.js plays it on every hit).
+      if (clips.hit) {
+        const layer = clips.hit.clone();
+        layer.name = 'flinch';
+        THREE.AnimationUtils.makeClipAdditive(layer);
+        clips.flinch = layer;
+      }
       template.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(template);
       console.info(`creep · model in, clips: ${Object.keys(clips).join(', ') || 'none'}`);
@@ -137,6 +145,7 @@ export function mountCreep(asset, { onEnd } = {}) {
   const mixer = new THREE.AnimationMixer(root);
   const actions = {};
   for (const [role, clip] of Object.entries(asset.clips)) {
+    if (role === 'flinch') continue;
     const action = mixer.clipAction(clip);
     if (!CREEP_LOOPS.has(role)) {
       action.setLoop(THREE.LoopOnce, 1);
@@ -145,6 +154,29 @@ export function mountCreep(asset, { onEnd } = {}) {
     actions[role] = action;
   }
   mixer.addEventListener('finished', (event) => onEnd?.(event.action.getClip().name));
+
+  // The additive flinch, on its own layer over whatever plays.
+  let flinchAction = null;
+  if (asset.clips.flinch) {
+    flinchAction = mixer.clipAction(asset.clips.flinch);
+    flinchAction.blendMode = THREE.AdditiveAnimationBlendMode;
+    flinchAction.setLoop(THREE.LoopOnce, 1);
+    flinchAction.clampWhenFinished = false;
+  }
+  let flinchFading = false;
+  // Starts the flinch `start` seconds in, so the hit tick already shows it, at `weight`.
+  function flinch(start = 0.12, weight = 1) {
+    if (!flinchAction) return;
+    flinchAction.stop();
+    flinchAction.reset();
+    flinchAction.setEffectiveTimeScale(1.4);
+    flinchAction.setEffectiveWeight(Math.max(0, weight));
+    flinchAction.time = Math.min(start, asset.clips.flinch.duration * 0.5);
+    flinchAction.play();
+    flinchFading = false;
+    // Posed now, on the hit tick: the body is about to be held in hitstop and would not update until after.
+    mixer.update(0);
+  }
 
   let current = null;
   // A fade of 0 is a cut: the last clip stops and this one is running from its first frame on this very
@@ -179,7 +211,13 @@ export function mountCreep(asset, { onEnd } = {}) {
     // checks, which want to see a clip at its first frame on the frame its state changed.
     playing: () => current?.getClip().name ?? null,
     time: () => current?.time ?? 0,
+    flinch,
     update(dt) {
+      // The flinch eases out over its last fifth rather than stopping on a pose.
+      if (flinchAction?.isRunning() && !flinchFading && flinchAction.time > asset.clips.flinch.duration * 0.55) {
+        flinchAction.fadeOut(0.18);
+        flinchFading = true;
+      }
       mixer.update(dt);
     },
   };

@@ -15,13 +15,15 @@ export function createCameraRig() {
     return CFG.camera.projection === 'orthographic' ? ortho : perspective;
   }
 
-  // Matches the orthographic frame to the perspective framing at the focus distance.
+  // Matches the orthographic frame to the perspective framing at the focus distance. `rig.zoom` narrows
+  // both for a hit's zoom punch (camera/punch.js): 0.96 is 4% in.
   function sync() {
     const cam = CFG.camera;
     const aspect = width / height;
-    const half = Math.max(cam.distance, 1) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+    const zoom = Math.min(1.5, Math.max(0.5, rig.zoom));
+    const half = Math.max(cam.distance, 1) * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * zoom;
 
-    perspective.fov = cam.fov;
+    perspective.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * zoom));
     perspective.aspect = aspect;
     perspective.updateProjectionMatrix();
 
@@ -49,5 +51,6 @@ export function createCameraRig() {
     }
   }
 
-  return { perspective, ortho, active, sync, resize, place };
+  const rig = { perspective, ortho, active, sync, resize, place, zoom: 1 };
+  return rig;
 }

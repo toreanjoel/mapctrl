@@ -9,10 +9,10 @@ const SCHEMES = {
   mouse: {
     move: { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] },
     attack: ['Mouse0', 'KeyJ'],
-    special: ['Mouse2', 'KeyK'],
+    special: ['KeyK'],
     alt: ['KeyE', 'KeyL'],
     dash: ['Space'],
-    block: ['KeyQ', 'KeyU'],
+    block: ['Mouse2', 'KeyQ', 'KeyU'],
     jump: ['KeyC'],
     sprint: ['ShiftLeft', 'ShiftRight'],
     pointer: true,
@@ -49,9 +49,14 @@ export function createPlayerInput(devices, scheme, padIndex = 0) {
   const buffer = Object.fromEntries(ACTIONS.map((action) => [action, 0]));
   const held = Object.fromEntries(ACTIONS.map((action) => [action, false]));
   const heldTime = { attack: 0 };
+  // The actions first pressed on this update, for the feel meters (debug/feelMeters.js).
+  const pressed = new Set();
 
+  // A press waits bufferTicks for its action (CFG.input), or `buffer` seconds for an action it does not name.
   function press(action) {
-    buffer[action] = CFG.input.buffer;
+    const ticks = Number(CFG.input.bufferTicks?.[action]);
+    buffer[action] = Number.isFinite(ticks) ? Math.max(1, ticks) / 60 : CFG.input.buffer;
+    pressed.add(action);
   }
 
   function readPad(pad) {
@@ -101,11 +106,14 @@ export function createPlayerInput(devices, scheme, padIndex = 0) {
     pointer: null,
     held,
     heldTime,
+    pressed,
     sprint: false,
     suspended: false,
 
-    update(dt) {
-      for (const action of ACTIONS) buffer[action] = Math.max(0, buffer[action] - dt);
+    // `frozen`: the body is in hitstop, so a buffered press is held for it rather than running out.
+    update(dt, frozen = false) {
+      pressed.clear();
+      if (!frozen) for (const action of ACTIONS) buffer[action] = Math.max(0, buffer[action] - dt);
       wish.set(0, 0);
       stick.set(0, 0);
       input.pointer = null;
@@ -131,6 +139,11 @@ export function createPlayerInput(devices, scheme, padIndex = 0) {
       turnToCamera(stick);
 
       heldTime.attack = held.attack ? heldTime.attack + dt : 0;
+    },
+
+    // Ticks a press of each action has left in its buffer, for the overlay.
+    buffered() {
+      return Object.fromEntries(ACTIONS.filter((a) => buffer[a] > 0).map((a) => [a, Math.ceil(buffer[a] * 60 - 1e-6)]));
     },
 
     // True once per buffered press, then cleared.

@@ -1,0 +1,2364 @@
+{
+ "summary": {
+  "name": "after",
+  "moves": {
+   "light1": {
+    "tick": 1186,
+    "kind": "move",
+    "id": "light1",
+    "startup": 4,
+    "active": 2,
+    "recovery": 12,
+    "frozen": 0,
+    "total": 18,
+    "hits": [],
+    "into": null,
+    "free": 0
+   },
+   "kick": {
+    "tick": 1385,
+    "kind": "move",
+    "id": "kick",
+    "startup": 6,
+    "active": 3,
+    "recovery": 16,
+    "frozen": 0,
+    "total": 25,
+    "hits": [],
+    "into": null,
+    "free": 174
+   },
+   "special": {
+    "tick": 1584,
+    "kind": "move",
+    "id": "special",
+    "startup": 7,
+    "active": 9,
+    "recovery": 16,
+    "frozen": 0,
+    "total": 32,
+    "hits": [],
+    "into": null,
+    "free": 167
+   },
+   "roll": {
+    "tick": 1825,
+    "kind": "move",
+    "id": "roll",
+    "startup": 0,
+    "active": 21,
+    "recovery": 0,
+    "frozen": 0,
+    "total": 21,
+    "hits": [],
+    "into": null,
+    "free": 220
+   },
+   "light2": {
+    "tick": 2089,
+    "kind": "move",
+    "id": "light2",
+    "startup": 3,
+    "active": 2,
+    "recovery": 2,
+    "frozen": 0,
+    "total": 7,
+    "hits": [],
+    "into": "light3",
+    "free": 0
+   },
+   "light3": {
+    "tick": 2098,
+    "kind": "move",
+    "id": "light3",
+    "startup": 5,
+    "active": 2,
+    "recovery": 2,
+    "frozen": 0,
+    "total": 9,
+    "hits": [],
+    "into": "light4",
+    "free": 0
+   },
+   "light4": {
+    "tick": 2114,
+    "kind": "move",
+    "id": "light4",
+    "startup": 9,
+    "active": 3,
+    "recovery": 4,
+    "frozen": 0,
+    "total": 16,
+    "hits": [],
+    "into": "light1",
+    "free": 0
+   }
+  },
+  "presses": {
+   "light1": {
+    "seen": 0,
+    "start": 0
+   },
+   "kick": {
+    "seen": 0,
+    "start": 0
+   },
+   "special": {
+    "seen": 0,
+    "start": 0
+   },
+   "roll": {
+    "seen": 0,
+    "start": 0
+   }
+  },
+  "hits": [
+   {
+    "tick": 2776,
+    "kind": "hit",
+    "move": "light1",
+    "target": "dummy 1",
+    "heavy": false,
+    "state": null,
+    "flash": 0,
+    "pose": 0,
+    "push": 0,
+    "profile": [
+     8,
+     0,
+     4.8,
+     4.5,
+     1.6,
+     6.7,
+     11.6,
+     14.2,
+     14.5,
+     13,
+     10,
+     6.2,
+     2.2,
+     1.5,
+     4.4,
+     6.3
+    ]
+   },
+   {
+    "tick": 2928,
+    "kind": "hit",
+    "move": "light1",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "idle",
+    "flash": 0,
+    "pose": 0,
+    "push": 5,
+    "profile": [
+     69.4,
+     74.3,
+     87,
+     82.5,
+     81.1,
+     64.5,
+     58.2,
+     54,
+     70.1,
+     74.1,
+     87.8,
+     82.3,
+     82,
+     76.2,
+     64.9,
+     59.2
+    ]
+   },
+   {
+    "tick": 2936,
+    "kind": "hit",
+    "move": "light2",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": 0,
+    "profile": [
+     44.1,
+     57.4,
+     82.5,
+     88.6,
+     100.8,
+     106.9,
+     107.2,
+     107.1,
+     107.1,
+     108.7,
+     112.2,
+     173.6,
+     187.2,
+     214.2,
+     218.5,
+     232.5
+    ]
+   },
+   {
+    "tick": 2947,
+    "kind": "hit",
+    "move": "light3",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": 0,
+    "profile": [
+     59.3,
+     68.1,
+     91.7,
+     92.6,
+     103.1,
+     103.9,
+     116.7,
+     110.1,
+     106.6,
+     103.2,
+     101.4,
+     101.4,
+     104.5,
+     111.6,
+     122.5,
+     138
+    ]
+   },
+   {
+    "tick": 2963,
+    "kind": "hit",
+    "move": "light4",
+    "target": "creep 1",
+    "heavy": true,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": null,
+    "profile": [
+     95.7,
+     97.5,
+     110,
+     130.5,
+     149.7,
+     168.9,
+     189.2,
+     210.2,
+     229.9,
+     249.1,
+     269.8,
+     293,
+     315.6,
+     338.2,
+     360.8,
+     385.2
+    ]
+   },
+   {
+    "tick": 2986,
+    "kind": "hit",
+    "move": "light1",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": 5,
+    "profile": [
+     110.6,
+     143.4,
+     179,
+     210.6,
+     241.1,
+     275.2,
+     310.2,
+     345.7,
+     364.7,
+     402,
+     437.1,
+     469.5,
+     500.1,
+     531.7,
+     567,
+     602.2
+    ]
+   },
+   {
+    "tick": 2994,
+    "kind": "hit",
+    "move": "light2",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": 0,
+    "profile": [
+     43.7,
+     57.1,
+     82.2,
+     88.3,
+     100.3,
+     106.3,
+     106.6,
+     106.5,
+     106.6,
+     108.2,
+     111.7,
+     172.8,
+     186.4,
+     213.4,
+     217.7,
+     231.5
+    ]
+   },
+   {
+    "tick": 3005,
+    "kind": "hit",
+    "move": "light3",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": 0,
+    "profile": [
+     58.9,
+     67.7,
+     91.3,
+     92.1,
+     102.4,
+     103.1,
+     115.8,
+     109.2,
+     105.7,
+     102.3,
+     100.5,
+     100.5,
+     103.5,
+     110.6,
+     121.5,
+     137
+    ]
+   },
+   {
+    "tick": 3021,
+    "kind": "hit",
+    "move": "light4",
+    "target": "creep 1",
+    "heavy": true,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": null,
+    "profile": [
+     95.6,
+     97.6,
+     110.4,
+     131.2,
+     151.6,
+     171.1,
+     191.9,
+     213.2,
+     233.3,
+     252.9,
+     274,
+     297.5,
+     320.6,
+     343.6,
+     366.5,
+     391.3
+    ]
+   },
+   {
+    "tick": 3060,
+    "kind": "hit",
+    "move": "light3",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "hit",
+    "flash": 0,
+    "pose": 0,
+    "push": 7,
+    "profile": [
+     305.7,
+     311.1,
+     316,
+     319,
+     322,
+     324.7,
+     328.7,
+     334.1,
+     339.4,
+     345.3,
+     350.5,
+     354.8,
+     356,
+     352.4,
+     344.1,
+     329.8
+    ]
+   },
+   {
+    "tick": 3641,
+    "kind": "hit",
+    "move": "light1",
+    "target": "creep 1",
+    "heavy": false,
+    "state": "attack",
+    "flash": 0,
+    "pose": 0,
+    "push": 5,
+    "profile": [
+     71.9,
+     77.6,
+     90.1,
+     85,
+     82.7,
+     65.6,
+     53.8,
+     46.9,
+     44.1,
+     41.4,
+     37.7,
+     33.5,
+     30.8,
+     44.6,
+     70.3,
+     97.8
+    ],
+    "note": "mid-swing"
+   }
+  ],
+  "loco": {
+   "walk": {
+    "seen": 0,
+    "top": {
+     "tick": 304,
+     "kind": "accel",
+     "seconds": 0.06666666666666667,
+     "top": 3.5340108195262006
+    },
+    "stop": {
+     "tick": 348,
+     "kind": "decel",
+     "seconds": 0.05,
+     "from": 3.30320600696509
+    }
+   },
+   "run": {
+    "seen": 0,
+    "top": {
+     "tick": 426,
+     "kind": "accel",
+     "seconds": 0.1,
+     "top": 5.167149115927336
+    },
+    "stop": {
+     "tick": 469,
+     "kind": "decel",
+     "seconds": 0.06666666666666667,
+     "from": 5.167149115927336
+    }
+   },
+   "slideWalk": [
+    {
+     "speed": 0.533,
+     "body": 3.82
+    }
+   ],
+   "slideRun": [
+    {
+     "speed": 0.563,
+     "body": 4.49
+    },
+    {
+     "speed": 0.601,
+     "body": 5.17
+    },
+    {
+     "speed": 0.66,
+     "body": 5.17
+    }
+   ],
+   "mouseFlick": {
+    "tick": 1046,
+    "kind": "turn",
+    "degrees": 167.7278031477382,
+    "seconds": 0.016666666666666666,
+    "rate": 10063.668188864292,
+    "seen": 0
+   }
+  },
+  "chain": {
+   "air": [
+    {
+     "id": "light1",
+     "startsAt": 0,
+     "total": 8,
+     "free": 169,
+     "frozen": 0
+    },
+    {
+     "id": "light2",
+     "startsAt": 8,
+     "total": 7,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light3",
+     "startsAt": 15,
+     "total": 9,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light4",
+     "startsAt": 24,
+     "total": 16,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light1",
+     "startsAt": 40,
+     "total": 8,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light2",
+     "startsAt": 48,
+     "total": 7,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light3",
+     "startsAt": 55,
+     "total": 9,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light4",
+     "startsAt": 64,
+     "total": 16,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light1",
+     "startsAt": 80,
+     "total": 8,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light2",
+     "startsAt": 88,
+     "total": 7,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light3",
+     "startsAt": 95,
+     "total": 9,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light4",
+     "startsAt": 104,
+     "total": 16,
+     "free": 0,
+     "frozen": 0
+    },
+    {
+     "id": "light1",
+     "startsAt": 120,
+     "total": 18,
+     "free": 0,
+     "frozen": 0
+    }
+   ],
+   "creep": [
+    {
+     "id": "light1",
+     "startsAt": 0,
+     "total": 9,
+     "free": 130,
+     "frozen": 4,
+     "hits": [
+      4
+     ]
+    },
+    {
+     "id": "light2",
+     "startsAt": 9,
+     "total": 9,
+     "free": 0,
+     "frozen": 5,
+     "hits": [
+      3
+     ]
+    },
+    {
+     "id": "light3",
+     "startsAt": 18,
+     "total": 12,
+     "free": 0,
+     "frozen": 6,
+     "hits": [
+      5
+     ]
+    },
+    {
+     "id": "light4",
+     "startsAt": 30,
+     "total": 28,
+     "free": 0,
+     "frozen": 10,
+     "hits": [
+      9
+     ]
+    },
+    {
+     "id": "light1",
+     "startsAt": 58,
+     "total": 9,
+     "free": 0,
+     "frozen": 4,
+     "hits": [
+      4
+     ]
+    },
+    {
+     "id": "light2",
+     "startsAt": 67,
+     "total": 9,
+     "free": 0,
+     "frozen": 5,
+     "hits": [
+      3
+     ]
+    },
+    {
+     "id": "light3",
+     "startsAt": 76,
+     "total": 12,
+     "free": 0,
+     "frozen": 6,
+     "hits": [
+      5
+     ]
+    },
+    {
+     "id": "light4",
+     "startsAt": 88,
+     "total": 28,
+     "free": 0,
+     "frozen": 10,
+     "hits": [
+      9
+     ]
+    },
+    {
+     "id": "light1",
+     "startsAt": 116,
+     "total": 8,
+     "free": 0,
+     "frozen": 0,
+     "hits": []
+    },
+    {
+     "id": "light2",
+     "startsAt": 124,
+     "total": 7,
+     "free": 0,
+     "frozen": 0,
+     "hits": []
+    },
+    {
+     "id": "light3",
+     "startsAt": 131,
+     "total": 12,
+     "free": 0,
+     "frozen": 6,
+     "hits": [
+      5
+     ]
+    },
+    {
+     "id": "light4",
+     "startsAt": 143,
+     "total": 32,
+     "free": 0,
+     "frozen": 0,
+     "hits": []
+    }
+   ]
+  },
+  "cancels": {
+   "light1": 7,
+   "kick": 10,
+   "special": 17
+  },
+  "config": {
+   "clipTiming": null,
+   "panelFrames": {
+    "light1": {
+     "startup": 5,
+     "active": 2,
+     "recovery": 12,
+     "follow": 6
+    },
+    "light2": {
+     "startup": 4,
+     "active": 2,
+     "recovery": 12,
+     "follow": 6
+    },
+    "light3": {
+     "startup": 6,
+     "active": 2,
+     "recovery": 14,
+     "follow": 6
+    },
+    "light4": {
+     "startup": 10,
+     "active": 3,
+     "recovery": 20,
+     "follow": 8
+    },
+    "kick": {
+     "startup": 7,
+     "active": 3,
+     "recovery": 16,
+     "follow": 6
+    },
+    "heavy": {
+     "startup": 10,
+     "active": 4,
+     "recovery": 16,
+     "follow": 6
+    },
+    "special": {
+     "startup": 8,
+     "active": 9,
+     "recovery": 16,
+     "follow": 6
+    }
+   },
+   "chainDelay": 0,
+   "comboWindow": 0.3,
+   "buffer": 0.15,
+   "hitstop": {
+    "light": {
+     "hitstop": 0.05,
+     "shake": 0.15,
+     "knockback": 0.5,
+     "flash": 2
+    },
+    "heavy": {
+     "hitstop": 0.1,
+     "shake": 0.35,
+     "knockback": 2,
+     "flash": 3
+    }
+   },
+   "faceCursor": true,
+   "paces": {
+    "walk": 3.733178322921312,
+    "run": 5.167149115927336
+   },
+   "turnRate": 30,
+   "accelTime": 0.07,
+   "decelTime": 0.06
+  },
+  "calibration": [
+   7,
+   null,
+   10
+  ],
+  "calibrationTargets": [
+   {
+    "target": "creep 1",
+    "pose": null,
+    "push": null,
+    "flash": null,
+    "profile": [
+     0,
+     0,
+     0.1,
+     0.2,
+     0.3,
+     0.4,
+     0.5,
+     0.7,
+     0.8,
+     1.1,
+     1.4,
+     1.8,
+     2.2,
+     2.5,
+     2.9,
+     3.2
+    ]
+   },
+   {
+    "target": "dummy 1",
+    "pose": null,
+    "push": null,
+    "flash": null,
+    "profile": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ]
+   }
+  ],
+  "errors": []
+ },
+ "raw": {
+  "calibration": {
+   "log": [
+    {
+     "tick": 98,
+     "kind": "press",
+     "action": "probe",
+     "from": null,
+     "seen": 7
+    },
+    {
+     "tick": 151,
+     "kind": "press",
+     "action": "probe",
+     "from": null,
+     "seen": null
+    },
+    {
+     "tick": 201,
+     "kind": "press",
+     "action": "probe",
+     "from": null,
+     "seen": 10
+    }
+   ]
+  },
+  "calibration-targets": {
+   "log": [
+    {
+     "tick": 256,
+     "kind": "hit",
+     "move": "probe",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "idle",
+     "flash": null,
+     "pose": null,
+     "push": null,
+     "profile": [
+      0,
+      0,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.7,
+      0.8,
+      1.1,
+      1.4,
+      1.8,
+      2.2,
+      2.5,
+      2.9,
+      3.2
+     ]
+    },
+    {
+     "tick": 256,
+     "kind": "hit",
+     "move": "probe",
+     "target": "dummy 1",
+     "heavy": false,
+     "state": null,
+     "flash": null,
+     "pose": null,
+     "push": null,
+     "profile": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  "walk": {
+   "log": [
+    {
+     "tick": 301,
+     "kind": "press",
+     "action": "move",
+     "from": null,
+     "seen": 0
+    },
+    {
+     "tick": 304,
+     "kind": "accel",
+     "seconds": 0.06666666666666667,
+     "top": 3.5340108195262006
+    },
+    {
+     "tick": 348,
+     "kind": "decel",
+     "seconds": 0.05,
+     "from": 3.30320600696509
+    }
+   ]
+  },
+  "run": {
+   "log": [
+    {
+     "tick": 421,
+     "kind": "press",
+     "action": "move",
+     "from": null,
+     "seen": 0
+    },
+    {
+     "tick": 421,
+     "kind": "press",
+     "action": "sprint",
+     "from": null,
+     "seen": 0
+    },
+    {
+     "tick": 423,
+     "kind": "turn",
+     "degrees": 76.26553462639716,
+     "seconds": 0.05,
+     "rate": 1525.310692527943,
+     "seen": 0
+    },
+    {
+     "tick": 426,
+     "kind": "accel",
+     "seconds": 0.1,
+     "top": 5.167149115927336
+    },
+    {
+     "tick": 466,
+     "kind": "turn",
+     "degrees": 58.98111396117018,
+     "seconds": 0.016666666666666666,
+     "rate": 3538.8668376702108,
+     "seen": 0
+    },
+    {
+     "tick": 469,
+     "kind": "decel",
+     "seconds": 0.06666666666666667,
+     "from": 5.167149115927336
+    }
+   ]
+  },
+  "slideWalk": {
+   "log": [
+    {
+     "tick": 531,
+     "kind": "press",
+     "action": "move",
+     "from": null,
+     "seen": 0
+    },
+    {
+     "tick": 534,
+     "kind": "accel",
+     "seconds": 0.06666666666666667,
+     "top": 3.7331708382744324
+    },
+    {
+     "tick": 650,
+     "kind": "slide",
+     "speed": 0.5328298576979997,
+     "body": 3.819154755603805
+    },
+    {
+     "tick": 693,
+     "kind": "decel",
+     "seconds": 0.05,
+     "from": 3.7331783218540093
+    }
+   ],
+   "extra": {
+    "x": 0,
+    "z": 6.092923419807139,
+    "facing": -3.141559714214267,
+    "speed": 0,
+    "move": null,
+    "phase": null,
+    "frame": 0
+   }
+  },
+  "slideRun": {
+   "log": [
+    {
+     "tick": 731,
+     "kind": "press",
+     "action": "move",
+     "from": null,
+     "seen": 0
+    },
+    {
+     "tick": 731,
+     "kind": "press",
+     "action": "sprint",
+     "from": null,
+     "seen": 0
+    },
+    {
+     "tick": 736,
+     "kind": "accel",
+     "seconds": 0.1,
+     "top": 5.167149115927336
+    },
+    {
+     "tick": 802,
+     "kind": "slide",
+     "speed": 0.5631625265945512,
+     "body": 4.487757854008756
+    },
+    {
+     "tick": 844,
+     "kind": "slide",
+     "speed": 0.6013318837946082,
+     "body": 5.167149115927327
+    },
+    {
+     "tick": 890,
+     "kind": "slide",
+     "speed": 0.6595757483447615,
+     "body": 5.167149115927325
+    },
+    {
+     "tick": 894,
+     "kind": "decel",
+     "seconds": 0.06666666666666667,
+     "from": 5.167149115927336
+    }
+   ],
+   "extra": {
+    "x": 0,
+    "z": 2.3214080347812778,
+    "facing": -3.1415926535897927,
+    "speed": 0,
+    "move": null,
+    "phase": null,
+    "frame": 0
+   }
+  },
+  "reverse": {
+   "log": [
+    {
+     "tick": 931,
+     "kind": "press",
+     "action": "move",
+     "from": null,
+     "seen": 0
+    },
+    {
+     "tick": 934,
+     "kind": "accel",
+     "seconds": 0.06666666666666667,
+     "top": 3.600474494786991
+    },
+    {
+     "tick": 998,
+     "kind": "decel",
+     "seconds": 0.05,
+     "from": 3.332285285742384
+    }
+   ]
+  },
+  "flick": {
+   "log": [
+    {
+     "tick": 1046,
+     "kind": "turn",
+     "degrees": 167.7278031477382,
+     "seconds": 0.016666666666666666,
+     "rate": 10063.668188864292,
+     "seen": 0
+    }
+   ]
+  },
+  "lone-light1": {
+   "log": [
+    {
+     "tick": 1168,
+     "kind": "press",
+     "action": "attack",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 1186,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 12,
+     "frozen": 0,
+     "total": 18,
+     "hits": [],
+     "into": null,
+     "free": 0
+    }
+   ]
+  },
+  "lone-kick": {
+   "log": [
+    {
+     "tick": 1360,
+     "kind": "press",
+     "action": "alt",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 1385,
+     "kind": "move",
+     "id": "kick",
+     "startup": 6,
+     "active": 3,
+     "recovery": 16,
+     "frozen": 0,
+     "total": 25,
+     "hits": [],
+     "into": null,
+     "free": 174
+    }
+   ]
+  },
+  "lone-special": {
+   "log": [
+    {
+     "tick": 1552,
+     "kind": "press",
+     "action": "special",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 1584,
+     "kind": "move",
+     "id": "special",
+     "startup": 7,
+     "active": 9,
+     "recovery": 16,
+     "frozen": 0,
+     "total": 32,
+     "hits": [],
+     "into": null,
+     "free": 167
+    }
+   ]
+  },
+  "lone-roll": {
+   "log": [
+    {
+     "tick": 1804,
+     "kind": "press",
+     "action": "dash",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 1825,
+     "kind": "move",
+     "id": "roll",
+     "startup": 0,
+     "active": 21,
+     "recovery": 0,
+     "frozen": 0,
+     "total": 21,
+     "hits": [],
+     "into": null,
+     "free": 220
+    }
+   ]
+  },
+  "chain-air": {
+   "log": [
+    {
+     "tick": 1994,
+     "kind": "press",
+     "action": "attack",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 2002,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 8,
+     "hits": [],
+     "into": "light2",
+     "free": 169
+    },
+    {
+     "tick": 2002,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 0,
+     "start": 2
+    },
+    {
+     "tick": 2009,
+     "kind": "move",
+     "id": "light2",
+     "startup": 3,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 7,
+     "hits": [],
+     "into": "light3",
+     "free": 0
+    },
+    {
+     "tick": 2009,
+     "kind": "press",
+     "action": "attack",
+     "from": "light2",
+     "seen": 0,
+     "start": 3
+    },
+    {
+     "tick": 2018,
+     "kind": "move",
+     "id": "light3",
+     "startup": 5,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 9,
+     "hits": [],
+     "into": "light4",
+     "free": 0
+    },
+    {
+     "tick": 2018,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 2018,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 6
+    },
+    {
+     "tick": 2034,
+     "kind": "move",
+     "id": "light4",
+     "startup": 9,
+     "active": 3,
+     "recovery": 4,
+     "frozen": 0,
+     "total": 16,
+     "hits": [],
+     "into": "light1",
+     "free": 0
+    },
+    {
+     "tick": 2034,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 4
+    },
+    {
+     "tick": 2034,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 10
+    },
+    {
+     "tick": 2042,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 8,
+     "hits": [],
+     "into": "light2",
+     "free": 0
+    },
+    {
+     "tick": 2042,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 2042,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 0,
+     "start": 6
+    },
+    {
+     "tick": 2049,
+     "kind": "move",
+     "id": "light2",
+     "startup": 3,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 7,
+     "hits": [],
+     "into": "light3",
+     "free": 0
+    },
+    {
+     "tick": 2049,
+     "kind": "press",
+     "action": "attack",
+     "from": "light2",
+     "seen": 0,
+     "start": 1
+    },
+    {
+     "tick": 2058,
+     "kind": "move",
+     "id": "light3",
+     "startup": 5,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 9,
+     "hits": [],
+     "into": "light4",
+     "free": 0
+    },
+    {
+     "tick": 2058,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 4
+    },
+    {
+     "tick": 2074,
+     "kind": "move",
+     "id": "light4",
+     "startup": 9,
+     "active": 3,
+     "recovery": 4,
+     "frozen": 0,
+     "total": 16,
+     "hits": [],
+     "into": "light1",
+     "free": 0
+    },
+    {
+     "tick": 2074,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 2
+    },
+    {
+     "tick": 2074,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 1,
+     "start": 8
+    },
+    {
+     "tick": 2074,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 14
+    },
+    {
+     "tick": 2082,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 8,
+     "hits": [],
+     "into": "light2",
+     "free": 0
+    },
+    {
+     "tick": 2082,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 0,
+     "start": 4
+    },
+    {
+     "tick": 2089,
+     "kind": "move",
+     "id": "light2",
+     "startup": 3,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 7,
+     "hits": [],
+     "into": "light3",
+     "free": 0
+    },
+    {
+     "tick": 2089,
+     "kind": "press",
+     "action": "attack",
+     "from": "light2",
+     "seen": 0,
+     "start": 5
+    },
+    {
+     "tick": 2098,
+     "kind": "move",
+     "id": "light3",
+     "startup": 5,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 9,
+     "hits": [],
+     "into": "light4",
+     "free": 0
+    },
+    {
+     "tick": 2098,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 2
+    },
+    {
+     "tick": 2098,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 8
+    },
+    {
+     "tick": 2114,
+     "kind": "move",
+     "id": "light4",
+     "startup": 9,
+     "active": 3,
+     "recovery": 4,
+     "frozen": 0,
+     "total": 16,
+     "hits": [],
+     "into": "light1",
+     "free": 0
+    },
+    {
+     "tick": 2114,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 6
+    },
+    {
+     "tick": 2114,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 12
+    },
+    {
+     "tick": 2132,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 12,
+     "frozen": 0,
+     "total": 18,
+     "hits": [],
+     "into": null,
+     "free": 0
+    }
+   ]
+  },
+  "hit-dummy": {
+   "log": [
+    {
+     "tick": 2757,
+     "kind": "press",
+     "action": "attack",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 2776,
+     "kind": "hit",
+     "move": "light1",
+     "target": "dummy 1",
+     "heavy": false,
+     "state": null,
+     "flash": 0,
+     "pose": 0,
+     "push": 0,
+     "profile": [
+      8,
+      0,
+      4.8,
+      4.5,
+      1.6,
+      6.7,
+      11.6,
+      14.2,
+      14.5,
+      13,
+      10,
+      6.2,
+      2.2,
+      1.5,
+      4.4,
+      6.3
+     ]
+    },
+    {
+     "tick": 2779,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 12,
+     "frozen": 4,
+     "total": 22,
+     "hits": [
+      4
+     ],
+     "into": null,
+     "free": 110
+    }
+   ]
+  },
+  "chain-creep": {
+   "log": [
+    {
+     "tick": 2909,
+     "kind": "press",
+     "action": "attack",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 2918,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 1,
+     "recovery": 0,
+     "frozen": 4,
+     "total": 9,
+     "hits": [
+      4
+     ],
+     "into": "light2",
+     "free": 130
+    },
+    {
+     "tick": 2918,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 3,
+     "start": 3
+    },
+    {
+     "tick": 2927,
+     "kind": "move",
+     "id": "light2",
+     "startup": 3,
+     "active": 1,
+     "recovery": 0,
+     "frozen": 5,
+     "total": 9,
+     "hits": [
+      3
+     ],
+     "into": "light3",
+     "free": 0
+    },
+    {
+     "tick": 2927,
+     "kind": "press",
+     "action": "attack",
+     "from": "light2",
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 2927,
+     "kind": "press",
+     "action": "attack",
+     "from": "light2",
+     "seen": 0,
+     "start": 6
+    },
+    {
+     "tick": 2928,
+     "kind": "hit",
+     "move": "light1",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "idle",
+     "flash": 0,
+     "pose": 0,
+     "push": 5,
+     "profile": [
+      69.4,
+      74.3,
+      87,
+      82.5,
+      81.1,
+      64.5,
+      58.2,
+      54,
+      70.1,
+      74.1,
+      87.8,
+      82.3,
+      82,
+      76.2,
+      64.9,
+      59.2
+     ]
+    },
+    {
+     "tick": 2936,
+     "kind": "hit",
+     "move": "light2",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": 0,
+     "profile": [
+      44.1,
+      57.4,
+      82.5,
+      88.6,
+      100.8,
+      106.9,
+      107.2,
+      107.1,
+      107.1,
+      108.7,
+      112.2,
+      173.6,
+      187.2,
+      214.2,
+      218.5,
+      232.5
+     ]
+    },
+    {
+     "tick": 2939,
+     "kind": "move",
+     "id": "light3",
+     "startup": 5,
+     "active": 1,
+     "recovery": 0,
+     "frozen": 6,
+     "total": 12,
+     "hits": [
+      5
+     ],
+     "into": "light4",
+     "free": 0
+    },
+    {
+     "tick": 2939,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 2939,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 6
+    },
+    {
+     "tick": 2947,
+     "kind": "hit",
+     "move": "light3",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": 0,
+     "profile": [
+      59.3,
+      68.1,
+      91.7,
+      92.6,
+      103.1,
+      103.9,
+      116.7,
+      110.1,
+      106.6,
+      103.2,
+      101.4,
+      101.4,
+      104.5,
+      111.6,
+      122.5,
+      138
+     ]
+    },
+    {
+     "tick": 2963,
+     "kind": "hit",
+     "move": "light4",
+     "target": "creep 1",
+     "heavy": true,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": null,
+     "profile": [
+      95.7,
+      97.5,
+      110,
+      130.5,
+      149.7,
+      168.9,
+      189.2,
+      210.2,
+      229.9,
+      249.1,
+      269.8,
+      293,
+      315.6,
+      338.2,
+      360.8,
+      385.2
+     ]
+    },
+    {
+     "tick": 2967,
+     "kind": "move",
+     "id": "light4",
+     "startup": 9,
+     "active": 5,
+     "recovery": 4,
+     "frozen": 10,
+     "total": 28,
+     "hits": [
+      9
+     ],
+     "into": "light1",
+     "free": 0
+    },
+    {
+     "tick": 2967,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 1,
+     "start": 4
+    },
+    {
+     "tick": 2967,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 3,
+     "start": 10
+    },
+    {
+     "tick": 2967,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 9,
+     "start": 16
+    },
+    {
+     "tick": 2967,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 22
+    },
+    {
+     "tick": 2976,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 1,
+     "recovery": 0,
+     "frozen": 4,
+     "total": 9,
+     "hits": [
+      4
+     ],
+     "into": "light2",
+     "free": 0
+    },
+    {
+     "tick": 2976,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 1,
+     "start": 1
+    },
+    {
+     "tick": 2976,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 0,
+     "start": 7
+    },
+    {
+     "tick": 2985,
+     "kind": "move",
+     "id": "light2",
+     "startup": 3,
+     "active": 1,
+     "recovery": 0,
+     "frozen": 5,
+     "total": 9,
+     "hits": [
+      3
+     ],
+     "into": "light3",
+     "free": 0
+    },
+    {
+     "tick": 2985,
+     "kind": "press",
+     "action": "attack",
+     "from": "light2",
+     "seen": 4,
+     "start": 4
+    },
+    {
+     "tick": 2986,
+     "kind": "hit",
+     "move": "light1",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": 5,
+     "profile": [
+      110.6,
+      143.4,
+      179,
+      210.6,
+      241.1,
+      275.2,
+      310.2,
+      345.7,
+      364.7,
+      402,
+      437.1,
+      469.5,
+      500.1,
+      531.7,
+      567,
+      602.2
+     ]
+    },
+    {
+     "tick": 2994,
+     "kind": "hit",
+     "move": "light2",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": 0,
+     "profile": [
+      43.7,
+      57.1,
+      82.2,
+      88.3,
+      100.3,
+      106.3,
+      106.6,
+      106.5,
+      106.6,
+      108.2,
+      111.7,
+      172.8,
+      186.4,
+      213.4,
+      217.7,
+      231.5
+     ]
+    },
+    {
+     "tick": 2997,
+     "kind": "move",
+     "id": "light3",
+     "startup": 5,
+     "active": 1,
+     "recovery": 0,
+     "frozen": 6,
+     "total": 12,
+     "hits": [
+      5
+     ],
+     "into": "light4",
+     "free": 0
+    },
+    {
+     "tick": 2997,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 4,
+     "start": 4
+    },
+    {
+     "tick": 2997,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 10
+    },
+    {
+     "tick": 3005,
+     "kind": "hit",
+     "move": "light3",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": 0,
+     "profile": [
+      58.9,
+      67.7,
+      91.3,
+      92.1,
+      102.4,
+      103.1,
+      115.8,
+      109.2,
+      105.7,
+      102.3,
+      100.5,
+      100.5,
+      103.5,
+      110.6,
+      121.5,
+      137
+     ]
+    },
+    {
+     "tick": 3021,
+     "kind": "hit",
+     "move": "light4",
+     "target": "creep 1",
+     "heavy": true,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": null,
+     "profile": [
+      95.6,
+      97.6,
+      110.4,
+      131.2,
+      151.6,
+      171.1,
+      191.9,
+      213.2,
+      233.3,
+      252.9,
+      274,
+      297.5,
+      320.6,
+      343.6,
+      366.5,
+      391.3
+     ]
+    },
+    {
+     "tick": 3025,
+     "kind": "move",
+     "id": "light4",
+     "startup": 9,
+     "active": 5,
+     "recovery": 4,
+     "frozen": 10,
+     "total": 28,
+     "hits": [
+      9
+     ],
+     "into": "light1",
+     "free": 0
+    },
+    {
+     "tick": 3025,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 2
+    },
+    {
+     "tick": 3025,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 1,
+     "start": 8
+    },
+    {
+     "tick": 3025,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 7,
+     "start": 14
+    },
+    {
+     "tick": 3025,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 1,
+     "start": 20
+    },
+    {
+     "tick": 3025,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": 26
+    },
+    {
+     "tick": 3033,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 8,
+     "hits": [],
+     "into": "light2",
+     "free": 0
+    },
+    {
+     "tick": 3033,
+     "kind": "press",
+     "action": "attack",
+     "from": "light1",
+     "seen": 0,
+     "start": 4
+    },
+    {
+     "tick": 3040,
+     "kind": "move",
+     "id": "light2",
+     "startup": 3,
+     "active": 2,
+     "recovery": 2,
+     "frozen": 0,
+     "total": 7,
+     "hits": [],
+     "into": "light3",
+     "free": 0
+    },
+    {
+     "tick": 3040,
+     "kind": "press",
+     "action": "attack",
+     "from": "light2",
+     "seen": 0,
+     "start": 5
+    },
+    {
+     "tick": 3052,
+     "kind": "move",
+     "id": "light3",
+     "startup": 5,
+     "active": 1,
+     "recovery": 0,
+     "frozen": 6,
+     "total": 12,
+     "hits": [
+      5
+     ],
+     "into": "light4",
+     "free": 0
+    },
+    {
+     "tick": 3052,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 5,
+     "start": 5
+    },
+    {
+     "tick": 3052,
+     "kind": "press",
+     "action": "attack",
+     "from": "light3",
+     "seen": 0,
+     "start": 11
+    },
+    {
+     "tick": 3060,
+     "kind": "hit",
+     "move": "light3",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "hit",
+     "flash": 0,
+     "pose": 0,
+     "push": 7,
+     "profile": [
+      305.7,
+      311.1,
+      316,
+      319,
+      322,
+      324.7,
+      328.7,
+      334.1,
+      339.4,
+      345.3,
+      350.5,
+      354.8,
+      356,
+      352.4,
+      344.1,
+      329.8
+     ]
+    },
+    {
+     "tick": 3084,
+     "kind": "move",
+     "id": "light4",
+     "startup": 9,
+     "active": 3,
+     "recovery": 20,
+     "frozen": 0,
+     "total": 32,
+     "hits": [],
+     "into": null,
+     "free": 0
+    },
+    {
+     "tick": 3098,
+     "kind": "press",
+     "action": "attack",
+     "from": "light4",
+     "seen": 0,
+     "start": null
+    }
+   ]
+  },
+  "spin-creep": {
+   "log": [
+    {
+     "tick": 3241,
+     "kind": "press",
+     "action": "special",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 3273,
+     "kind": "move",
+     "id": "special",
+     "startup": 7,
+     "active": 9,
+     "recovery": 16,
+     "frozen": 0,
+     "total": 32,
+     "hits": [],
+     "into": null,
+     "free": 157
+    }
+   ]
+  },
+  "kick-creep": {
+   "log": [
+    {
+     "tick": 3423,
+     "kind": "press",
+     "action": "alt",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 3448,
+     "kind": "move",
+     "id": "kick",
+     "startup": 6,
+     "active": 3,
+     "recovery": 16,
+     "frozen": 0,
+     "total": 25,
+     "hits": [],
+     "into": null,
+     "free": 150
+    }
+   ]
+  },
+  "swing-creep": {
+   "log": [
+    {
+     "tick": 3622,
+     "kind": "press",
+     "action": "attack",
+     "from": null,
+     "seen": 0,
+     "start": 0
+    },
+    {
+     "tick": 3641,
+     "kind": "hit",
+     "move": "light1",
+     "target": "creep 1",
+     "heavy": false,
+     "state": "attack",
+     "flash": 0,
+     "pose": 0,
+     "push": 5,
+     "profile": [
+      71.9,
+      77.6,
+      90.1,
+      85,
+      82.7,
+      65.6,
+      53.8,
+      46.9,
+      44.1,
+      41.4,
+      37.7,
+      33.5,
+      30.8,
+      44.6,
+      70.3,
+      97.8
+     ]
+    },
+    {
+     "tick": 3644,
+     "kind": "move",
+     "id": "light1",
+     "startup": 4,
+     "active": 2,
+     "recovery": 12,
+     "frozen": 4,
+     "total": 22,
+     "hits": [
+      4
+     ],
+     "into": null,
+     "free": 174
+    }
+   ]
+  }
+ }
+}

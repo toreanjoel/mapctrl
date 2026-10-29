@@ -71,6 +71,11 @@ export const CFG = {
 
   time: { scale: 1, steps: [0.1, 0.25, 0.5, 1] },
 
+  // The feel meters' overlay (debug/feelMeters.js): input and hit latencies, frame data as played, and the
+  // locomotion numbers, in 60 Hz ticks. P holds the game and resumes it, `.` steps one tick while held.
+  // `hurtboxes` rings every body that can be struck (cyan while a roll makes the hero untouchable).
+  debug: { meters: true, hurtboxes: false },
+
   players: [{ hero: 'vagrant', scheme: 'mouse', spawn: { x: 0, z: 1 } }],
 
   vagrant: {
@@ -79,12 +84,33 @@ export const CFG = {
     radius: 0.5,
     runSpeed: 5.5,
     walkSpeed: 3.0,
-    accelTime: 0.08,
-    decelTime: 0.08,
-    turnRate: 18,
-    // The dodge is a roll: a forward tumble over `time` seconds that covers `distance` metres, easing out
-    // so it lands rather than stops, untouchable for its first `invuln` seconds.
-    roll: { distance: 3.8, time: 0.42, invuln: 0.3, cooldown: 0.45, wishMemory: 0.2 },
+    accelTime: 0.07,
+    decelTime: 0.06,
+    // The sprint's own ramp up to its pace (it is faster, so it takes a touch longer to reach).
+    sprintAccelTime: 0.1,
+    // Radians a second the body turns toward where it runs, when it is not facing the cursor.
+    turnRate: 30,
+    // Degrees a second the body turns to face the cursor; 0 snaps to it on the tick.
+    aimTurn: 0,
+    // Run speed while strafing (90° off the facing) and backpedalling (180°), as shares of the forward pace;
+    // in between it is blended on the angle.
+    strafeSpeed: 0.95,
+    backSpeed: 0.8,
+    // What a sprint faces: 'move' turns the body to where it runs, 'mouse' keeps it on the cursor.
+    sprintFacing: 'move',
+    // The lower body's twist toward the run while the chest stays on the cursor: how fast it follows, in
+    // ticks, and the angle off the facing (degrees) past which the legs run backwards instead.
+    twist: { ticks: 3, backAt: 110, forwardAt: 70 },
+    // The dodge is a roll in the held direction (the facing when nothing is held): `ticks` long, covering
+    // `distance` metres, untouchable from tick invuln[0] to invuln[1], and able to cut into an attack from
+    // `attackFrom`. The body faces the roll and snaps back to the cursor as it ends. `through` rolls through
+    // enemies (walls and props still stop it); one it ends inside, it carries on out of the far side.
+    roll: { distance: 3.8, ticks: 22, invuln: [1, 12], attackFrom: 16, cooldown: 0.4, wishMemory: 0.2, through: true },
+    // The guard (right button held): the blade lifted flat across the body. It comes up over `raise` ticks
+    // and down over `lower`, and stops blows from `holdFrom` ticks raised. The body moves at `move` of its
+    // pace and does not sprint. A blow inside `arc` degrees of the facing is stopped: no stun, a `hitstop`
+    // tick freeze, a `push` metre shove and a `flash` tick white flash; one from behind lands as ever.
+    block: { raise: 4, lower: 6, holdFrom: 3, move: 0.45, arc: 150, hitstop: 4, push: 0.3, flash: 2 },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
     // point); the blade is scaled to `length` metres with the point `grip` of the way in from the pommel in
@@ -98,10 +124,9 @@ export const CFG = {
     model: {
       clipFiles: [
         'standing idle.fbx', 'standing walk forward.fbx', 'standing run forward.fbx',
-        'standing melee attack horizontal.fbx', 'standing melee attack backhand.fbx',
-        'standing melee attack downward.fbx', 'standing melee run jump attack.fbx',
+        'standing melee attack horizontal.fbx', 'standing melee attack downward.fbx',
         'standing melee attack 360 high.fbx', 'standing react large gut.fbx', 'sprinting forward roll.fbx',
-        'unarmed run forward.fbx', 'standing melee attack 360 low.fbx', 'standing melee attack kick ver. 1.fbx',
+        'unarmed run forward.fbx', 'standing melee attack 360 low.fbx',
       ],
       clips: {
         idle: 'standing_idle',
@@ -109,32 +134,45 @@ export const CFG = {
         run: 'standing_run_forward',
         sprint: 'unarmed_run_forward',
         light1: 'standing_melee_attack_horizontal',
-        light2: 'standing_melee_attack_backhand',
         light3: 'standing_melee_attack_downward',
-        heavy: 'standing_melee_run_jump_attack',
         special: 'standing_melee_attack_360_high',
         roll: ['sprinting_forward_roll', 'roll'],
         light4: 'standing_melee_attack_360_low',
-        kick: 'standing_melee_attack_kick_ver_1',
       },
-      // How fast each kind of clip plays, and the body with it: the run's rate also scales the speed the body
-      // moves at, so a planted foot stays planted at any rate; the attack rate shortens every cut and the
-      // spin (their frames are the clip's, divided by it); the roll rate shortens the roll.
-      runRate: 1.3,
-      attackRate: 1.4,
-      rollRate: 1.6,
+      // How fast the walking clips play, and the body with it: the run's rate also scales the speed the body
+      // moves at, so a planted foot stays planted at any rate. The moves' clips are timed by their frame data
+      // and retime segments (CFG.moves.vagrant.*.anim), not by a rate.
+      runRate: 1.45,
+      // The stride widened past the clip's: each thigh's swing about its mean multiplied by `swing`, each
+      // knee's by `kneeSwing`. The body's pace is measured with it, so a longer stride is also a faster run.
+      swing: 1.4,
+      kneeSwing: 1.1,
       // Radians the thighs are drawn in toward each other while the body moves, for a narrower stride than
       // the clip's own; and the gust each foot puts through the grass where it lands.
       legsIn: 0.14,
       step: { radius: 0.75, strength: 0.55 },
+      // One cut into the next: the share of the new cut's startup the arm takes to travel from the last
+      // cut's end pose up into the new wind-up (0 pops it there over the move's own blendIn).
+      chainBlend: 1,
+      // The guard pose: the sword arm of move `from`'s clip as it is at `at` of it, and the fist turned so the
+      // blade lies along `point` (the body's own frame: +x its left, +y up, +z ahead).
+      guard: { from: 'light4', at: 0.26, point: [1, 0, 0.2] },
     },
   },
 
-  input: { buffer: 0.15, deadzone: 0.18, sprintStick: 0.85 },
+  // `bufferTicks` is how long a press waits to be used, per action, in 60 Hz ticks; `buffer` (seconds) is
+  // for the actions it does not name. A buffered press does not run down while the body is in hitstop.
+  input: {
+    buffer: 0.15,
+    bufferTicks: { attack: 10, special: 10, dash: 8 },
+    deadzone: 0.18,
+    sprintStick: 0.85,
+  },
 
   aim: {
     assist: 12,
-    faceCursor: false,
+    // The body faces the cursor at all times; off, it faces where it runs and only an attack turns it.
+    faceCursor: true,
     dashTowardCursor: false,
     soft: { cone: 60, range: 4 },
     reticle: { radius: 0.26, width: 0.05, stickRange: 6 },
@@ -143,12 +181,30 @@ export const CFG = {
   combat: {
     fps: 60,
     attacksEnabled: true,
-    // A press inside `comboWindow` seconds of the last light carries the chain on to the next one. The attack
-    // key is a click and nothing more: holding it does not become anything heavier.
+    // A press inside `comboWindow` seconds of the last light carries the chain on to the next one.
     comboWindow: 0.3,
-    // Seconds the body waits after a swing has finished before an attack pressed during it starts: the
-    // breath between cuts. The combo window is counted from the end of this pause.
-    chainDelay: 0.16,
+    // Holding the attack key `stringHold` ticks throws the string, once per hold: the click's cut comes out
+    // as ever and the string follows it the tick the cut's active frames end.
+    stringHold: 18,
+    // Ticks the body waits after a move has ended before a buffered attack may start: the breath between
+    // cuts. 0 lets the next cut cancel straight in (the "Original" preset has the old 10).
+    chainDelay: 0,
+    // Each attack plays to its end: a press while one plays waits in a queue of `queueDepth` and comes out
+    // the tick it ends (off, presses cut in on the moves' cancel windows instead). `rollCancels` lets the roll
+    // cut any move at any tick, and empties the queue. A combo is three cuts: every one of `openers` in a
+    // random order (never opening on the same one twice running), then the `finisher`. `chainOverlap` lets
+    // a queued cut start that many ticks before the last one ends, as a lead in front of its startup — its
+    // strike lands on the same tick as without — so the arm travels out of one cut into the next over the
+    // lead and the startup instead of stopping and snapping (0 waits for the very end).
+    queue: true,
+    queueDepth: 2,
+    rollCancels: true,
+    openers: ['light1', 'light3'],
+    finisher: 'light4',
+    chainOverlap: 6,
+    // Each attack on or off, to try one at a time. A combo steps over a cut that is off; off, the string's
+    // key does nothing.
+    allow: { light1: true, light3: true, light4: true, special: true },
     attackMove: 1,
     hitstopScale: 1,
     shakeScale: 1,
@@ -165,12 +221,60 @@ export const CFG = {
     // The colour a body flashes when it is hit, fading back to its own over the hit's flash frames.
     hitFlash: '#FF5FA8',
     kill: { hitstop: 0.03, shake: 0.1 },
-    playerHit: { hitstop: 0.08, shake: 0.5, knockback: 1, flash: 3, color: '#E83A8C' },
+    // A Creep's swing landing on a hero who is not rolling: the hero's hitstop and flash in ticks, the shove
+    // in metres and the camera's shake.
+    playerHit: { hitstop: 6, shake: 0.08, knockback: 0.8, flash: 3, color: '#E83A8C' },
+  },
+
+  // Hit feedback, every piece of it switchable and scaled here for all moves at once; each move's hit
+  // events (CFG.moves.*.hits) carry their own amounts. No particles: all of it is time, pose, colour and
+  // camera.
+  //
+  //   snappiness   divides every move's startup and recovery (not its active frames): 1.25 is a quarter faster
+  //   hitstop      both bodies freeze for the event's ticks (× scale); the target shakes along the hit
+  //   vibrate      that shake, in metres at the event's `vibrate`, flipping side every `vibrateRate` ticks
+  //   flash        the target goes `flashColor` for the event's ticks, then fades over `flashFade`
+  //   knockback    the target is shoved the event's metres over `knockbackTicks`, once its hitstop ends
+  //   squash       the target pops out of scale by `squashAmount` on the hit and settles over `squashTicks`
+  //   reaction     the target flinches on the hit tick (Creeps: an additive flinch and a lean)
+  //   shake        the camera jolts along the hit, the event's metres for its ticks; `screenShake` is the
+  //                player's accessibility slider over all of it
+  //   zoom         the camera punches in by the event's share of its field of view and eases back
+  //   slowmo       the event's global slow-down (finishers), as [time scale, ticks]
+  feel: {
+    snappiness: 1,
+    hitstop: true,
+    vibrate: true,
+    vibrateScale: 1,
+    vibrateRate: 1,
+    flash: true,
+    flashColor: '#FFFFFF',
+    flashFade: 2,
+    knockback: true,
+    knockbackTicks: 6,
+    squash: true,
+    squashAmount: 0.08,
+    squashTicks: 6,
+    reaction: true,
+    shake: true,
+    screenShake: 1,
+    zoom: true,
+    zoomScale: 1,
+    slowmo: true,
+    // The body's position and turn drawn between the last two ticks on screens faster than 60 Hz.
+    interpolate: true,
   },
 
   vfx: {
+    // The sword trail (vfx/bladeTrail.js): a ribbon the blade sweeps from `from` of its length to the tip,
+    // through the active frames and the first `follow` ticks of the recovery, each sample lasting `life`
+    // seconds; `step` is the most degrees one stretch of it swings before it is cut finer.
+    bladeTrail: { enabled: true, life: 0.2, follow: 7, from: 0.3, opacity: 0.9, step: 6, skip: [] },
+    // The flat streak on the ground plane, the whole hitbox arc at once. `onBlade` false leaves it off for
+    // every move the sword trail draws, so a cut's swipe follows the blade's own angle, not the floor's.
     slash: {
       enabled: true,
+      onBlade: false,
       life: 0.22,
       thickness: 0.14,
       opacity: 0.75,
@@ -196,78 +300,89 @@ export const CFG = {
     },
   },
 
-  // The Vagrant's blade. Attack chains three lights — a cut, a backhand and an overhead that knocks back —
-  // on clicks of the left button. The heavy cuts are the right button's spin through everything round the
-  // body, and the chain's finisher. `heavy` is the lunge the moveset still carries for the model; nothing
-  // binds it since the hold was taken off the attack key. `frames` run at `combat.fps`; `hitbox` is the arc
-  // in front of the body that a target has to stand in, `move` the step the body takes into the cut.
+  // The Vagrant's blade, every move as data (combat/moves.js runs it, combat/moveset.js builds it). The left
+  // button chains three cuts — the horizontal and the overhead in either order, then the low spinning
+  // finisher; holding the attack key throws the string. Every number is in 60 Hz ticks unless it says otherwise.
   //
-  // It is a fast game: every cut is out in three to five frames and the body can act again as soon as
-  // the active frames end, so the recovery is only what an idle body waits through — the next press
-  // cancels it.
+  //   frames    startup / active / recovery; `follow` is the tail of the recovery that running breaks out of
+  //   hits      hit events: `at` ticks into the active frames, then the event's damage share (`damage` × the
+  //             move's), hitstop, knockback (m), reaction (flinch, stagger, launch), camera shake (m) and its
+  //             ticks, zoom (share of the field of view), flash ticks, the target's vibration (m), slowmo
+  //             ([scale, ticks]) and poise damage
+  //   cancel    the tick from the start each kind of action may cut in: combo (the next cut, on a whiff; a
+  //             cut that lands opens it the tick its hitstop ends), roll, attack (any other attack)
+  //   steer     the share of the run the body keeps in [startup, active, recovery]
+  //   magnet    the step toward an enemy in a `cone` (degrees) within `range` m at the start, up to `max` m
+  //   anim      the retime of the clip onto the frames (characters/vagrantModel.js): the clip from `windup`
+  //             s before its strike to `follow` s after it, `span` s of it across the active frames; the
+  //             startup holds the anticipation pose for its last `hold` share, eased `startEase`; each
+  //             phase samples a new pose every `step*` ticks (2 is "on twos"); the recovery plays `cut` of
+  //             the follow-through, eased `recoveryEase`; `blendIn` / `blendOut` ticks into the move and
+  //             back to running. A move with `marks` is one motion (the spin): the clip's [start, end] shares
+  //             in `range`, and `marks` the shares of it the active frames start and end on.
   moves: {
     vagrant: {
       light1: {
-        frames: { startup: 3, active: 2, recovery: 7 },
+        frames: { startup: 5, active: 2, recovery: 12, follow: 6 },
         damage: 8,
         hit: 'light',
         move: { distance: 0.35, ease: 'out' },
+        steer: [0.25, 0, 0.5],
+        magnet: { range: 3.6, cone: 70, max: 0.8 },
         hitbox: { radius: 2.3, arc: 110 },
-        next: 'light2',
-      },
-      light2: {
-        frames: { startup: 3, active: 2, recovery: 8 },
-        damage: 8,
-        hit: 'light',
-        move: { distance: 0.25, ease: 'out' },
-        hitbox: { radius: 2.3, arc: 110 },
+        hits: [{ at: 0, hitstop: 4, knockback: 0.4, reaction: 'flinch', shake: 0.05, shakeTicks: 5, zoom: 0, flash: 2, vibrate: 0.035, slowmo: [1, 0], poise: 10 }],
+        cancel: { combo: 8, roll: 7, attack: 9 },
+        anim: { windup: 0.3, follow: 0.6, span: 0.1, hold: 0.35, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 1, blendOut: 7 },
         next: 'light3',
       },
       light3: {
-        frames: { startup: 5, active: 3, recovery: 12 },
-        damage: 14,
+        frames: { startup: 6, active: 2, recovery: 14, follow: 6 },
+        damage: 12,
         hit: 'light',
-        knockback: 0.9,
         move: { distance: 0.5, ease: 'out' },
+        steer: [0.25, 0, 0.5],
+        magnet: { range: 3.8, cone: 70, max: 0.9 },
         hitbox: { radius: 2.6, arc: 200 },
+        hits: [{ at: 0, hitstop: 6, knockback: 0.8, reaction: 'flinch', shake: 0.08, shakeTicks: 6, zoom: 0.01, flash: 2, vibrate: 0.05, slowmo: [1, 0], poise: 15 }],
+        cancel: { combo: 9, roll: 8, attack: 10 },
+        anim: { windup: 0.32, follow: 0.65, span: 0.1, hold: 0.35, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 2, blendOut: 7 },
         next: 'light4',
       },
-      // The finisher: a low spin that takes everything round the body.
+      // The finisher: a low spin that takes everything round the body, held longest.
       light4: {
-        frames: { startup: 5, active: 4, recovery: 12 },
+        frames: { startup: 10, active: 3, recovery: 20, follow: 8 },
         damage: 16,
         hit: 'heavy',
-        knockback: 1.1,
         move: { distance: 0.4, ease: 'out' },
+        steer: [0.2, 0, 0.4],
+        magnet: { range: 3.8, cone: 90, max: 0.9 },
         hitbox: { radius: 2.5, arc: 360 },
+        hits: [{ at: 0, hitstop: 10, knockback: 1.6, reaction: 'stagger', shake: 0.14, shakeTicks: 9, zoom: 0.04, flash: 2, vibrate: 0.07, slowmo: [0.5, 4], poise: 40 }],
+        cancel: { combo: 33, roll: 13, attack: 16 },
+        anim: { windup: 0.4, follow: 0.7, span: 0.14, hold: 0.4, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 2, blendOut: 8 },
         next: null,
       },
-      // A quick kick on the alternate key: little damage, a shove.
-      kick: {
-        frames: { startup: 4, active: 3, recovery: 9 },
-        damage: 5,
-        hit: 'light',
-        knockback: 1.6,
-        move: { distance: 0.2, ease: 'out' },
-        hitbox: { radius: 1.9, arc: 80 },
-        next: null,
-      },
-      heavy: {
-        frames: { startup: 16, active: 4, recovery: 12 },
-        damage: 24,
-        hit: 'heavy',
-        move: { distance: 3, ease: 'in' },
-        hitbox: { radius: 2.6, arc: 120 },
-        next: null,
-      },
+      // The string (the attack key held): a slow draw, a held pause, a skip, and the impact at the end. The startup
+      // draws slowly and holds the last `hold` of it still; the active frames are the skip, `move.distance`
+      // metres in a blink through every enemy in the way (untouchable through it), each body passed marked
+      // with a light cut that does not freeze anyone; `release.after` ticks after landing every marked body
+      // is struck at once with the `release` event, hard.
       special: {
-        frames: { startup: 4, active: 7, recovery: 10 },
-        damage: 18,
+        frames: { startup: 22, active: 5, recovery: 30, follow: 6 },
+        damage: 10,
         hit: 'heavy',
-        knockback: 1.2,
-        falloff: 0.75,
-        move: { distance: 5, ease: 'out', phasing: true },
-        hitbox: { radius: 1.7, arc: 360 },
+        falloff: 1,
+        move: { distance: 6, ease: 'inOut', phasing: 'enemies', during: 'active' },
+        invuln: [22, 27],
+        steer: [0, 0, 0],
+        magnet: { range: 0, cone: 0, max: 0 },
+        hitbox: { radius: 1.6, arc: 360 },
+        hits: [
+          { at: 0, damage: 0.3, hitstop: 0, knockback: 0, reaction: 'flinch', shake: 0.02, shakeTicks: 3, zoom: 0, flash: 2, vibrate: 0, slowmo: [1, 0], poise: 5 },
+        ],
+        release: { after: 12, damage: 2.4, hitstop: 12, knockback: 2.2, reaction: 'stagger', shake: 0.2, shakeTicks: 12, zoom: 0.06, flash: 3, vibrate: 0.08, slowmo: [0.4, 8], poise: 60 },
+        cancel: { combo: 57, roll: 0, attack: 57 },
+        anim: { range: [0.05, 0.9], marks: [0.22, 0.7], hold: 0.4, startEase: 'inOut', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 1, blendIn: 2, blendOut: 8 },
         cooldown: 2.5,
         next: null,
       },
@@ -312,6 +427,23 @@ export const CFG = {
     reach: 3.0,
     cooldown: 1.6,
     stagger: 1.4,
+    // How it answers a hit, on the hit tick, every hit: an additive flinch over whatever it is doing and a
+    // lean away from the cut (radians). `poise` is how much hit poise it takes before a hit interrupts what
+    // it is doing (its swing, its walk) and holds it in the reaction for that reaction's ticks; it comes
+    // back at `poiseRegen` a second. `mass` divides every shove. `clipStart` is how far into the hit clip
+    // (seconds) the flinch starts, so tick 0 already shows it; `clipWeight` is its strength.
+    react: {
+      poise: 15,
+      poiseRegen: 20,
+      mass: 1.6,
+      lean: 0.22,
+      leanTicks: 10,
+      clipStart: 0.12,
+      clipWeight: 0.9,
+      ticks: { flinch: 14, stagger: 28, launch: 40 },
+    },
+    // Its swing lands on a hero inside `reach` this far into the clip (share of its length).
+    strikeAt: 0.45,
     body: { radius: 2.0, push: 1.5 },
     respawn: 6,
     sink: 1.2,
@@ -560,7 +692,9 @@ export const CFG = {
   // radius the move's own hitbox gives. Ten slots: `held` of them are kept for held winds (one per
   // player's charge) and never overwritten by a burst of shots, and a held wind eases in and out over
   // `ease` seconds instead of pulsing.
-  gust: { max: 10, held: 2, ease: 0.18, scale: 1, life: 0.85, reach: 1.6, spread: 1 },
+  // A cut that carries the body answers where it lands; past `pathStep` m of travel still to come, a
+  // round gust `pathRadius` m wide every `pathStep` m along the way too (0 for none).
+  gust: { max: 10, held: 2, ease: 0.18, scale: 1, life: 0.85, reach: 1.6, spread: 1, pathStep: 2, pathRadius: 1 },
 
   // Seeing yourself behind cover. A tree, a bush, a boulder or a log between the camera and the hero is
   // dithered away where it covers them: the fragment is dropped in a screen-door pattern, so the silhouette

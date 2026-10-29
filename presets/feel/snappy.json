@@ -1,0 +1,617 @@
+{
+  "moves": {
+    "vagrant": {
+      "light1": {
+        "frames": {
+          "startup": 5,
+          "active": 2,
+          "recovery": 12,
+          "follow": 6
+        },
+        "damage": 8,
+        "hit": "light",
+        "move": {
+          "distance": 0.35,
+          "ease": "out"
+        },
+        "steer": [
+          0.25,
+          0,
+          0.5
+        ],
+        "magnet": {
+          "range": 3.6,
+          "cone": 70,
+          "max": 0.8
+        },
+        "hitbox": {
+          "radius": 2.3,
+          "arc": 110
+        },
+        "hits": [
+          {
+            "at": 0,
+            "hitstop": 4,
+            "knockback": 0.4,
+            "reaction": "flinch",
+            "shake": 0.05,
+            "shakeTicks": 5,
+            "zoom": 0,
+            "flash": 2,
+            "vibrate": 0.035,
+            "slowmo": [
+              1,
+              0
+            ],
+            "poise": 10
+          }
+        ],
+        "cancel": {
+          "combo": 8,
+          "roll": 7,
+          "attack": 9
+        },
+        "anim": {
+          "windup": 0.3,
+          "follow": 0.6,
+          "span": 0.1,
+          "hold": 0.35,
+          "startEase": "out",
+          "stepStartup": 1,
+          "stepActive": 1,
+          "leadActive": 1,
+          "recoveryEase": "out",
+          "stepRecovery": 1,
+          "cut": 0.9,
+          "blendIn": 1,
+          "blendOut": 7
+        },
+        "next": "light2"
+      },
+      "light2": {
+        "frames": {
+          "startup": 4,
+          "active": 2,
+          "recovery": 12,
+          "follow": 6
+        },
+        "damage": 8,
+        "hit": "light",
+        "move": {
+          "distance": 0.25,
+          "ease": "out"
+        },
+        "steer": [
+          0.25,
+          0,
+          0.5
+        ],
+        "magnet": {
+          "range": 3.6,
+          "cone": 70,
+          "max": 0.8
+        },
+        "hitbox": {
+          "radius": 2.3,
+          "arc": 110
+        },
+        "hits": [
+          {
+            "at": 0,
+            "hitstop": 5,
+            "knockback": 0.5,
+            "reaction": "flinch",
+            "shake": 0.06,
+            "shakeTicks": 5,
+            "zoom": 0,
+            "flash": 2,
+            "vibrate": 0.04,
+            "slowmo": [
+              1,
+              0
+            ],
+            "poise": 10
+          }
+        ],
+        "cancel": {
+          "combo": 7,
+          "roll": 6,
+          "attack": 8
+        },
+        "anim": {
+          "windup": 0.28,
+          "follow": 0.6,
+          "span": 0.1,
+          "hold": 0.3,
+          "startEase": "out",
+          "stepStartup": 1,
+          "stepActive": 1,
+          "leadActive": 1,
+          "recoveryEase": "out",
+          "stepRecovery": 1,
+          "cut": 0.9,
+          "blendIn": 2,
+          "blendOut": 7
+        },
+        "next": "light3"
+      },
+      "light3": {
+        "frames": {
+          "startup": 6,
+          "active": 2,
+          "recovery": 14,
+          "follow": 6
+        },
+        "damage": 12,
+        "hit": "light",
+        "move": {
+          "distance": 0.5,
+          "ease": "out"
+        },
+        "steer": [
+          0.25,
+          0,
+          0.5
+        ],
+        "magnet": {
+          "range": 3.8,
+          "cone": 70,
+          "max": 0.9
+        },
+        "hitbox": {
+          "radius": 2.6,
+          "arc": 200
+        },
+        "hits": [
+          {
+            "at": 0,
+            "hitstop": 6,
+            "knockback": 0.8,
+            "reaction": "flinch",
+            "shake": 0.08,
+            "shakeTicks": 6,
+            "zoom": 0.01,
+            "flash": 2,
+            "vibrate": 0.05,
+            "slowmo": [
+              1,
+              0
+            ],
+            "poise": 15
+          }
+        ],
+        "cancel": {
+          "combo": 9,
+          "roll": 8,
+          "attack": 10
+        },
+        "anim": {
+          "windup": 0.32,
+          "follow": 0.65,
+          "span": 0.1,
+          "hold": 0.35,
+          "startEase": "out",
+          "stepStartup": 1,
+          "stepActive": 1,
+          "leadActive": 1,
+          "recoveryEase": "out",
+          "stepRecovery": 1,
+          "cut": 0.9,
+          "blendIn": 2,
+          "blendOut": 7
+        },
+        "next": "light4"
+      },
+      "light4": {
+        "frames": {
+          "startup": 10,
+          "active": 3,
+          "recovery": 20,
+          "follow": 8
+        },
+        "damage": 16,
+        "hit": "heavy",
+        "move": {
+          "distance": 0.4,
+          "ease": "out"
+        },
+        "steer": [
+          0.2,
+          0,
+          0.4
+        ],
+        "magnet": {
+          "range": 3.8,
+          "cone": 90,
+          "max": 0.9
+        },
+        "hitbox": {
+          "radius": 2.5,
+          "arc": 360
+        },
+        "hits": [
+          {
+            "at": 0,
+            "hitstop": 10,
+            "knockback": 1.6,
+            "reaction": "stagger",
+            "shake": 0.14,
+            "shakeTicks": 9,
+            "zoom": 0.04,
+            "flash": 2,
+            "vibrate": 0.07,
+            "slowmo": [
+              0.5,
+              4
+            ],
+            "poise": 40
+          }
+        ],
+        "cancel": {
+          "combo": 33,
+          "roll": 13,
+          "attack": 16
+        },
+        "anim": {
+          "windup": 0.4,
+          "follow": 0.7,
+          "span": 0.14,
+          "hold": 0.4,
+          "startEase": "out",
+          "stepStartup": 1,
+          "stepActive": 1,
+          "leadActive": 1,
+          "recoveryEase": "out",
+          "stepRecovery": 1,
+          "cut": 0.9,
+          "blendIn": 2,
+          "blendOut": 8
+        },
+        "next": null
+      },
+      "kick": {
+        "frames": {
+          "startup": 7,
+          "active": 3,
+          "recovery": 16,
+          "follow": 6
+        },
+        "damage": 5,
+        "hit": "light",
+        "move": {
+          "distance": 0.25,
+          "ease": "out"
+        },
+        "steer": [
+          0.25,
+          0,
+          0.4
+        ],
+        "magnet": {
+          "range": 3,
+          "cone": 60,
+          "max": 0.7
+        },
+        "hitbox": {
+          "radius": 1.9,
+          "arc": 80
+        },
+        "hits": [
+          {
+            "at": 0,
+            "hitstop": 7,
+            "knockback": 2.2,
+            "reaction": "stagger",
+            "shake": 0.1,
+            "shakeTicks": 7,
+            "zoom": 0.025,
+            "flash": 2,
+            "vibrate": 0.06,
+            "slowmo": [
+              1,
+              0
+            ],
+            "poise": 35
+          }
+        ],
+        "cancel": {
+          "combo": 26,
+          "roll": 10,
+          "attack": 12
+        },
+        "anim": {
+          "windup": 0.3,
+          "follow": 0.6,
+          "span": 0.1,
+          "hold": 0.35,
+          "startEase": "out",
+          "stepStartup": 1,
+          "stepActive": 1,
+          "leadActive": 1,
+          "recoveryEase": "out",
+          "stepRecovery": 1,
+          "cut": 0.9,
+          "blendIn": 1,
+          "blendOut": 7
+        },
+        "next": null
+      },
+      "heavy": {
+        "frames": {
+          "startup": 10,
+          "active": 4,
+          "recovery": 16,
+          "follow": 6
+        },
+        "damage": 20,
+        "hit": "heavy",
+        "move": {
+          "distance": 3,
+          "ease": "inOut"
+        },
+        "lunge": {
+          "min": 1.5,
+          "max": 6,
+          "stop": 1.4
+        },
+        "steer": [
+          0,
+          0,
+          0.3
+        ],
+        "magnet": {
+          "range": 7,
+          "cone": 60,
+          "max": 6
+        },
+        "hitbox": {
+          "radius": 2.6,
+          "arc": 120
+        },
+        "hits": [
+          {
+            "at": 0,
+            "hitstop": 9,
+            "knockback": 1.4,
+            "reaction": "stagger",
+            "shake": 0.12,
+            "shakeTicks": 8,
+            "zoom": 0.035,
+            "flash": 2,
+            "vibrate": 0.06,
+            "slowmo": [
+              1,
+              0
+            ],
+            "poise": 40
+          }
+        ],
+        "cancel": {
+          "combo": 30,
+          "roll": 14,
+          "attack": 18
+        },
+        "anim": {
+          "windup": 0.45,
+          "follow": 0.65,
+          "span": 0.12,
+          "hold": 0.25,
+          "startEase": "out",
+          "stepStartup": 1,
+          "stepActive": 1,
+          "leadActive": 1,
+          "recoveryEase": "out",
+          "stepRecovery": 1,
+          "cut": 0.8,
+          "blendIn": 1,
+          "blendOut": 8
+        },
+        "next": null
+      },
+      "special": {
+        "frames": {
+          "startup": 22,
+          "active": 5,
+          "recovery": 30,
+          "follow": 6
+        },
+        "damage": 10,
+        "hit": "heavy",
+        "falloff": 1,
+        "move": {
+          "distance": 6,
+          "ease": "inOut",
+          "phasing": "enemies",
+          "during": "active"
+        },
+        "invuln": [
+          22,
+          27
+        ],
+        "steer": [
+          0,
+          0,
+          0
+        ],
+        "magnet": {
+          "range": 0,
+          "cone": 0,
+          "max": 0
+        },
+        "hitbox": {
+          "radius": 1.6,
+          "arc": 360
+        },
+        "hits": [
+          {
+            "at": 0,
+            "damage": 0.3,
+            "hitstop": 0,
+            "knockback": 0,
+            "reaction": "flinch",
+            "shake": 0.02,
+            "shakeTicks": 3,
+            "zoom": 0,
+            "flash": 2,
+            "vibrate": 0,
+            "slowmo": [
+              1,
+              0
+            ],
+            "poise": 5
+          }
+        ],
+        "release": {
+          "after": 12,
+          "damage": 2.4,
+          "hitstop": 12,
+          "knockback": 2.2,
+          "reaction": "stagger",
+          "shake": 0.2,
+          "shakeTicks": 12,
+          "zoom": 0.06,
+          "flash": 3,
+          "vibrate": 0.08,
+          "slowmo": [
+            0.4,
+            8
+          ],
+          "poise": 60
+        },
+        "cancel": {
+          "combo": 57,
+          "roll": 0,
+          "attack": 57
+        },
+        "anim": {
+          "range": [
+            0.05,
+            0.9
+          ],
+          "marks": [
+            0.22,
+            0.7
+          ],
+          "hold": 0.4,
+          "startEase": "inOut",
+          "stepStartup": 1,
+          "stepActive": 1,
+          "leadActive": 1,
+          "recoveryEase": "out",
+          "stepRecovery": 1,
+          "cut": 1,
+          "blendIn": 2,
+          "blendOut": 8
+        },
+        "cooldown": 2.5,
+        "next": null
+      }
+    }
+  },
+  "vagrant": {
+    "accelTime": 0.07,
+    "decelTime": 0.06,
+    "sprintAccelTime": 0.1,
+    "turnRate": 30,
+    "aimTurn": 0,
+    "strafeSpeed": 0.95,
+    "backSpeed": 0.8,
+    "sprintFacing": "move",
+    "twist": {
+      "ticks": 3,
+      "backAt": 110,
+      "forwardAt": 70
+    },
+    "roll": {
+      "distance": 3.8,
+      "ticks": 22,
+      "invuln": [
+        1,
+        12
+      ],
+      "attackFrom": 16,
+      "cooldown": 0.4,
+      "wishMemory": 0.2,
+      "through": true
+    },
+    "model": {
+      "runRate": 1.45,
+      "swing": 1.4,
+      "kneeSwing": 1.1
+    }
+  },
+  "input": {
+    "bufferTicks": {
+      "attack": 10,
+      "special": 10,
+      "alt": 10,
+      "dash": 8
+    },
+    "holdTicks": 14
+  },
+  "aim": {
+    "faceCursor": true
+  },
+  "combat": {
+    "chainDelay": 0,
+    "comboWindow": 0.3,
+    "hitstopScale": 1,
+    "shakeScale": 1,
+    "knockbackScale": 1,
+    "attackMove": 1,
+    "playerHit": {
+      "hitstop": 6,
+      "shake": 0.08,
+      "knockback": 0.8,
+      "flash": 3,
+      "color": "#E83A8C"
+    },
+    "queue": true,
+    "queueDepth": 2,
+    "rollCancels": true,
+    "openers": [
+      "light1",
+      "light2",
+      "light3"
+    ]
+  },
+  "feel": {
+    "snappiness": 1,
+    "hitstop": true,
+    "vibrate": true,
+    "vibrateScale": 1,
+    "vibrateRate": 1,
+    "flash": true,
+    "flashColor": "#FFFFFF",
+    "flashFade": 2,
+    "knockback": true,
+    "knockbackTicks": 6,
+    "squash": true,
+    "squashAmount": 0.08,
+    "squashTicks": 6,
+    "reaction": true,
+    "shake": true,
+    "screenShake": 1,
+    "zoom": true,
+    "zoomScale": 1,
+    "slowmo": true,
+    "interpolate": true
+  },
+  "creep": {
+    "react": {
+      "poise": 15,
+      "poiseRegen": 20,
+      "mass": 1.6,
+      "lean": 0.22,
+      "leanTicks": 10,
+      "clipStart": 0.12,
+      "clipWeight": 0.9,
+      "ticks": {
+        "flinch": 14,
+        "stagger": 28,
+        "launch": 40
+      }
+    },
+    "strikeAt": 0.45
+  }
+}

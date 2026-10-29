@@ -1,4 +1,4 @@
-// M3 entry: room, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
+// Entry: room, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
 
 import { CFG, PALETTE } from './config.js';
 import { createStage } from './core/stage.js';
@@ -27,17 +27,23 @@ import { createFollowCamera } from './camera/follow.js';
 import { createFreeFly } from './camera/freefly.js';
 import { createShake } from './camera/shake.js';
 import { createKick } from './camera/kick.js';
+import { createPunch } from './camera/punch.js';
+import { createFixedStep, SIM_DT } from './core/fixedStep.js';
 import { buildVagrant } from './characters/vagrant.js';
 import { createHero } from './characters/hero.js';
 import { createDamageNumbers } from './vfx/damageNumbers.js';
 import { createSlashes } from './vfx/slash.js';
 import { createDust } from './vfx/dust.js';
 import { createDashTrail } from './vfx/dashTrail.js';
+import { createBladeTrail } from './vfx/bladeTrail.js';
 import { smokeStir, stirWalk, stirSlash } from './render/smokeStir.js';
 import { createLab } from './ui/lab.js';
 import { createHud } from './ui/hud.js';
 import { probeModels } from './assets/paths.js';
 import { restore } from './core/settings.js';
+import { createTimeControl, DEBUG_TICK } from './debug/timeControl.js';
+import { createFeelMeters } from './debug/feelMeters.js';
+import { createFeelOverlay } from './debug/feelOverlay.js';
 
 restore();
 
@@ -84,10 +90,21 @@ const hitboxes = createHitboxView(stage.scene);
 const hitstop = createHitstop();
 const shake = createShake();
 const kick = createKick();
+const punch = createPunch();
 const shakeAndKick = kick.offset.clone();
 const devices = createDevices(stage.renderer.domElement);
-const resolver = createResolver({ hitstop, shake, numbers });
+const resolver = createResolver({ hitstop, shake, punch, numbers });
 const clock = createClock();
+// The simulation runs in fixed 60 Hz ticks whatever the screen's rate; the frame draws between them.
+const fixed = createFixedStep();
+// Pause and single-tick stepping for the feel meters (debug/), and the meters themselves, built once the
+// players exist. Every hit passes the meters first, so they know the tick it landed on.
+const timeControl = createTimeControl();
+let feel = null;
+const landHit = (payload) => {
+  feel?.beforeHit(payload);
+  resolver.hit(payload);
+};
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
 const targetsNow = () => [...dummies.list, ...creeps.targets()];
@@ -119,22 +136,40 @@ const players = CFG.players.map((entry, index) => {
   // The bodies a player is pushed out of. A getter, so the hero reads it at the moment it moves.
   const world = {
     get obstacles() {
-      return [...(worlds ? worlds.obstacles() : dummies.colliders), ...creeps.colliders.filter((c) => c.r > 0)];
+      return [...this.solid, ...this.enemies];
+    },
+    // What a roll still stops at, and what it passes through.
+    get solid() {
+      return worlds ? worlds.obstacles() : dummies.colliders;
+    },
+    get enemies() {
+      return creeps.colliders.filter((c) => c.r > 0);
     },
     targets: targetsNow,
   };
   const hero = createHero(rig, CFG.vagrant, {
-    // The model's clips time the moves once it is in (rig.userData.moveTiming); the panel's frames until then.
-    moveset: createVagrantMoves({ timing: () => rig.userData.moveTiming, travel: () => rig.userData.moveTravel }),
+    // The frames are the config's; the model retimes its clips onto them.
+    moveset: createVagrantMoves(),
     world,
     color,
-    onHit: resolver.hit,
-    onActive: (def, state) => {
+    onHit: landHit,
+    onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;
-      slashes.spawn({
-        x: state.position.x,
+      // Where the body lands: the move's step still to come, along its angle. A cut that carries the body
+      // (the string's skip) answers there and along the way, not where it set off.
+      const ahead = Number(travel.remaining ?? 0);
+      const way = travel.angle ?? state.facing;
+      const land = { x: state.position.x + Math.sin(way) * ahead, z: state.position.z + Math.cos(way) * ahead };
+      const pathStep = Number(CFG.gust.pathStep ?? 1.5);
+      for (let d = pathStep; pathStep > 0 && d < ahead - pathStep * 0.5; d += pathStep) {
+        grass.gust({ x: state.position.x + Math.sin(way) * d, z: state.position.z + Math.cos(way) * d, radius: CFG.gust.pathRadius ?? 1, strength: 0.6, arc: 360 });
+      }
+      const trail = CFG.vfx.bladeTrail ?? {};
+      const bladed = trail.enabled !== false && !(trail.skip ?? []).includes(def.id);
+      if (def.hitbox.shape !== 'line' && (!bladed || CFG.vfx.slash.onBlade)) slashes.spawn({
+        x: land.x,
         y: state.position.y,
-        z: state.position.z,
+        z: land.z,
         facing: state.facing,
         radius: def.hitbox.radius,
         arc: def.hitbox.arc,
@@ -146,8 +181,8 @@ const players = CFG.players.map((entry, index) => {
       // the ones behind the character are left standing. It is pushed whatever the slash effect is set to
       // — the grass answers the attack, not the effect.
       grass.gust({
-        x: state.position.x,
-        z: state.position.z,
+        x: land.x,
+        z: land.z,
         radius: def.hitbox.radius * CFG.gust.reach,
         strength: def.hit === 'heavy' ? 1.7 : 1,
         dir: state.facing,
@@ -158,8 +193,8 @@ const players = CFG.players.map((entry, index) => {
       if (lean) kick.add(Math.sin(state.facing) * lean, -lean * 0.25, Math.cos(state.facing) * lean);
       // And the ground smoke: the cut blows it out of the arc it sweeps.
       stirSlash(smokeStir(), {
-        x: state.position.x,
-        z: state.position.z,
+        x: land.x,
+        z: land.z,
         facing: state.facing,
         radius: def.hitbox.radius,
         arc: def.hitbox.arc,
@@ -175,6 +210,7 @@ const players = CFG.players.map((entry, index) => {
     control,
     rig,
     trail: createDashTrail(dust),
+    blade: createBladeTrail(stage.scene, rig, color),
   };
 });
 
@@ -188,6 +224,14 @@ worlds = createWorlds({
 });
 
 probeModels().then((results) => hud.setModels(results));
+
+feel = createFeelMeters({ players, targets: () => [...dummies.list, ...creeps.list], hitstop });
+const feelOverlay = createFeelOverlay({ meters: feel, time: timeControl, player: players[0] });
+window.mapctrl.feel = feel;
+window.mapctrl.time = timeControl;
+window.mapctrl.players = players;
+window.mapctrl.dummies = dummies;
+lab.feel({ time: timeControl, meters: feel, players });
 
 // A body moving through the ground smoke (render/smokeStir.js stirWalk); a roll is just a faster walk
 // and parts the smoke harder. The body's motion is read from where it went this frame, not its velocity,
@@ -226,37 +270,70 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
+// One frame: whole 60 Hz ticks of simulation (core/fixedStep.js), unless the debug time control is holding
+// it, then the presentation with each hero drawn between its last two ticks. Held, the key and mouse edges
+// wait for the next step rather than being spent, and only the free-fly camera moves. Slow motion (the Time
+// group) feeds the accumulator less time, so the ticks themselves keep their length.
 stage.start(() => {
-  const dt = clock.tick(performance.now());
+  const real = clock.tick(performance.now());
+  if (timeControl.quiet) return;
   // The panel's resolution slider lands here: a changed pixel ratio resizes the canvas and every
   // offscreen buffer before the frame is drawn, so the buffer never disagrees with the window.
   stage.syncQuality();
+  const dt = timeControl.take(real);
+  runFrame(dt, real);
+});
+
+// `dt` is the frame's game time (null while held with no step queued), `real` the clock's own.
+function runFrame(dt, real) {
+  let alpha = 1;
+  if (dt === null) cameras.sync();
+  else if (timeControl.paused) simulate(SIM_DT);
+  else {
+    const ticks = fixed.advance(dt);
+    for (let i = 0; i < ticks; i += 1) simulate(SIM_DT);
+    alpha = fixed.alpha;
+  }
+  if (CFG.feel?.interpolate !== false) for (const player of players) player.hero.interpolate(alpha);
+  present(dt ?? 0, dt === null ? real : dt);
+}
+
+// Every body with its own clock, so each one's hitstop runs down at the top of the tick.
+function bodyClocks() {
+  return [...players.map((player) => player.hero.time), ...creeps.list.map((c) => c.time), ...dummies.list.map((d) => d.time)];
+}
+
+// One 60 Hz tick. A finisher's slow-down shortens the tick's game time for everyone; a body in hitstop is
+// not updated at all (its own clock, core/bodyTime.js), while the rest of the world runs on.
+function simulate(tickDt) {
   devices.update();
-  hitstop.advance(dt);
-  const frozen = hitstop.active;
+  const dt = tickDt * hitstop.advance(tickDt);
+  for (const time of bodyClocks()) time.tick();
   cameras.sync();
 
   for (const player of players) {
-    player.control.update(dt);
+    player.control.update(dt, player.hero.time.frozen);
     player.aim.update(player.hero.state.position, player.hero.state.facing, player.control, targetsNow());
     player.aim.reticle.visible = player.aim.reticle.visible && !freefly.active;
   }
 
-  if (!frozen) {
-    for (const player of players) {
-      player.hero.update(dt, player.control, player.aim);
-      player.trail.update(dt, player.hero.state);
-      stirSmoke(player, dt);
+  for (const player of players) {
+    const own = player.hero.time.take(dt);
+    if (own > 0) {
+      player.hero.update(own, player.control, player.aim);
+      player.trail.update(own, player.hero.state);
+      player.blade.update(own, player.hero.state);
+      stirSmoke(player, own);
     }
+    player.hero.settle();
   }
 
   dummies.update(dt);
-  if (!frozen) creeps.update(dt, players.map((player) => player.hero.state.position));
-  // After they have moved, so the field and the smoke answer where the Creeps are now. The blades lean
-  // whether or not the fight is frozen; the smoke is only shoved when the world is running.
+  creeps.update(dt, players.map((player) => player.hero.owner));
+  // After they have moved, so the field and the smoke answer where the Creeps are now.
   const enemyBodies = creeps.bodies();
   grass.bodies(enemyBodies);
-  if (!frozen) stirEnemies(enemyBodies, dt);
+  stirEnemies(enemyBodies, dt);
   numbers.update(dt, cameras.active());
   slashes.update(dt);
   dust.update(dt);
@@ -269,14 +346,55 @@ stage.start(() => {
   worlds.update(dt);
   if (lead.hitbox) hitboxes.show(lead.position, lead.facing, lead.hitbox, lead.phase === 'active');
   else hitboxes.hide();
+  hitboxes.hurt([...players.map((player) => player.hero.owner), ...targetsNow()]);
+  if (feel.enabled) feel.tick();
+}
 
+// `flyDt` is the clock's own delta while the game is held, so the free-fly camera still flies.
+function placeCamera(dt, flyDt) {
+  const lead = players[0].hero.state;
   const wasFlying = freefly.active;
-  const flying = freefly.update(dt);
-  shakeAndKick.copy(shake.update(dt)).add(kick.update(dt));
+  const flying = freefly.update(flyDt);
+  const hit = punch.update(dt);
+  shakeAndKick.copy(shake.update(dt)).add(kick.update(dt)).add(hit.offset);
+  cameras.zoom = hit.zoom;
+  cameras.sync();
   if (!flying) {
     if (wasFlying) follow.reset();
-    follow.update(dt, lead.position, lead.facing, shakeAndKick);
+    follow.update(dt, players[0].hero.view ?? lead.position, lead.facing, shakeAndKick);
   }
+}
+
+// The feel harness (tests/feel/) drives the game from here while the time control holds it: `count`
+// simulation ticks of 1/60 s each, the camera following, nothing drawn.
+window.mapctrl.tick = (count = 1) => {
+  for (let i = 0; i < count; i += 1) {
+    simulate(DEBUG_TICK);
+    placeCamera(DEBUG_TICK, DEBUG_TICK);
+  }
+  return feel.now;
+};
+// And the frame loop itself at a chosen render rate: `frames` frames of `1 / hz` seconds through the fixed
+// step, as a 60, 120 or 144 Hz screen would run it (tests/feel/verify.mjs checks the ticks agree).
+window.mapctrl.frames = (hz, frames, onFrame) => {
+  for (let i = 0; i < frames; i += 1) {
+    const ticks = fixed.advance(1 / hz);
+    for (let k = 0; k < ticks; k += 1) {
+      simulate(SIM_DT);
+      placeCamera(SIM_DT, SIM_DT);
+    }
+    onFrame?.(i);
+  }
+  return feel.now;
+};
+window.mapctrl.fixed = fixed;
+window.mapctrl.resolver = resolver;
+// And one frame drawn as the game stands, for the harness's frame strips.
+window.mapctrl.draw = () => present(0, 0);
+
+function present(dt, flyDt) {
+  const lead = players[0].hero.state;
+  placeCamera(dt, flyDt);
 
   // Where the hero is on screen, for the wood that would otherwise hide them: after the camera has moved,
   // before the render that reads it.
@@ -291,8 +409,9 @@ stage.start(() => {
   const fps = fpsMeter.sample();
   post.render(cameras.active(), fps);
   if (veilFrames > 0 && (veilFrames -= 1) === 0) veil?.classList.add('gone');
-  hud.update(lead, players[0].aim.mode, dummies.readout(), hitstop.active, {
+  hud.update(lead, players[0].aim.mode, dummies.readout(), players[0].hero.time.frozen || hitstop.slowed, {
     fps,
     calls: post.calls,
   });
-});
+  feelOverlay.update();
+}

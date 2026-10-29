@@ -6,7 +6,8 @@
 // The clips come from the file and are played in layers:
 //
 //   - the legs always walk, run or stand by the body's speed, so a cut thrown on the move does not slide;
-//   - a light or the lunge plays on the trunk and arms only, over whatever the legs are doing;
+//   - a cut plays on the trunk and arms over running legs, and takes its own legs and hips
+//     when the body is standing, so a cut from a stand has its stance and the hips' turn;
 //   - the spin and the roll are whole-body moves and take the legs too.
 //
 // A move is frame data (CFG.moves.vagrant) and a clip is whatever length Tripo made it, so the clip is
@@ -23,6 +24,7 @@ import { CFG } from '../config.js';
 import { toonifyKit } from '../render/toon.js';
 import { addSkinnedOutline } from '../render/outline.js';
 import { characterModel, weaponModel } from '../assets/paths.js';
+import { EASE } from '../core/math.js';
 
 const VAGRANT_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
 const VAGRANT_FBX_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/FBXLoader.js';
@@ -60,11 +62,8 @@ const VAGRANT_CLIPS = {
   run: 'standing_run_forward',
   sprint: 'unarmed_run_forward',
   light1: 'standing_melee_attack_horizontal',
-  light2: 'standing_melee_attack_backhand',
   light3: 'standing_melee_attack_downward',
   light4: 'standing_melee_attack_360_low',
-  kick: 'standing_melee_attack_kick_ver_1',
-  heavy: 'standing_melee_run_jump_attack',
   special: 'standing_melee_attack_360_high',
   roll: 'sprinting_forward_roll',
 };
@@ -75,8 +74,8 @@ const CLIP_SPANS = {
   special: [0.05, 0.9],
   roll: [0, 1],
 };
-// Moves the whole body plays; every other attack is the trunk and arms only.
-const WHOLE_BODY = new Set(['heavy', 'special', 'roll']);
+// Moves the whole body plays always; every other attack takes the legs only when standing (`plant`).
+const WHOLE_BODY = new Set(['special', 'roll']);
 const LEG_BONE = /(Hips|UpLeg|Leg|Foot|Toe)/;
 
 function findClip(clips, wanted) {
@@ -148,6 +147,79 @@ function groundSpeed(root, foot, clip) {
   return reach / (share * clip.duration);
 }
 
+// How fast the planted foot goes back under the body, in the model's units a second: at each sample the
+// lower of the two feet is the planted one, and its median speed is the ground's. No threshold on what
+// counts as planted, so a widened stride (`pose`, laid on after the clip) is measured as fairly as the clip.
+function stanceSpeed(root, feet, clip, pose) {
+  const mixer = new THREE.AnimationMixer(root);
+  const action = mixer.clipAction(clip);
+  action.play();
+  const steps = 120;
+  const dt = clip.duration / steps;
+  const at = new THREE.Vector3();
+  const track = feet.map(() => []);
+  for (let i = 0; i <= steps; i += 1) {
+    mixer.setTime(i * dt);
+    pose?.();
+    root.updateMatrixWorld(true);
+    feet.forEach((foot, f) => track[f].push(root.worldToLocal(foot.getWorldPosition(at)).clone()));
+  }
+  action.stop();
+  mixer.uncacheRoot(root);
+  const speeds = [];
+  for (let i = 0; i < steps; i += 1) {
+    const f = track[0][i].y <= track[track.length - 1][i].y ? 0 : track.length - 1;
+    const a = track[f][i];
+    const b = track[f][i + 1];
+    speeds.push(Math.hypot(b.x - a.x, b.z - a.z) / dt);
+  }
+  speeds.sort((x, y) => x - y);
+  return speeds[Math.floor(speeds.length / 2)] || 0;
+}
+
+// Each leg bone's mean turn over a walking clip: the pose the stride swings about.
+function meanLegPose(root, bones, clip) {
+  const mixer = new THREE.AnimationMixer(root);
+  const action = mixer.clipAction(clip);
+  action.play();
+  const sums = bones.map(() => new THREE.Vector4());
+  const first = [];
+  const steps = 60;
+  for (let i = 0; i < steps; i += 1) {
+    mixer.setTime((i / steps) * clip.duration);
+    bones.forEach(({ bone }, b) => {
+      const q = bone.quaternion;
+      if (!first[b]) first[b] = q.clone();
+      const sign = first[b].dot(q) < 0 ? -1 : 1;
+      sums[b].x += q.x * sign;
+      sums[b].y += q.y * sign;
+      sums[b].z += q.z * sign;
+      sums[b].w += q.w * sign;
+    });
+  }
+  action.stop();
+  mixer.uncacheRoot(root);
+  return sums.map((s) => new THREE.Quaternion(s.x, s.y, s.z, s.w).normalize());
+}
+
+// The stride widened: each leg bone's turn away from `means` (one per bone) multiplied by its gain — the
+// thighs by `swing`, the knees by `knee` — so the feet reach further front and back than the clip's own.
+const swingDelta = new THREE.Quaternion();
+const swingAxis = new THREE.Vector3();
+function widenSwing(bones, means, swing, knee) {
+  bones.forEach(({ bone, isKnee }, b) => {
+    const gain = isKnee ? knee : swing;
+    if (Math.abs(gain - 1) < 1e-3) return;
+    swingDelta.copy(means[b]).invert().multiply(bone.quaternion);
+    if (swingDelta.w < 0) swingDelta.set(-swingDelta.x, -swingDelta.y, -swingDelta.z, -swingDelta.w);
+    const half = Math.acos(Math.min(1, swingDelta.w));
+    const s = Math.sin(half);
+    if (s < 1e-5) return;
+    swingAxis.set(swingDelta.x / s, swingDelta.y / s, swingDelta.z / s);
+    bone.quaternion.copy(means[b]).multiply(swingDelta.setFromAxisAngle(swingAxis, 2 * half * gain));
+  });
+}
+
 // The sword hand's own frame, from its finger bones at rest: the grip runs across the palm from the little
 // finger to the index (the blade comes out of the thumb side of the fist), the edge leads the way the
 // fingers point, and the grip's middle sits in the palm a little in from the knuckles. Returned in the hand
@@ -178,20 +250,24 @@ function gripFrame(hand) {
 }
 
 // When the sword hand moves fastest in a clip: sampled once, on the model itself, before it is shown.
-function strikeTime(root, hand, clip) {
+// `within` ([start, end] shares of the clip) looks only there, so one combo clip can be cut into several
+// moves, each round its own strike.
+function strikeTime(root, hand, clip, within = [0, 1]) {
   const mixer = new THREE.AnimationMixer(root);
   const action = mixer.clipAction(clip);
   action.play();
   const at = new THREE.Vector3();
   const was = new THREE.Vector3();
   const step = 1 / 30;
-  let best = clip.duration * 0.5;
+  const from = clip.duration * Number(within[0] ?? 0);
+  const to = clip.duration * Number(within[1] ?? 1);
+  let best = (from + to) * 0.5;
   let fastest = -1;
-  for (let t = 0; t <= clip.duration; t += step) {
+  for (let t = Math.max(0, from - step); t <= to; t += step) {
     mixer.setTime(t);
     root.updateMatrixWorld(true);
     hand.getWorldPosition(at);
-    if (t > 0.1) {
+    if (t > Math.max(0.1, from)) {
       const speed = at.distanceTo(was);
       if (speed > fastest) {
         fastest = speed;
@@ -237,6 +313,68 @@ function fitBlade(model) {
   outer.scale.setScalar(Number(cfg.length ?? 0.95) / Math.max(1e-4, size[axis]));
   outer.rotation.y = Number(cfg.roll ?? 0);
   return outer;
+}
+
+// The clip's own seconds a move's phases are laid over: `start` (where the startup begins), `a` and `b`
+// (the stretch the active frames play), `end` (where the follow-through ends) and `settle` (as far as the
+// recovery plays: `cut` of the way from b to end). A cut is centred on its strike; a move with `marks`
+// (the spin, the roll) is one motion over the `range` of its clip.
+function retimeMarks(entry, anim = {}) {
+  const d = entry.clip.duration;
+  if (entry.strike === null || anim.marks) {
+    const range = anim.range ?? CLIP_SPANS[entry.id] ?? [0, 1];
+    const marks = anim.marks ?? [0.25, 0.75];
+    const start = d * range[0];
+    const end = d * range[1];
+    const a = start + (end - start) * marks[0];
+    const b = start + (end - start) * marks[1];
+    return { start, a, b, end, settle: b + (end - b) * Number(anim.cut ?? 1) };
+  }
+  const span = Math.max(0.01, Number(anim.span ?? 0.1));
+  const a = Math.max(0, entry.strike - span / 2);
+  const b = Math.min(d, entry.strike + span / 2);
+  // Kept inside the move's own stretch of a shared combo clip.
+  const within = anim.within ?? [0, 1];
+  const start = Math.max(d * within[0], entry.strike - Number(anim.windup ?? 0.35));
+  const end = Math.min(d * within[1], entry.strike + Number(anim.follow ?? 0.5));
+  return { start, a, b, end, settle: b + (end - b) * Number(anim.cut ?? 1) };
+}
+
+// A share through a phase sampled every `step` ticks of its `length`: 1 is smooth, 2 holds each pose for
+// two ticks ("on twos"). `lead` samples the end of each step rather than its start, so a stepped strike
+// shows the blade through on its first tick.
+function steppedShare(u, length, step, lead = false) {
+  const s = Number(step ?? 1);
+  if (!(s > 1) || !(length > 0)) return u;
+  const n = Math.max(1, Math.round(length / s));
+  return lead ? Math.min(n, Math.floor(u * n + 1e-6) + 1) / n : Math.floor(u * n + 1e-6) / n;
+}
+
+// The clip time a move shows at `frame` of its frame data: the retime segments.
+//   startup   start → a, eased `startEase`, reaching a with `hold` of the startup to spare and holding
+//             the anticipation pose there
+//   active    a → b, `leadActive` ticks ahead and stepped (led) every `stepActive` ticks: the strike
+//             compressed into the active frames
+//   recovery  b → settle, eased `recoveryEase` (fast out of the strike, easing into the settle)
+function retimeClip(marks, frames, anim, frame) {
+  const { startup, active, recovery } = frames;
+  const curve = (name) => EASE[name] ?? EASE.linear;
+  if (frame < startup) {
+    const u = steppedShare(frame / startup, startup, anim.stepStartup);
+    const hold = Math.min(0.9, Math.max(0, Number(anim.hold ?? 0)));
+    const v = curve(anim.startEase)(Math.min(1, u / (1 - hold)));
+    return marks.start + (marks.a - marks.start) * v;
+  }
+  if (frame < startup + active) {
+    // `leadActive` ticks ahead, so a smooth strike already has the blade part-way through on the contact
+    // tick (the pose hitstop holds) rather than still at the top of the swing.
+    const lead = Number(anim.leadActive ?? 0);
+    const u = Math.min(1, steppedShare((frame - startup + lead) / Math.max(active, 1e-6), active, anim.stepActive, true));
+    return marks.a + (marks.b - marks.a) * u;
+  }
+  const u = recovery > 0 ? Math.min(1, (frame - startup - active) / recovery) : 1;
+  const v = curve(anim.recoveryEase)(steppedShare(u, recovery, anim.stepRecovery));
+  return marks.b + (marks.settle - marks.b) * v;
 }
 
 export function attachVagrantModel(rig, { standIn, hand, ring }) {
@@ -314,27 +452,6 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     const ratio = hips.position.y / track.values[1];
     for (let i = 0; i < track.values.length; i += 1) track.values[i] *= ratio;
   }
-  // Each clip's forward travel, kept before the roots are pinned: the hips' z (the model faces +z) at each
-  // key, so a move can carry the body as far as its clip does.
-  const hipsTravel = new Map();
-  for (const clip of gltf.animations) {
-    const track = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
-    if (!track) continue;
-    hipsTravel.set(clip, { times: Array.from(track.times), z: Array.from(track.values).filter((_, i) => i % 3 === 2) });
-  }
-  const travelAt = (clip, t) => {
-    const h = hipsTravel.get(clip);
-    if (!h) return 0;
-    const { times, z } = h;
-    if (t <= times[0]) return z[0];
-    for (let i = 1; i < times.length; i += 1) {
-      if (t <= times[i]) {
-        const u = (t - times[i - 1]) / Math.max(1e-6, times[i] - times[i - 1]);
-        return z[i - 1] + (z[i] - z[i - 1]) * u;
-      }
-    }
-    return z[z.length - 1];
-  };
   for (const clip of gltf.animations) pinRoot(clip);
   const names = { ...VAGRANT_CLIPS, ...(cfg.clips ?? {}) };
   const mixer = new THREE.AnimationMixer(root);
@@ -352,14 +469,45 @@ function mount(rig, gltf, { standIn, hand, ring }) {
   root.traverse((node) => {
     if (!foot && node.isBone && /LeftFoot$/.test(node.name)) foot = node;
   });
+  // The stride is widened past the clip's (cfg.swing on the thighs, cfg.kneeSwing on the knees). A planted
+  // foot then goes back under the body faster, so each clip's pace is its measured pace times how much
+  // faster its planted foot goes with the stride widened (stanceSpeed, both ways), measured again whenever
+  // the swing changes. The body moves at that pace, so a longer stride is also a faster run.
+  const legBones = [];
+  const feet = [];
+  root.traverse((node) => {
+    if (node.isBone && /(Left|Right)(Up)?Leg$/.test(node.name)) legBones.push({ bone: node, isKnee: !/UpLeg$/.test(node.name) });
+    if (node.isBone && /(Left|Right)Foot$/.test(node.name)) feet.push(node);
+  });
+  const swingOf = () => Math.max(0.5, Number(cfg.swing ?? 1));
+  const kneeOf = () => Math.max(0.5, Number(cfg.kneeSwing ?? 1));
+  const swingMean = legBones.map(() => new THREE.Quaternion());
   const loco = {};
   for (const id of ['idle', 'walk', 'run', 'sprint']) {
     const clip = findClip(gltf.animations, names[id]);
     if (!clip) continue;
-    const pace = foot && id !== 'idle' ? groundSpeed(root, foot, clip) * scale : 0;
-    loco[id] = { legs: actionOf(clipPart(clip, true)), trunk: actionOf(clipPart(clip, false)), duration: clip.duration, pace };
+    const means = legBones.length ? meanLegPose(root, legBones, clip) : [];
+    const made = foot && id !== 'idle' ? groundSpeed(root, foot, clip) * scale : 0;
+    const measurable = made > 0 && feet.length === 2 && legBones.length;
+    const own = measurable ? stanceSpeed(root, feet, clip) : 0;
+    const widened = { key: '', ratio: 1 };
+    loco[id] = {
+      legs: actionOf(clipPart(clip, true)),
+      trunk: actionOf(clipPart(clip, false)),
+      duration: clip.duration,
+      means,
+      made,
+      get pace() {
+        const key = `${swingOf()}|${kneeOf()}`;
+        if (measurable && own > 0 && widened.key !== key) {
+          widened.key = key;
+          widened.ratio = stanceSpeed(root, feet, clip, () => widenSwing(legBones, means, swingOf(), kneeOf())) / own;
+        }
+        return made * widened.ratio;
+      },
+    };
   }
-  console.info(`vagrant · walk ${loco.walk?.pace.toFixed(2)}, run ${loco.run?.pace.toFixed(2)}, sprint ${loco.sprint?.pace.toFixed(2)} m/s as made`);
+  console.info(`vagrant · walk ${loco.walk?.made.toFixed(2)}, run ${loco.run?.made.toFixed(2)}, sprint ${loco.sprint?.made.toFixed(2)} m/s as made; run ${loco.run?.pace.toFixed(2)} at swing ${swingOf()}`);
   // The body walks and runs at those speeds (hero.js reads them), so the clips play at their own pace.
   // Ordinary movement is the run (the walk is only passed through on the way up to it and down from it),
   // and the sprint key is the sprint clip at its own pace.
@@ -374,71 +522,35 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     },
   };
 
-  // Each move plays a stretch of its clip at the clip's own speed: from `windup` seconds before the strike
-  // (the moment the sword hand moves fastest) to `follow` seconds after it, or a fixed stretch for a move
-  // that is one motion from start to end (the spin's turn, the roll). The move's frames are set from that
-  // stretch (rig.userData.moveTiming, read by combat/moveset.js): the startup is the wind-up, the active
-  // frames sit on the strike, the recovery is the follow-through.
-  const fps = Number(CFG.combat.fps) || 60;
+  // Each move's clip and, for a cut, its strike: the moment the sword hand moves fastest, found once here
+  // while the model is unseen. The move's frames are the config's (combat/moveset.js); the clip is retimed
+  // onto them by the move's `anim` (CFG.moves.vagrant.*.anim), read live, so the panel's sliders play on
+  // the next swing.
   const moves = {};
-  const timing = {};
-  const travel = {};
-  rig.userData.moveTravel = travel;
-  for (const id of ['light1', 'light2', 'light3', 'light4', 'kick', 'heavy', 'special', 'roll']) {
+  for (const id of ['light1', 'light3', 'light4', 'special', 'roll']) {
     const clip = findClip(gltf.animations, names[id]);
     if (!clip) continue;
     const whole = WHOLE_BODY.has(id);
-    const span = cfg.spans?.[id] ?? CLIP_SPANS[id] ?? null;
-    const d = clip.duration;
-    let start;
-    let end;
-    let strike;
-    if (span) {
-      start = d * span[0];
-      end = d * span[1];
-      strike = start + (end - start) * (id === 'roll' ? 0 : 0.25);
-    } else {
-      strike = handBone ? strikeTime(root, handBone, clip) : d * 0.5;
-      start = Math.max(0, strike - Number(cfg.windup ?? 0.35));
-      end = Math.min(d, strike + Number(cfg.follow ?? 0.5));
-    }
-    const length = Math.max(0.1, end - start);
-    if (id === 'roll') {
-      timing[id] = { startup: 0, active: length * fps, recovery: 0 };
-    } else if (span) {
-      timing[id] = { startup: (strike - start) * fps, active: length * 0.6 * fps, recovery: Math.max(0, length * 0.4 - (strike - start)) * fps };
-    } else {
-      const active = Math.min(0.12, length * 0.3);
-      timing[id] = { startup: Math.max(0, strike - start - active / 2) * fps, active: active * fps, recovery: Math.max(0, end - strike - active / 2) * fps };
-    }
-    const action = actionOf(whole ? clip : clipPart(clip, false));
-    action.timeScale = 0;
-    moves[id] = { clip, action, whole, start, end };
-    // The clip's own travel over the stretch it plays, in metres, and its shape: kept when it is more than a
-    // step, so the leap goes as far as it looks and no faster.
-    const from = travelAt(clip, start);
-    const total = travelAt(clip, end) - from;
-    if (Math.abs(total * scale) > 0.3) {
-      travel[id] = {
-        distance: total * scale,
-        curve: (u) => (travelAt(clip, start + (end - start) * Math.min(1, Math.max(0, u))) - from) / total,
-      };
-    }
+    // A move's `anim.within` (read once, here) is the stretch of a shared combo clip its strike is found in.
+    const within = CFG.moves.vagrant?.[id]?.anim?.within ?? [0, 1];
+    const strike = CLIP_SPANS[id] ? null : handBone ? strikeTime(root, handBone, clip, within) : clip.duration * (within[0] + within[1]) * 0.5;
+    // Cloned when whole, so two moves sharing one clip get an action each. A cut's own legs and hips, taken
+    // when the body is standing (see `plant` in animate): the stance and the hips' turn into the swing are
+    // half of what makes a cut read. Each move has a twin with actions of its own, so the same cut thrown
+    // twice running blends out of itself instead of jumping.
+    const build = () => {
+      const action = actionOf(whole ? clip.clone() : clipPart(clip, false));
+      action.timeScale = 0;
+      const legs = whole ? null : actionOf(clipPart(clip, true));
+      if (legs) legs.timeScale = 0;
+      return { id, clip, action, legs, whole, strike };
+    };
+    moves[id] = build();
+    moves[id].twin = build();
+    moves[id].twin.twin = moves[id];
   }
-  // The frames as the panel's rates have them now: an attack's or the roll's frames are its clip's own,
-  // divided by its rate, so a faster rate is a shorter move and a quicker clip together.
-  Object.defineProperty(rig.userData, 'moveTiming', {
-    configurable: true,
-    get() {
-      const m = CFG.vagrant.model ?? {};
-      const out = {};
-      for (const [id, t] of Object.entries(timing)) {
-        const rate = Math.max(0.1, Number(id === 'roll' ? m.rollRate ?? 1 : m.attackRate ?? 1));
-        out[id] = { startup: t.startup / rate, active: t.active / rate, recovery: t.recovery / rate };
-      }
-      return out;
-    },
-  });
+  const moveEntries = Object.values(moves).flatMap((entry) => [entry, entry.twin]);
+  rig.userData.clipMarks = (id, anim) => (moves[id] ? retimeMarks(moves[id], anim) : null);
 
   // The fist takes the blade: the stand-in's hand group moves onto the bone, set in the grip frame the
   // fingers give (gripFrame) and counter-scaled so the blade keeps its size in metres. The fingers are curled
@@ -467,6 +579,16 @@ function mount(rig, gltf, { standIn, hand, ring }) {
       });
     }
   }
+  // The blade's two ends in world space, for the sword trail (vfx/bladeTrail.js): `from` of the length up
+  // from the pommel, and the tip. The blade runs along the fist's +y with its grip at the origin.
+  rig.userData.bladeEnds = (base, tip, from = 0.3) => {
+    const length = Number(CFG.vagrant.blade?.length ?? 0.95);
+    const grip = Number(CFG.vagrant.blade?.grip ?? 0.1);
+    hand.updateWorldMatrix(true, false);
+    hand.localToWorld(base.set(0, length * (from - grip), 0));
+    hand.localToWorld(tip.set(0, length * (1 - grip), 0));
+  };
+
   // Which bones the clips move: the others are put back to rest before the curl is laid on them, so the
   // curl does not pile up frame after frame.
   const animated = new Set();
@@ -484,8 +606,7 @@ function mount(rig, gltf, { standIn, hand, ring }) {
   // The feet on the ground. A clip's hips sit at whatever height its own skeleton had, which is not quite
   // this model's, so the body can float or sink by a hand's breadth. At rest the lowest toe is measured in
   // the rig's space; every frame after the clips have posed the body the model is lifted or lowered so the
-  // lowest toe is back at that height — except during a whole-body move (the lunge's leap, the spin, the
-  // roll), which keeps the height its clip gives on top of the lift it started from.
+  // lowest toe is back at that height — except during a whole-body move (the spin, the roll), which keeps the height its clip gives on top of the lift it started from.
   const toes = [];
   root.traverse((node) => {
     if (node.isBone && /(Left|Right)ToeBase$/.test(node.name)) toes.push(node);
@@ -514,10 +635,56 @@ function mount(rig, gltf, { standIn, hand, ring }) {
   // The tumble is in the roll clip; the hero stops turning the whole rig over when this is set.
   rig.userData.ownsRoll = Boolean(moves.roll);
 
+  // The lower body's twist: the hips turned toward where the body runs and the spine turned back by as much,
+  // in three even parts, so the legs run that way under a chest that stays on the cursor (CFG.vagrant.twist).
+  // Past `backAt` degrees off the facing the legs run backwards instead (the walking clips played in
+  // reverse), with `forwardAt` as the way back so the switch does not flicker at the boundary.
+  let hipsBone = null;
+  const spine = [];
+  root.traverse((node) => {
+    if (!node.isBone) return;
+    if (!hipsBone && /Hips$/.test(node.name)) hipsBone = node;
+    if (/Spine[12]?$/.test(node.name)) spine.push(node);
+  });
+  const twistTurn = new THREE.Quaternion();
+  const twistAxis = new THREE.Vector3();
+  const twistParent = new THREE.Quaternion();
+  const turnAboutUp = (bone, angle) => {
+    if (!bone || Math.abs(angle) < 1e-5) return;
+    bone.parent.getWorldQuaternion(twistParent);
+    holder.getWorldQuaternion(twistTurn);
+    twistAxis.set(0, 1, 0).applyQuaternion(twistTurn).applyQuaternion(twistParent.invert());
+    bone.quaternion.premultiply(twistTurn.setFromAxisAngle(twistAxis.normalize(), angle));
+  };
+  let legYaw = 0;
+  let backwards = false;
+  const twistLegs = (dt, runAngle, moving, free) => {
+    const cfgTwist = CFG.vagrant.twist ?? {};
+    const deg = Math.PI / 180;
+    const off = Math.abs(runAngle);
+    if (!backwards && off > Number(cfgTwist.backAt ?? 110) * deg) backwards = true;
+    else if (backwards && off < Number(cfgTwist.forwardAt ?? 70) * deg) backwards = false;
+    let goal = 0;
+    if (moving > 0.2 && !free) goal = backwards ? runAngle - Math.PI * Math.sign(runAngle || 1) : runAngle;
+    const ticks = Math.max(0.01, Number(cfgTwist.ticks ?? 3));
+    legYaw += (goal - legYaw) * (1 - Math.exp((-dt * 60) / ticks));
+    if (free) legYaw = 0;
+    turnAboutUp(hipsBone, legYaw);
+    for (const bone of spine) turnAboutUp(bone, -legYaw / Math.max(1, spine.length));
+  };
+
+  // What plays: the move now (`current`) and the one it is blending away from (`last`, frozen at the pose it
+  // was cut at), each with a weight that ramps linearly over the move's blendIn ticks, or the last move's
+  // blendOut ticks back to running.
   let current = null;
   let last = null;
   let weight = 0;
-  let lastTime = 0;
+  let lastWeight = 0;
+  let lastFade = 1;
+  let rampIn = 1;
+  let plant = 1;
+  // The move's frame last update, to see a cut started again.
+  let lastRaw = Infinity;
 
   rig.userData.roll = (share) => {
     ring.visible = share <= 0;
@@ -558,7 +725,54 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     });
   };
 
-  rig.userData.animate = ({ dt, speed, move }) => {
+  // The guard: the sword arm alone (shoulder to fist) laid over whatever the body is doing, in the pose one
+  // move's clip has at `at` of it (CFG.vagrant.model.guard, read live; each clip's arm read the first time it
+  // is asked for), then the fist turned so the blade lies flat across the body. The rest of the body runs,
+  // twists and breathes as it would without it.
+  const GUARD_ARM = /Right(Shoulder|Arm|ForeArm|Hand)$/;
+  const guardArms = {};
+  const guardArm = () => {
+    const from = cfg.guard?.from ?? 'light4';
+    if (!(from in guardArms)) {
+      const clip = findClip(gltf.animations, names[from]);
+      guardArms[from] = clip
+        ? {
+            clip,
+            joints: clip.tracks
+              .filter((track) => track.name.endsWith('.quaternion') && GUARD_ARM.test(track.name.split('.')[0]))
+              .map((track) => ({ bone: root.getObjectByName(track.name.split('.')[0]), at: track.createInterpolant(), pose: new THREE.Quaternion() }))
+              .filter((joint) => joint.bone),
+          }
+        : null;
+    }
+    return guardArms[from];
+  };
+  const raiseArm = (share) => {
+    const arm = share > 1e-3 ? guardArm() : null;
+    if (!arm) return;
+    const time = THREE.MathUtils.clamp(Number(cfg.guard?.at ?? 0.26), 0, 1) * arm.clip.duration;
+    for (const joint of arm.joints) joint.bone.quaternion.slerp(joint.pose.fromArray(joint.at.evaluate(time)), share);
+  };
+  const bladeNow = new THREE.Vector3();
+  const bladeGoal = new THREE.Vector3();
+  const bladeTurn = new THREE.Quaternion();
+  const bladeShare = new THREE.Quaternion();
+  const boneParent = new THREE.Quaternion();
+  const aimBlade = (share) => {
+    if (share < 1e-3 || !handBone) return;
+    root.updateMatrixWorld(true);
+    hand.getWorldQuaternion(bladeTurn);
+    bladeNow.set(0, 1, 0).applyQuaternion(bladeTurn);
+    holder.getWorldQuaternion(bladeTurn);
+    bladeGoal.fromArray(cfg.guard?.point ?? [1, 0, 0.2]).normalize().applyQuaternion(bladeTurn);
+    bladeShare.identity().slerp(bladeTurn.setFromUnitVectors(bladeNow, bladeGoal), share);
+    // The turn is the world's; the bone's own is its parent's frame round it.
+    handBone.parent.getWorldQuaternion(boneParent);
+    handBone.quaternion.premultiply(boneParent.clone().invert().multiply(bladeShare).multiply(boneParent));
+  };
+
+  rig.userData.animate = ({ dt, speed, move, runAngle = 0, guard = 0 }) => {
+    const ticks = dt * 60;
     // The walk: idle, walk, run and sprint by speed. The clips' own ground speeds, measured at load, times
     // the run rate the clips are played at: the body moves at these, so a planted foot stays planted.
     const rate = runRate();
@@ -572,52 +786,112 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     const sprinting = loco.sprint ? THREE.MathUtils.smoothstep(speed, runPace * 1.05, Math.max(runPace * 1.1, sprintPace * 0.95)) : 0;
     const shares = { idle: 1 - moving, walk: moving * (1 - running), run: moving * running * (1 - sprinting), sprint: moving * running * sprinting };
 
-    // The move: its clip at the time its frames map to, faded in fast and out a little slower.
-    const entry = move ? moves[move.id] : null;
+    // The move: its clip at the time the retime puts its frame on, blended in over blendIn ticks from
+    // whatever was showing (running, or the last move's pose), and out over blendOut ticks to running.
+    // One cut into the next travels: the arm goes from where the last cut left it back up to the new one's
+    // wind-up over `chainBlend` of the new cut's startup and its lead (the ticks it started early, out of
+    // the last cut's tail), eased, instead of popping to the top.
+    // The move's entry, or its twin: the one playing carries on; a cut started again while it plays (its
+    // frame falls back), or while it still blends away, takes the other copy so the two can blend.
+    const base = move ? moves[move.id] : null;
+    const raw = Number(move?.rawFrame ?? move?.frame ?? 0);
+    let entry = base;
+    if (base) {
+      const mine = current === base || current === base.twin;
+      if (mine) entry = raw < lastRaw - 0.5 ? current.twin : current;
+      else if (last === base || last === base.twin) entry = last.twin;
+    }
+    lastRaw = move ? raw : Infinity;
     if (entry !== current) {
-      if (entry) {
-        // A cut that follows a cut snaps straight to its own clip rather than blending the two swings.
-        if (current) current.action.setEffectiveWeight(0);
-        last = null;
-      } else {
+      // From a cut still showing: the one playing, or one still blending away to running.
+      const before = current ?? last;
+      const fromCut = Boolean(before && entry && before.id !== 'roll' && entry.id !== 'roll');
+      if (current) {
         last = current;
+        lastWeight = weight;
+        lastFade = entry ? Number(move.def?.anim?.blendIn ?? 2) : Number(current.anim?.blendOut ?? 5);
       }
       current = entry;
+      weight = 0;
+      rampIn = entry ? Number(move.def?.anim?.blendIn ?? 1) : 0;
+      const travel = fromCut ? Number(cfg.chainBlend ?? 1) * (Number(move.def?.frames?.startup ?? 0) + Number(move.lead ?? 0)) : 0;
+      if (travel > rampIn) {
+        rampIn = travel;
+        lastFade = travel;
+      }
     }
     if (current) {
-      // Its own speed: the move lasts exactly as long as the stretch of clip it plays.
-      lastTime = Math.min(current.clip.duration, current.start + (current.end - current.start) * (move.progress ?? 0));
-      current.action.time = lastTime;
-      weight += (1 - weight) * (1 - Math.exp(-dt * 40));
-    } else {
-      weight += (0 - weight) * (1 - Math.exp(-dt * 12));
-      if (weight < 0.01) last = null;
+      current.anim = move.def?.anim ?? {};
+      const marks = retimeMarks(current, current.anim);
+      // Through a lead the wind-up is spread over the lead and the startup together, so it moves the whole
+      // way rather than holding its first pose.
+      const startup = Number(move.def.frames.startup ?? 0);
+      const lead = Number(move.lead ?? 0);
+      const frame = lead > 0 && raw < startup ? ((raw + lead) * startup) / Math.max(1e-3, startup + lead) : move.frame ?? 0;
+      current.action.time = retimeClip(marks, move.def.frames, current.anim, Math.max(0, frame));
+      if (current.legs) current.legs.time = current.action.time;
+      weight = rampIn > 0 ? Math.min(1, weight + ticks / rampIn) : 1;
     }
-    const showing = current ?? last;
-    for (const entryOf of Object.values(moves)) {
-      if (entryOf !== showing) entryOf.action.setEffectiveWeight(0);
+    if (last) {
+      lastWeight = lastFade > 0 ? Math.max(0, lastWeight - ticks / lastFade) : 0;
+      if (current) lastWeight = Math.min(lastWeight, 1 - weight);
+      if (lastWeight <= 1e-3) {
+        last.action.setEffectiveWeight(0);
+        last = null;
+      }
     }
-    if (showing) {
-      showing.action.time = current ? lastTime : showing.action.time;
-      showing.action.setEffectiveWeight(weight);
+    // The blends shown eased (slow out of one pose, slow into the next), so a hand-over reads as a motion.
+    const eased = (w) => w * w * (3 - 2 * w);
+    const shown = current ? eased(weight) : 0;
+    const shownLast = last ? (current ? Math.min(eased(lastWeight), 1 - shown) : eased(lastWeight)) : 0;
+    // A cut thrown standing takes its own legs and hips (the stance, the hips' turn into the swing); one
+    // thrown on the run leaves the legs running. `plant` eases between the two by the body's speed.
+    const [plantFrom, plantTo] = cfg.plant ?? [1.2, 3];
+    const plantGoal = 1 - THREE.MathUtils.smoothstep(speed, plantFrom, plantTo);
+    plant += (plantGoal - plant) * (1 - Math.exp(-ticks / 3));
+    for (const entryOf of moveEntries) {
+      const share = entryOf === current ? shown : entryOf === last ? shownLast : 0;
+      entryOf.action.setEffectiveWeight(share);
+      entryOf.legs?.setEffectiveWeight(share * plant);
     }
-    const whole = showing?.whole ? weight : 0;
-    const trunkTaken = showing ? weight : 0;
+    const whole = (current?.whole ? shown : 0) + (last?.whole ? shownLast : 0);
+    const trunkTaken = shown + shownLast;
+    const legsTaken = Math.min(1, whole + (trunkTaken - whole) * plant);
+    const guarded = eased(THREE.MathUtils.clamp(guard, 0, 1)) * Math.max(0, 1 - trunkTaken);
     for (const [id, pair] of Object.entries(loco)) {
-      pair.legs.setEffectiveWeight(shares[id] * (1 - whole));
+      pair.legs.setEffectiveWeight(shares[id] * (1 - legsTaken));
       pair.trunk.setEffectiveWeight(shares[id] * (1 - trunkTaken));
     }
 
-    // The walking clips run at the run rate, as the body's speeds do.
-    for (const pair of Object.values(loco)) {
-      pair.legs.timeScale = runRate();
-      pair.trunk.timeScale = runRate();
+    // The walking clips play at the body's own speed over the pace they blend to, so a foot that is down
+    // stays where it is at any speed the body runs (a strafe or a backpedal is slower than the run), and
+    // backwards when the legs run backwards.
+    const blended = (shares.walk * walkPace + shares.run * runPace + shares.sprint * sprintPace) / Math.max(1e-3, moving);
+    // `stride` trims what the measured ground speed misses (tests/feel/slide.mjs sweeps it).
+    const stride = Math.max(0.3, Number(cfg.stride ?? 1));
+    const matched = moving > 0.05 ? THREE.MathUtils.clamp((speed / Math.max(0.1, blended)) * stride, 0.5, 2) : 1;
+    for (const [id, pair] of Object.entries(loco)) {
+      const scale = id === 'idle' ? rate : rate * matched * (backwards ? -1 : 1);
+      pair.legs.timeScale = scale;
+      pair.trunk.timeScale = scale;
     }
     mixer.update(dt);
-    narrowStride(Number(cfg.legsIn ?? 0) * moving * (1 - whole));
-    groundFeet(dt, Boolean(showing?.whole && weight > 0.5));
+    // The longer stride, eased in with the walking clips' share (not over a whole-body move's legs).
+    const widen = moving * (1 - legsTaken);
+    if (widen > 0.01 && legBones.length && loco.run) {
+      const means = legBones.map((_, b) => {
+        const q = swingMean[b].copy((loco.walk ?? loco.run).means[b]).slerp(loco.run.means[b], running);
+        return loco.sprint ? q.slerp(loco.sprint.means[b], sprinting) : q;
+      });
+      widenSwing(legBones, means, 1 + (swingOf() - 1) * widen, 1 + (kneeOf() - 1) * widen);
+    }
+    twistLegs(dt, runAngle, moving, legsTaken > 0.5);
+    narrowStride(Number(cfg.legsIn ?? 0) * moving * (1 - legsTaken));
+    raiseArm(guarded);
+    aimBlade(guarded);
+    groundFeet(dt, whole > 0.5);
     root.updateMatrixWorld(true);
-    stepAt(moving > 0.5 || Boolean(showing?.whole));
+    stepAt(moving > 0.5 || whole > 0.5);
     curlFingers();
   };
 }

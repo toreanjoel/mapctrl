@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MapCtrl — Test Room M3</title>
+<title>MapCtrl — Test Room</title>
 <style>
   html, body {
     margin: 0;
@@ -62,6 +62,25 @@
   }
   #capture:hover { border-color: #55565e; color: #e8dcc4; }
   #dummy { color: #e83a8c; }
+  /* The feel meters (src/debug/feelOverlay.js). */
+  #feel {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    max-width: calc(100vw - 330px);
+    padding: 6px 9px;
+    background: rgba(14, 15, 20, 0.72);
+    border: 1px solid #2f3038;
+    border-radius: 4px;
+    color: #b9d4c6;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre;
+    overflow: hidden;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+    z-index: 6;
+  }
   #numbers {
     position: fixed;
     inset: 0;

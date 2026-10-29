@@ -1,0 +1,33 @@
+// smoke.mjs: opens the game headless, plays a few seconds of every control and fails on any page error.
+import { openGame } from './harness.mjs';
+
+const game = await openGame();
+const out = [];
+const say = (...a) => out.push(a.join(' '));
+await game.place(2, 0, 0);
+await game.aim(6, -4);
+await game.tick(5);
+say('face cursor', JSON.stringify(await game.state()));
+await game.key('w', 30);
+say('run', JSON.stringify(await game.step(0)));
+await game.key('s', 30);
+say('back', JSON.stringify(await game.step(0)));
+await game.click(6, -4);
+for (let i = 0; i < 12; i += 1) say('slash', JSON.stringify(await game.step(1)));
+await game.idle(10);
+await game.tap('Space');
+say('roll', JSON.stringify(await game.step(3)));
+await game.idle(10);
+await game.aim(6, -4);
+await game.tap('k');
+say('spin', JSON.stringify(await game.step(12)));
+await game.idle(10);
+await game.tap('e');
+say('kick', JSON.stringify(await game.step(8)));
+await game.idle(10);
+say('log', JSON.stringify((await game.log()).filter((e) => e.kind === 'move' || e.kind === 'hit').slice(-8)));
+console.log(out.join('\n'));
+const errors = game.errors.filter((line) => !/Failed to load resource/.test(line));
+console.log(errors.length ? `ERRORS\n${errors.join('\n')}` : 'no page errors');
+await game.close();
+process.exit(errors.length ? 1 : 0);

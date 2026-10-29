@@ -1,4 +1,4 @@
-// The M3 tuning lab: Room, Camera, Aim, Movement, Shooting, every move, Combat feel, Dummies, Time and
+// The tuning lab: Room, Camera, Aim, Movement, Shooting, every move, Combat feel, Dummies, Time and
 // Presets, then the whole look table below them.
 
 import { CFG, clampLook, lookRange } from '../config.js';
@@ -7,16 +7,7 @@ import { button, color, note, onConfigChange, segmented, slider, toggle } from '
 import { createPresets } from './presets.js';
 import { stash } from '../core/settings.js';
 import { leafRampFrom } from '../world/hub/plantColours.js';
-
-const MOVES = [
-  ['Light 1', 'light1'],
-  ['Light 2', 'light2'],
-  ['Light 3', 'light3'],
-  ['Heavy lunge', 'heavy'],
-  ['Spin', 'special'],
-  ['Light 4 (finisher)', 'light4'],
-  ['Kick', 'kick'],
-];
+import { createFeelLab } from './feelLab.js';
 
 // Every look control, in panel order: the group, the label, the CFG path and the widget. Bounds are
 // not written here on purpose — lookField reads them from LOOK_RANGES by the same path, so there is
@@ -223,7 +214,7 @@ const LOOK_CONTROLS = [
 ];
 
 export function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
-  const panel = createPanel('Tuning lab · M3');
+  const panel = createPanel('Tuning lab');
   onConfigChange(stash);
 
   // A save or a preset can carry a look value from before its slider had these bounds, so everything
@@ -303,65 +294,29 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
   );
 
   panel.group('Aim').add(
-    toggle({ label: 'Turn with mouse', path: 'aim.faceCursor' }),
     slider({ label: 'Aim assist (°)', path: 'aim.assist', min: 0, max: 30, step: 1, decimals: 0 }),
     toggle({ label: 'Roll toward cursor (no input)', path: 'aim.dashTowardCursor' }),
-    note('The hero turns toward the cursor at Turn speed, moving or standing. With this off he faces the movement direction.'),
-    note('A roll always goes the way you are pressing. The toggle above only picks the line when no direction is held.'),
+    note('The hero faces the cursor (Feel · Vagrant movement). An attack is aimed with the assist; a roll goes the way you are pressing, and the toggle above only picks the line when no direction is held.'),
   );
 
   panel.group('Movement').add(
-    slider({ label: 'Walk speed', path: 'vagrant.walkSpeed', min: 1, max: 10, step: 0.1, decimals: 1 }),
-    slider({ label: 'Run speed (Shift)', path: 'vagrant.runSpeed', min: 3, max: 20, step: 0.1, decimals: 1 }),
-    slider({ label: 'Acceleration', path: 'vagrant.accelTime', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
-    slider({ label: 'Deceleration', path: 'vagrant.decelTime', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
-    slider({ label: 'Turn speed', path: 'vagrant.turnRate', min: 1, max: 30, step: 0.5, decimals: 1 }),
-    slider({ label: 'Input buffer', path: 'input.buffer', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
-    slider({ label: 'Roll distance', path: 'vagrant.roll.distance', min: 1, max: 14, step: 0.1, decimals: 1 }),
-    slider({ label: 'Roll time (no model)', path: 'vagrant.roll.time', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
-    note('With the rigged model in, the walk and run speeds above are the clips\' own, times Run pace: the feet stay planted at any pace. The rates below speed the clips up, and the body with them.'),
-    slider({ label: 'Run pace ×', path: 'vagrant.model.runRate', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
-    slider({ label: 'Roll speed ×', path: 'vagrant.model.rollRate', min: 0.5, max: 5, step: 0.05, decimals: 2 }),
-    slider({ label: 'Attack speed ×', path: 'vagrant.model.attackRate', min: 0.25, max: 5, step: 0.05, decimals: 2 }),
-    slider({ label: 'Pause between attacks (s)', path: 'combat.chainDelay', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    slider({ label: 'Walk speed (no model)', path: 'vagrant.walkSpeed', min: 1, max: 10, step: 0.1, decimals: 1 }),
+    slider({ label: 'Run speed (no model)', path: 'vagrant.runSpeed', min: 3, max: 20, step: 0.1, decimals: 1 }),
     slider({ label: 'Legs in (rad)', path: 'vagrant.model.legsIn', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
     slider({ label: 'Footstep gust', path: 'vagrant.model.step.strength', min: 0, max: 2, step: 0.05, decimals: 2 }),
-    slider({ label: 'Roll cooldown', path: 'vagrant.roll.cooldown', min: 0, max: 2, step: 0.01, decimals: 2 }),
+    note('With the rigged model in, the speeds are the clips\' own times Run pace (Feel · Vagrant movement), so the feet stay planted. Everything else about moving is in the Feel groups.'),
   );
 
   panel.group('Input').add(
     toggle({ label: 'Attacks on (T)', path: 'combat.attacksEnabled' }),
-    note('Off, the cuts, the lunge and the spin are eaten at the press, so walk, run and roll can be tested alone. The roll stays on.'),
+    note('Off, the cuts and the string are eaten at the press, so walk, run and roll can be tested alone. The roll stays on.'),
     note('Walk by default, hold Shift to run. Space rolls. Jump (C) and block (Q or U) have no move yet.'),
   );
 
-  for (const [label, id] of MOVES) {
-    const group = panel.group(`Move · ${label}`, { open: false });
-    const path = (field) => `moves.vagrant.${id}.${field}`;
-    group.add(
-      slider({ label: 'Startup (frames)', path: path('frames.startup'), min: 0, max: 40, step: 1, decimals: 0 }),
-      slider({ label: 'Active (frames)', path: path('frames.active'), min: 0, max: 30, step: 1, decimals: 0 }),
-      slider({ label: 'Recovery (frames)', path: path('frames.recovery'), min: 0, max: 40, step: 1, decimals: 0 }),
-      slider({ label: 'Damage', path: path('damage'), min: 0, max: 60, step: 1, decimals: 0 }),
-      slider({ label: 'Reach (m)', path: path('hitbox.radius'), min: 0.5, max: 6, step: 0.1, decimals: 1 }),
-      slider({ label: 'Arc (°)', path: path('hitbox.arc'), min: 20, max: 360, step: 5, decimals: 0 }),
-      slider({ label: 'Step in (m)', path: path('move.distance'), min: 0, max: 6, step: 0.05, decimals: 2 }),
-    );
-    if (id === 'light1') {
-      group.add(slider({ label: 'Combo window (s)', path: 'combat.comboWindow', min: 0.05, max: 1, step: 0.01, decimals: 2 }));
-    }
-    if (id === 'special') {
-      group.add(slider({ label: 'Cooldown (s)', path: 'moves.vagrant.special.cooldown', min: 0, max: 10, step: 0.1, decimals: 1 }));
-    }
-  }
-
   panel.group('Combat feel').add(
-    slider({ label: 'Hitstop scale', path: 'combat.hitstopScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
-    slider({ label: 'Shake scale', path: 'combat.shakeScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
-    slider({ label: 'Knockback scale', path: 'combat.knockbackScale', min: 0, max: 2, step: 0.05, decimals: 2 }),
-    slider({ label: 'Move while attacking', path: 'combat.attackMove', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Move while attacking ×', path: 'combat.attackMove', min: 0, max: 1, step: 0.05, decimals: 2 }),
     toggle({ label: 'Damage numbers', path: 'combat.damageNumbers' }),
-    toggle({ label: 'Show hitboxes', path: 'combat.hitboxDisplay' }),
+    note('Hitstop, shake, knockback and every other hit feedback are in Feel · global; each move\'s in its own Feel · move group.'),
   );
 
   // The step count the march settled on, read off the chain twice a second. Declared here because the
@@ -439,6 +394,10 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
 
   panel.group('Effects').add(
     toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),
+    toggle({ label: 'Flat slash on sword cuts too', path: 'vfx.slash.onBlade' }),
+    toggle({ label: 'Sword trail', path: 'vfx.bladeTrail.enabled' }),
+    slider({ label: 'Sword trail life (s)', path: 'vfx.bladeTrail.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Sword trail follow (ticks)', path: 'vfx.bladeTrail.follow', min: 0, max: 20, step: 1, decimals: 0 }),
     slider({ label: 'Slash life (s)', path: 'vfx.slash.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Slash thickness', path: 'vfx.slash.thickness', min: 0.05, max: 0.8, step: 0.01, decimals: 2 }),
     slider({ label: 'Slash opacity', path: 'vfx.slash.opacity', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
@@ -476,6 +435,28 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
   });
   panel.group('Presets').add(presets.element);
 
+  // The debug time control and the meters (debug/), handed over by main.js once the players exist.
+  let feelTime = null;
+  const feelGroup = panel.group('Feel meters');
+  const feelStatus = note('Running', 'status');
+  feelGroup.add(
+    toggle({ label: 'Show meters', path: 'debug.meters' }),
+    feelStatus,
+    button({ label: 'Pause / resume (P)', tone: 'wide', onClick: () => feelTime?.toggle() }),
+    button({ label: 'Step 1 tick (.)', tone: 'wide', onClick: () => feelTime?.step(1) }),
+    button({ label: 'Step 10 ticks', tone: 'wide', onClick: () => feelTime?.step(10) }),
+    note('Ticks are 60 Hz game ticks; 0 is an answer drawn on the frame of the press or hit. press: seen is the first visible change of the body, start the tick the move began in logic (* pressed during another move). hit: flash, pose against the body\'s own root, push of the body. move: startup, active, recovery ticks as played, hitstop ticks, the ticks it hit on, total. Slow motion is the Time group.'),
+  );
+
+  let feelLab = null;
+  function feel({ time, players }) {
+    feelTime = time;
+    feelLab = createFeelLab({ panel, players, notify: () => {} });
+    time.onChange((paused) => {
+      feelStatus.textContent = paused ? 'Paused · . steps one tick' : 'Running';
+    });
+  }
+
   window.addEventListener('keydown', (event) => {
     if (event.target.closest?.('input, textarea, select')) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -485,7 +466,9 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
       panel.refresh();
       stash();
     }
+    if (event.code === 'KeyP') feelTime?.toggle();
+    if (event.code === 'Period') feelTime?.step(1);
   });
 
-  return { syncFly };
+  return { syncFly, feel };
 }
