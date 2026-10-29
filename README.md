@@ -141,6 +141,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 - Models: phases 3 and 4 ran on `claude-opus-5-5` for its asset work. Phase 5 was the first try at
   moving technical execution to `deepseek-v4.1-flash`; it took 29% of the spend, and opus still
   carried 71%, part of that the user's own Opus pass on the look and effects.
-- `origin/main` now carries this history: it was fast-forwarded from `eef7a9a` to `f114475` (phase 7), so the
+- `origin/main` now carries this history, phase 8 included (`feel-pass` fast-forwarded into `main`).
+  It was earlier fast-forwarded from `eef7a9a` to `f114475` (phase 7), so the
   original Phaser scaffold `7fa25f7` is no longer on the branch. `backup/phase3-coauthored` keeps the older
   local line.

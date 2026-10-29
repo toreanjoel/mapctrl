@@ -74,7 +74,7 @@ asked for, every item is done, not just the report:
 | [5](#phase-5) | [phase-5/](./phase-5/) | 4 | scored 2026-10-24 |
 | [6](#phase-6) | [phase-6/](./phase-6/) | 3 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
 | [7](#phase-7) | [phase-7/](./phase-7/) | 3 | scored 2026-10-28 · $5.43, `s07` `hit` |
-| [8](#phase-8) | [phase-8/](./phase-8/) | — | scored 2026-10-29 · $26.87, `s08` `overrun` |
+| [8](#phase-8) | [phase-8/](./phase-8/) | 3 | scored 2026-10-29 · $26.87, `s08` `overrun` |
 
 ---
 
@@ -108,7 +108,11 @@ one-arm guard. A tuning lab, two presets and a verify suite keep it measurable.
 <a id="phase-8-commits"></a>
 ### Phase 8 commits
 
-To be filled once the phase is committed on `feel-pass`.
+| Commit | Subject |
+| --- | --- |
+| `f38e4d4` | feat: the feel pass — fixed tick, per-body hitstop, three-cut combo, roll, string, guard, tuning lab |
+| `c4f04c0` | chore: update the system settings |
+| `b36126b` | docs: add the phase 8 report, the video, book `s08`, update the docs |
 
 ---
 

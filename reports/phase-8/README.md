@@ -166,9 +166,17 @@ the research notes and tuning guide. Carried: the eight items under **Still open
 - [x] `SPEC.md` milestones and changelog updated.
 - [x] Video in this folder.
 - [x] Checks run: `build`, `verify`, `playtest`.
-- [ ] Committed.
-- [ ] Commit table filled.
+- [x] Committed and pushed.
+- [x] Commit table filled.
 
 ## Commits
 
-To be filled once the phase is committed.
+| Commit | Subject |
+| --- | --- |
+| `f38e4d4` | feat: the feel pass — fixed tick, per-body hitstop, three-cut combo, roll, string, guard, tuning lab |
+| `c4f04c0` | chore: update the system settings |
+| `b36126b` | docs: add the phase 8 report, the video, book `s08`, update the docs |
+
+`f38e4d4` carries the code, the rebuilt bundle, the tests and the three feel docs. `b36126b` carries this
+report, the video, the ledger row and the phase rows. The commit that fills this table cannot name itself,
+since its hash only exists once it lands. All three were made on `feel-pass` and fast-forwarded into `main`.
