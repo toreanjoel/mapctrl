@@ -47,7 +47,7 @@ function row(label) {
   return { line: field, value };
 }
 
-export function slider({ label, path, min, max, step, decimals = 2, onChange }) {
+export function slider({ label, path, min, max, step, decimals = 2, scale = 1, onChange }) {
   const ref = bind(path);
   const { line, value } = row(label);
   const input = document.createElement('input');
@@ -57,12 +57,12 @@ export function slider({ label, path, min, max, step, decimals = 2, onChange }) 
   input.step = step;
 
   const sync = () => {
-    input.value = ref.value;
-    value.textContent = Number(ref.value).toFixed(decimals);
+    input.value = Number(ref.value) / scale;
+    value.textContent = Number(input.value).toFixed(decimals);
   };
 
   input.addEventListener('input', () => {
-    ref.value = Number(input.value);
+    ref.value = Number(input.value) * scale;
     sync();
     notify();
     onChange?.();

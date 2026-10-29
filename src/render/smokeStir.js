@@ -348,3 +348,21 @@ export function stirSlash(stir, { x, z, facing, radius, arc, strength = 1, scale
     });
   }
 }
+
+// A blow landing on the ground: ONE disc at the point, every cell in it shoved straight out from the
+// centre, and a little of the middle taken and laid on the rim. Where a slash is a fan of stamps along
+// the arc it sweeps, this is the turf giving under a body — a ring, not a direction — so one stamp is
+// the whole shape and it costs what a footstep costs. Radial, not per-stamp, so the smoke leaves the
+// point that was struck instead of the rim.
+export function stirImpact(stir, { x, z, radius = 2, strength = 1, scale = 1 }) {
+  if (scale <= 0 || radius <= 0) return;
+  const force = Math.max(0, strength) * scale;
+  if (force <= 0) return;
+  stir.stamp({
+    x,
+    z,
+    radius,
+    out: 1.1 * force,
+    clear: Math.min(1, 0.3 * force),
+  });
+}

@@ -7,7 +7,7 @@
 
 import { CFG } from '../config.js';
 
-export function createResolver({ hitstop, shake, punch, numbers }) {
+export function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
   function hit({ attacker, target, def, event = null, index = 0, angle = null }) {
     const combat = CFG.combat;
     const feel = CFG.feel ?? {};
@@ -15,7 +15,9 @@ export function createResolver({ hitstop, shake, punch, numbers }) {
     const e = event ?? { hitstop: kind.hitstop * 60, knockback: def.knockback ?? kind.knockback, flash: kind.flash, shake: kind.shake * 0.2, shakeTicks: 6 };
     const falloff = Math.pow(def.falloff ?? 1, index);
     const armor = target.armored ? CFG.dummies.armoredDamage : 1;
-    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor));
+    // `attacker.attack` is what the deck puts behind the cut (characters/hero.js, cards/stats.js): 1 is the
+    // move as it was authored, and an attacker without a deck — a Creep, a dummy — leaves it out entirely.
+    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor * Math.max(0.1, Number(attacker.attack ?? 1))));
 
     const dx = target.position.x - attacker.position.x;
     const dz = target.position.z - attacker.position.z;
@@ -54,6 +56,17 @@ export function createResolver({ hitstop, shake, punch, numbers }) {
     const slow = Array.isArray(e.slowmo) ? e.slowmo : null;
     if (feel.slowmo !== false && slow && slow[0] < 1 && slow[1] > 0) hitstop.slow(slow[0], slow[1] + stop);
     if (combat.damageNumbers) numbers.spawn(target.position, damage, attacker.color, target.height);
+
+    // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
+    // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow
+    // that puts the body down lands as one going down. The ring itself has no front (vfx/groundForce.js): it
+    // is the ground giving, and the ground gives every way out of it.
+    onGround?.({
+      x: target.position.x,
+      z: target.position.z,
+      kind: result?.killed ? 'fall' : def.hit === 'heavy' ? 'heavy' : 'hit',
+      reach: Math.max(0.8, Number(target.radius ?? 0.5) * 1.6),
+    });
 
     if (result?.killed) {
       attacker.time?.hold(stop + 2);

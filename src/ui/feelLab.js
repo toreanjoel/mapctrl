@@ -193,6 +193,23 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     note('Snappiness divides every startup and recovery (not the active frames). Every toggle here switches that feedback off for every move; each move\'s own amounts are in its group.'),
   );
 
+  // ---- The ground's answer (vfx/groundForce.js) ---------------------------------------------------------------
+  panel.group('Feel · ground force', { top: true }).add(
+    toggle({ label: 'Ground answers blows', path: 'ground.on' }),
+    slider({ label: 'Force ×', path: 'ground.strength', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Ring reach ×', path: 'ground.reach', min: 0.4, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Ring radius (m)', path: 'ground.radius', min: 0.5, max: 6, step: 0.1, decimals: 1 }),
+    slider({ label: 'Grass bend', path: 'ground.grass', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Smoke shove', path: 'ground.smoke', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Dust puffs', path: 'ground.dust', min: 0, max: 6, step: 1, decimals: 0 }),
+    slider({ label: 'Force · cut landing', path: 'ground.force.hit', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · heavy cut', path: 'ground.force.heavy', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · blow on you', path: 'ground.force.hurt', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · blow blocked', path: 'ground.force.block', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · body going down', path: 'ground.force.fall', min: 0, max: 4, step: 0.05, decimals: 2 }),
+    note('Every impact puts one ring of force into the turf where it lands: the blades bend away and spring back, the ground smoke is shoved out along the ring, a little dust comes up. It runs while the bodies are frozen in hitstop, so the ring opens over the pause. A blocked blow is weighted heavier than one that landed, and a body going down is the heaviest thing here. The same gust bends the trees and bushes, so the canopies answer a body dropping in the grass.'),
+  );
+
   // ---- Attacks on / off --------------------------------------------------------------------------------------
   panel.group('Feel · attacks on', { top: true }).add(
     toggle({ label: 'Cut · horizontal', path: 'combat.allow.light1' }),
@@ -212,6 +229,17 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Pose · clip time', path: 'vagrant.model.guard.at', min: 0, max: 1, step: 0.01, decimals: 2 }),
   );
 
+  // ---- Turning to the cursor ---------------------------------------------------------------------------------
+  panel.group('Feel · turning', { top: true }).add(
+    toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),
+    slider({ label: 'Turn rate (°/s, 0 snaps)', path: 'aim.turn.rate', min: 0, max: 1800, step: 20, decimals: 0 }),
+    slider({ label: 'Deadzone (°)', path: 'aim.turn.deadzone', min: 0, max: 45, step: 1, decimals: 0 }),
+    slider({ label: 'Delay (ms)', path: 'aim.turn.delay', min: 0, max: 400, step: 10, decimals: 0, scale: 0.001 }),
+    slider({ label: 'Ease in and out (s)', path: 'aim.turn.accel', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
+    slider({ label: 'Free cone standing (°)', path: 'aim.turn.freeAngle', min: 20, max: 180, step: 5, decimals: 0 }),
+    note('The body turns to the cursor instead of snapping to it. The aim has to hold outside the deadzone for the delay before the body starts, then it leans up to the rate and settles into the aim over the ease. Standing still it only turns inside the free cone from where its feet are planted; past that it has to move, and running turns it all the way round at full rate. A rate of 0 is the old snap. An attack still takes the facing at once — the cut goes where the cursor is.'),
+  );
+
   // ---- Overlays ----------------------------------------------------------------------------------------------
   panel.group('Feel · overlays', { top: true }).add(
     toggle({ label: 'Meters and input buffer', path: 'debug.meters' }),
@@ -223,7 +251,6 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
   // ---- Characters --------------------------------------------------------------------------------------------
   panel.group('Feel · Vagrant movement', { top: true }).add(
     toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),
-    slider({ label: 'Aim turn (°/s, 0 snaps)', path: 'vagrant.aimTurn', min: 0, max: 3600, step: 60, decimals: 0 }),
     slider({ label: 'Run turn (rad/s)', path: 'vagrant.turnRate', min: 2, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'Accelerate (s)', path: 'vagrant.accelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
     slider({ label: 'Stop (s)', path: 'vagrant.decelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
@@ -237,7 +264,6 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Stride swing ×', path: 'vagrant.model.swing', min: 0.8, max: 1.8, step: 0.05, decimals: 2 }),
     slider({ label: 'Knee swing ×', path: 'vagrant.model.kneeSwing', min: 0.8, max: 1.5, step: 0.05, decimals: 2 }),
     slider({ label: 'Cut → cut travel (× startup)', path: 'vagrant.model.chainBlend', min: 0, max: 1.5, step: 0.05, decimals: 2 }),
-    slider({ label: 'Stride match ×', path: 'vagrant.model.stride', min: 0.5, max: 1.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Roll (ticks)', path: 'vagrant.roll.ticks', min: 8, max: 50, step: 1, decimals: 0 }),
     slider({ label: 'Roll distance (m)', path: 'vagrant.roll.distance', min: 1, max: 10, step: 0.1, decimals: 1 }),
     slider({ label: 'Roll untouchable from', path: 'vagrant.roll.invuln.0', min: 0, max: 20, step: 1, decimals: 0 }),

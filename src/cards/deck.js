@@ -1,0 +1,144 @@
+// The deck, and the clock it is drawn on.
+//
+// The base card is in the hand from the moment the deck is built and never leaves it: the hand is the base
+// plus up to `handSize` drawn cards. From the moment the fight is joined, a card comes up every
+// `drawSeconds` until the hand is full; then the clock stops and it is a decision — put a card back under the
+// deck (the bottom, so it is the last one you will see again) and the clock starts over, or fight on with
+// what is in your hand. Nothing here knows what a card does: cards/stats.js adds them up and game/battle.js
+// applies them to the body.
+//
+// Time is passed in by the caller as seconds off the fixed 60 Hz tick, so the clock cannot drift with the
+// frame rate. The shuffle is seeded: the same base, the same cards and the same seed are the same deck,
+// which is what lets a check play one without a browser.
+
+export const HAND_SIZE = 3;
+export const DRAW_SECONDS = 30;
+
+// The one random number generator the deck uses (the hub's own: same sequence, same seed, same deck).
+export function deckRng(seed) {
+  let a = (Number(seed) || 1) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled(list, seed) {
+  const rng = deckRng(seed);
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+export function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
+  if (!base) throw new Error('createDeck needs a base card');
+  let uid = 0;
+  const stamp = (card) => {
+    uid += 1;
+    return { ...card, uid };
+  };
+
+  // The base is not a copy from the pool any more: it is this body's floor, and it is marked so stats.js
+  // leaves it out of the additions.
+  const baseCard = stamp({ ...base, base: true });
+  const hand = [baseCard];
+  const pile = shuffled(cards, seed).map(stamp);
+  const capacity = 1 + Math.max(0, Math.floor(handSize));
+  let active = false;
+  let clock = 0;
+  let drawn = 0;
+  let discarded = 0;
+
+  const wait = () => Math.max(0.5, Number(typeof drawSeconds === 'function' ? drawSeconds() : drawSeconds));
+
+  function full() {
+    return hand.length >= capacity;
+  }
+
+  // One card off the top of the pile into the hand. Returns it, or null when there is nothing to draw.
+  function draw() {
+    if (full() || !pile.length) return null;
+    const card = pile.shift();
+    hand.push(card);
+    drawn += 1;
+    return card;
+  }
+
+  // Joined: the clock starts. From here the first card is `drawSeconds` away — the base card stands alone at
+  // the top of a fight, and the deck catches up on it.
+  function activate() {
+    if (active) return;
+    active = true;
+    clock = 0;
+  }
+
+  // `dt` seconds. Runs the clock only while the fight is on and there is room in the hand.
+  function tick(dt) {
+    if (!active || full() || !pile.length) return null;
+    clock += Math.max(0, Number(dt) || 0);
+    let last = null;
+    // A while loop, not an if: a long frame (or a harness stepping 60 ticks at once) still draws what it owes.
+    while (clock >= wait() && !full() && pile.length) {
+      clock -= wait();
+      last = draw();
+    }
+    return last;
+  }
+
+  // Hand full and cards left under it: the player has to put one back before another can come up.
+  function needsDiscard() {
+    return active && full() && pile.length > 0;
+  }
+
+  // A card from the hand back under the deck — the bottom, so it is the last one drawn again — which also
+  // starts the wait over. The base card (index 0) cannot be put back.
+  function discard(index) {
+    const at = Math.floor(Number(index));
+    if (!Number.isFinite(at) || at <= 0 || at >= hand.length) return null;
+    const [card] = hand.splice(at, 1);
+    pile.push(card);
+    discarded += 1;
+    clock = 0;
+    return card;
+  }
+
+  return {
+    get base() {
+      return baseCard;
+    },
+    hand,
+    get pile() {
+      return pile;
+    },
+    get capacity() {
+      return capacity;
+    },
+    get active() {
+      return active;
+    },
+    get drawn() {
+      return drawn;
+    },
+    get discarded() {
+      return discarded;
+    },
+    // Seconds until the next card, and the whole wait it is measured against.
+    get countdown() {
+      return active && !full() && pile.length ? Math.max(0, wait() - clock) : 0;
+    },
+    get wait() {
+      return wait();
+    },
+    full,
+    needsDiscard,
+    draw,
+    discard,
+    activate,
+    tick,
+  };
+}

@@ -1,5 +1,6 @@
 // Entry: room, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
 
+import * as THREE from 'three';
 import { CFG, PALETTE } from './config.js';
 import { createStage } from './core/stage.js';
 import { createDevices } from './core/devices.js';
@@ -34,6 +35,7 @@ import { createHero } from './characters/hero.js';
 import { createDamageNumbers } from './vfx/damageNumbers.js';
 import { createSlashes } from './vfx/slash.js';
 import { createDust } from './vfx/dust.js';
+import { createGroundForce } from './vfx/groundForce.js';
 import { createDashTrail } from './vfx/dashTrail.js';
 import { createBladeTrail } from './vfx/bladeTrail.js';
 import { smokeStir, stirWalk, stirSlash } from './render/smokeStir.js';
@@ -44,6 +46,12 @@ import { restore } from './core/settings.js';
 import { createTimeControl, DEBUG_TICK } from './debug/timeControl.js';
 import { createFeelMeters } from './debug/feelMeters.js';
 import { createFeelOverlay } from './debug/feelOverlay.js';
+import { createBattle } from './game/battle.js';
+import { createShrineMenu } from './ui/shrineMenu.js';
+import { createCardHud } from './ui/cardHud.js';
+import { createNameplates } from './ui/nameplates.js';
+import { edgeRadius } from './world/hub/groundShape.js';
+import { cardById } from './cards/pool.js';
 
 restore();
 
@@ -86,6 +94,9 @@ const creeps = createCreeps(stage.scene, {
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);
 const dust = createDust(stage.scene);
+// The ground's answer to a blow (vfx/groundForce.js): one ring of force in the turf wherever an impact
+// lands — blades bent away, smoke shoved out, a breath of dust. Every impact below goes through it.
+const groundForce = createGroundForce({ grass, dust, groundAt: (x, z) => (worlds ? worlds.groundAt(x, z) : 0) });
 const hitboxes = createHitboxView(stage.scene);
 const hitstop = createHitstop();
 const shake = createShake();
@@ -93,7 +104,7 @@ const kick = createKick();
 const punch = createPunch();
 const shakeAndKick = kick.offset.clone();
 const devices = createDevices(stage.renderer.domElement);
-const resolver = createResolver({ hitstop, shake, punch, numbers });
+const resolver = createResolver({ hitstop, shake, punch, numbers, onGround: (impact) => groundForce.at(impact) });
 const clock = createClock();
 // The simulation runs in fixed 60 Hz ticks whatever the screen's rate; the frame draws between them.
 const fixed = createFixedStep();
@@ -106,13 +117,24 @@ const landHit = (payload) => {
   resolver.hit(payload);
 };
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
-const follow = createFollowCamera(cameras);
+// The summit's own outline, so the frame is never walked out over the lip (camera/clamp.js).
+const groundRing = (theta) => edgeRadius(theta);
+const follow = createFollowCamera(cameras, { ring: groundRing });
 const targetsNow = () => [...dummies.list, ...creeps.targets()];
 const lab = createLab({ cameras, freefly, dummies, post, rooms, stage });
 // Console handle for checks and scripted views: `mapctrl.freefly.place({ x, y, z }, yaw, pitch)`.
-window.mapctrl = { CFG, freefly, stage, cameras, post, creeps, grass, smoke: smokeStir() };
+window.mapctrl = { CFG, freefly, stage, cameras, post, creeps, grass, groundForce, smoke: smokeStir() };
 const hud = createHud({ capture: () => post.capture() });
 const fpsMeter = createFpsMeter();
+
+// The cards: a body's pools and pace, and the deck that moves them. It is armed at the shrine and starts its
+// clock when something turns on the hero; until then every one of these answers 1 and the fight is exactly
+// what it was before there were cards.
+let battle = null;
+const heroMods = {
+  attack: () => battle?.attackScale() ?? 1,
+  pace: () => battle?.paceScale() ?? 1,
+};
 
 const players = CFG.players.map((entry, index) => {
   const color = index === 0 ? PALETTE.reserved.p1 : PALETTE.reserved.p2;
@@ -153,6 +175,10 @@ const players = CFG.players.map((entry, index) => {
     world,
     color,
     onHit: landHit,
+    onGround: (impact) => groundForce.at(impact),
+    // A blow that got past the guard comes off the pools (game/battle.js), which answer with DEF and armour.
+    onHurt: (hurt) => battle?.hurt(hurt.damage),
+    mods: heroMods,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;
       // Where the body lands: the move's step still to come, along its angle. A cut that carries the body
@@ -233,6 +259,59 @@ window.mapctrl.players = players;
 window.mapctrl.dummies = dummies;
 lab.feel({ time: timeControl, meters: feel, players });
 
+// ---- the shrine, the deck, and the fight's HUD -------------------------------------------------------
+//
+// Walking up to the shrine and pressing E opens the card screen: the camera eases to the station the shrine
+// itself gives out, the body stops taking input, and what comes back is a deck. The deck is the only thing the
+// fight needs to know about cards: game/battle.js turns it into the two pools, the pace and the damage behind
+// every cut, and starts its clock the moment a Creep comes for the hero.
+battle = createBattle({ creeps });
+// The deck as it was built last: the screen opens on it, so a rebuild between rounds is a matter of changing
+// two cards rather than picking twenty again.
+let lastDeck = null;
+const shrineMenu = createShrineMenu({
+  onBegin: ({ base, cardIds }) => {
+    const cards = cardIds.map((id) => cardById(id)).filter(Boolean);
+    lastDeck = { base, cardIds: cardIds.slice() };
+    battle.arm({ base: cardById(base.id), cards });
+    cardHud.reset();
+    // The clock does not start here. It starts when something comes for the hero: until then the hand is the
+    // base card alone, and the deck waits face down.
+    suspend();
+  },
+  onClose: () => suspend(),
+});
+const cardHud = createCardHud({ battle });
+// The two pools are not on the HUD: they float over the bodies that own them — the hero's base sigil and its
+// two bars, and every Creep's health — projected from the world each frame (ui/nameplates.js).
+const nameplates = createNameplates();
+// Where the shrine's camera stands while the screen is open, and how far it has eased toward it (0 to 1).
+let shrineShot = 0;
+const shrineStation = { position: null, target: null };
+// The nearest shrine's answer: whether the body is standing in front of it, close enough to be offered.
+let atShrine = false;
+
+function shrineNow() {
+  return rooms.hub?.altar ?? null;
+}
+
+function openShrine() {
+  const altar = shrineNow();
+  if (!altar) return false;
+  shrineMenu.open(lastDeck);
+  suspend();
+  return true;
+}
+
+function closeShrine() {
+  shrineMenu.close();
+  suspend();
+}
+
+window.mapctrl.battle = battle;
+window.mapctrl.shrine = shrineMenu;
+window.mapctrl.cardHud = cardHud;
+window.mapctrl.nameplates = nameplates;
 // A body moving through the ground smoke (render/smokeStir.js stirWalk); a roll is just a faster walk
 // and parts the smoke harder. The body's motion is read from where it went this frame, not its velocity,
 // because a roll moves the body without one.
@@ -257,17 +336,31 @@ function stirEnemies(bodies, dt) {
   }
 }
 
+// Free flight, the shrine screen and a card being read all take the hero's hands away: no swinging at a menu.
 function suspend() {
-  for (const player of players) player.control.suspended = freefly.active;
+  const held = freefly.active || shrineMenu.visible || cardHud.viewing;
+  for (const player of players) player.control.suspended = held;
 }
 
 window.addEventListener('keydown', (event) => {
   if (event.target.closest?.('input, textarea, select')) return;
+  // A card held up is closed before anything else it might sit behind.
+  if (event.code === 'Escape' && cardHud.viewing) {
+    cardHud.closeView();
+    suspend();
+    return;
+  }
   if (event.code === 'KeyF' && !event.metaKey && !event.ctrlKey && !event.altKey) {
     freefly.toggle();
     suspend();
     lab.syncFly();
   }
+  // The shrine: E opens the card screen when the body is standing in front of it, Escape backs out of it.
+  if (event.code === 'KeyE' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (shrineMenu.visible) closeShrine();
+    else if (atShrine) openShrine();
+  }
+  if (event.code === 'Escape' && shrineMenu.visible) closeShrine();
 });
 
 // One frame: whole 60 Hz ticks of simulation (core/fixedStep.js), unless the debug time control is holding
@@ -284,8 +377,28 @@ stage.start(() => {
   runFrame(dt, real);
 });
 
+// Each frame is drawn at the screen's own rate, so the picture is as smooth as the display. The stutter
+// that sells an impact is the simulation's: hitstop freezes the bodies (core/hitstop.js, core/bodyTime.js)
+// while the camera shake, flash and blade trail keep running over the frozen pose.
+
 // `dt` is the frame's game time (null while held with no step queued), `real` the clock's own.
+let wasReading = false;
 function runFrame(dt, real) {
+  // A card held up holds the fight: no tick runs while it is read, so reading costs nothing on the draw clock.
+  // The frame is still drawn, so the card leans and the shrine behind it keeps its light.
+  if (cardHud.viewing) {
+    wasReading = true;
+    suspend();
+    cameras.sync();
+    present(0, real);
+    return;
+  }
+  // The click that closed the card is not a swing: the held buttons are read once, and spent, on the way out.
+  if (wasReading) {
+    wasReading = false;
+    devices.update();
+  }
+  suspend();
   let alpha = 1;
   if (dt === null) cameras.sync();
   else if (timeControl.paused) simulate(SIM_DT);
@@ -296,6 +409,42 @@ function runFrame(dt, real) {
   }
   if (CFG.feel?.interpolate !== false) for (const player of players) player.hero.interpolate(alpha);
   present(dt ?? 0, dt === null ? real : dt);
+}
+
+// Every body with a pool, as the plates over it: the hero — its base card's sigil and the two pools, once a deck
+// is armed — and every living Creep. A hero with no deck has nothing to show, which is right: the bars are what
+// the cards build.
+function bodyPlates() {
+  const plates = [];
+  const lead = players[0].hero.state;
+  if (battle?.armed && battle.stats) {
+    const live = battle.vitals;
+    plates.push({
+      id: 'hero',
+      kind: 'hero',
+      suit: battle.base?.suit,
+      name: battle.base?.name,
+      position: lead.position,
+      height: Number(CFG.vagrant.height ?? 2.3),
+      health: live.health,
+      maxHealth: live.maxHealth,
+      armor: live.armor,
+      maxArmor: live.maxArmor,
+    });
+  }
+  for (const [i, creep] of creeps.list.entries()) {
+    plates.push({
+      id: `creep-${i}`,
+      kind: 'foe',
+      name: 'Creep',
+      position: creep.position,
+      height: creep.height,
+      health: creep.health,
+      maxHealth: Number(CFG.creep.health ?? 40),
+      alive: creep.alive,
+    });
+  }
+  return plates;
 }
 
 // Every body with its own clock, so each one's hitstop runs down at the top of the tick.
@@ -334,6 +483,9 @@ function simulate(tickDt) {
   const enemyBodies = creeps.bodies();
   grass.bodies(enemyBodies);
   stirEnemies(enemyBodies, dt);
+  // The deck's clock runs on the tick's own seconds, not the world's: a finisher's slow-down is the bodies
+  // pausing, and a card coming up must not wait on it.
+  battle?.tick(tickDt);
   numbers.update(dt, cameras.active());
   slashes.update(dt);
   dust.update(dt);
@@ -362,6 +514,27 @@ function placeCamera(dt, flyDt) {
   if (!flying) {
     if (wasFlying) follow.reset();
     follow.update(dt, players[0].hero.view ?? lead.position, lead.facing, shakeAndKick);
+  }
+
+  // Is the body standing in front of the shrine? That is the whole condition for being offered it — no key,
+  // no region, no trigger box: the piece knows where its own door is and how far out it counts.
+  const altar = shrineNow();
+  atShrine = Boolean(altar) && !flying && altar.offers(lead.position);
+
+  // The shrine's station. While the card screen is open the camera steps out of the follow frame and stands in
+  // front of the shrine looking up at it, then eases back behind the hero when the screen closes. The blend is
+  // on real time, so it reads at any frame rate.
+  const want = shrineMenu.visible && altar ? 1 : 0;
+  shrineShot += (want - shrineShot) * Math.min(1, Math.max(0, dt) * 7);
+  if (Math.abs(want - shrineShot) < 0.002) shrineShot = want;
+  if (shrineShot > 0.002 && altar && !flying) {
+    // Smoothstep, so the camera leaves and arrives without a kick at either end.
+    const t = shrineShot * shrineShot * (3 - 2 * shrineShot);
+    const stationPos = altar.station.position;
+    const stationAt = altar.station.target;
+    const position = cameras.active().position.clone().lerp(new THREE.Vector3(stationPos.x, stationPos.y, stationPos.z), t);
+    const target = follow.target.clone().lerp(new THREE.Vector3(stationAt.x, stationAt.y, stationAt.z), t);
+    cameras.place(position, target);
   }
 }
 
@@ -414,4 +587,11 @@ function present(dt, flyDt) {
     calls: post.calls,
   });
   feelOverlay.update();
+  // The fight's own HUD: the two pools, the hand, the deck and the wait to the next card. It is drawn from
+  // the simulation's state, so it says the same thing at any frame rate.
+  cardHud.update();
+  // The bars over the bodies, from the camera that has just been placed: the base card's sigil and the two
+  // pools over the hero, and a Creep's health over the Creep.
+  nameplates.update(cameras.active(), bodyPlates());
+  cardHud.prompt(atShrine && !shrineMenu.visible ? 'E — the shrine' : null);
 }

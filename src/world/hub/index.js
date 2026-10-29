@@ -22,6 +22,7 @@ import { withKitInstances } from './models.js';
 import { createFlowers } from './flowers.js';
 import { createRockCluster, createRockMaterial, mergeRockGeometries } from './rocks.js';
 import { createShrine } from './shrine.js';
+import { createAltar } from './altar.js';
 // The prototype's own trees, bushes and leaves, ported rather than imitated: the trunk and limb skeleton,
 // the camera-facing sprig cards with locked roll, the leaf atlas and normal map, the litter and the fall are
 // all the lab's code, running in this project. Their wind uniforms are fed from the room's field in
@@ -75,7 +76,7 @@ export function createHub({ scene = null } = {}) {
       groundHeight,
     });
     group.add(built.plants.group);
-    colliders = [...built.plants.boxes, ...built.shrine.boxes];
+    colliders = [...built.plants.boxes, ...built.shrine.boxes, ...(built.altar?.boxes ?? [])];
   }
 
   // A colour change: the turf and the plants, nothing else. The rock and the path stay.
@@ -199,9 +200,16 @@ export function createHub({ scene = null } = {}) {
     group.add(shrine.group);
     parts.path = shrine.stats;
 
+    // 5b. The deck's shrine: the great slate mass the card menu is opened at, standing on its own bare court
+    // on the west side of the summit and facing the middle. One more piece of the hub's stone, with the hub's
+    // own collision, its fires and the camera station its menu looks at it from.
+    const altar = CFG.altar?.enabled === false ? null : createAltar();
+    if (altar) group.add(altar.group);
+    parts.altar = altar?.stats ?? { triangles: 0, height: 0 };
+
     // 6. The plants: hero trees, bushes, litter and the fall — the part the colours paint, so it is its own
     // group and can be rebuilt alone.
-    built = { ground, cliff, flowers, shrine, rockMaterial, treeMaterials, bushMaterials, plants: null };
+    built = { ground, cliff, flowers, shrine, altar, rockMaterial, treeMaterials, bushMaterials, plants: null };
     buildPlants();
     parts.trees = built.plants.stats.trees;
     parts.bushes = built.plants.stats.bushes;
@@ -230,6 +238,11 @@ export function createHub({ scene = null } = {}) {
     get stats() {
       return group.userData.stats ?? {};
     },
+    // The deck's shrine, once it has been built: the screen the card menu is opened at asks it for the
+    // station the camera stands on and for how close a body has to be for it to offer itself.
+    get altar() {
+      return built?.altar ?? null;
+    },
     heightAt,
     edgeRadius,
     // The ground is the summit's own surface: anything that stands outside the room asks this.
@@ -242,6 +255,7 @@ export function createHub({ scene = null } = {}) {
       syncHubWind(dt);
       built?.ground.sync();
       built?.plants?.falling.update(dt);
+      built?.altar?.update?.(dt);
       if (built?.flowers) built.flowers.group.visible = Boolean(CFG.hub?.flowers?.enabled);
       const now = performance.now();
       const structure = structureSignature();

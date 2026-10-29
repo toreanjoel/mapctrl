@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 19;
+export const SETTINGS_VERSION = 20;
 const MIGRATIONS = [
   {
     version: 2,
@@ -86,6 +86,9 @@ const MIGRATIONS = [
   { version: 18, reset: ['combat.allow.heavy', 'combat.allow.kick'] },
   // The backhand, the kick and the lunge are gone: the combo is three cuts, each flowing out of the last.
   { version: 19, reset: ['moves.vagrant.light1', 'combat.openers', 'combat.allow', 'input.bufferTicks', 'vfx.bladeTrail.skip'] },
+  // The body no longer snaps to the cursor: it turns to it, after a delay and inside a cone it needs its
+  // feet to leave. `vagrant.aimTurn` is gone (adopt() drops it) and `aim.turn` holds the whole turn.
+  { version: 20, reset: ['aim.turn'] },
 ];
 
 function forget(saved, path) {

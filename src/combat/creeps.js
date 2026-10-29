@@ -218,7 +218,14 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] }
     const d = Math.hypot(dx, dz) || 1;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - creep.facing), Math.cos(Math.atan2(dx, dz) - creep.facing)));
     if (d > config.reach + (hero.radius ?? 0.5) || off > 1.2) return;
-    hero.takeHit({ dirX: dx / d, dirZ: dz / d, knockback: Number(CFG.combat.playerHit?.knockback ?? 0.8) });
+    hero.takeHit({
+      dirX: dx / d,
+      dirZ: dz / d,
+      knockback: Number(CFG.combat.playerHit?.knockback ?? 0.8),
+      // What the swing is worth before the body's own guard: the deck's armour and DEF are answered in
+      // game/battle.js, which is the only thing that knows what a card is.
+      damage: Number(config.damage ?? 9),
+    });
   }
 
   // `heroes` are the bodies a Creep can go after (each with a position, and takeHit to be struck). `dt` is

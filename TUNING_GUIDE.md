@@ -55,18 +55,55 @@ To regenerate `presets/feel/snappy.json` and `original.json` after you change a 
 | Knockback (ticks) | How long the shove takes, eased out |
 | Squash amount / ticks | The size of the pop on the hit tick, and how long it takes to settle |
 
+### Feel · ground force
+
+Every impact puts one ring of force into the turf where it lands — a cut landing on an enemy, a blow landing
+on you, that blow stopped on the guard, a body going down. The blades inside the ring bend away from the point
+and spring back, the ground smoke is shoved out along it, and a little dust comes up off the grass. The ring
+runs on the world's clock, so it opens while the two bodies are frozen in hitstop. The same gust field bends
+the trees and bushes, so canopies answer a body dropping in the grass too.
+
+| Control | What it does | Default |
+|---|---|---|
+| Ground answers blows | The whole effect on or off | on |
+| Force × | Multiplies every kind of impact at once | 1 |
+| Ring reach × / radius (m) | How far the ring reaches, before the weight opens it a little further (a heavy impact reaches about half again as far as a light cut) | 1 / 2.6 |
+| Grass bend | How far the blade tips bend at force 1 (the gust's own pulse springs them back) | 0.55 |
+| Smoke shove | The share of the ground smoke's own shove a ring is given: a light cut carries the smoke about 10 cm at 1 m out, a body going down about 0.5 m | 0.7 |
+| Dust puffs | How many puffs come up at force 1, on the ring's inner edge, drifting outward | 2 |
+| Force · cut landing / heavy cut | A light cut, and the finisher and the string's release | 0.85 / 1.7 |
+| Force · blow on you | An enemy's swing landing on the hero | 1.0 |
+| Force · blow blocked | The same swing stopped on the guard: the highest of the three, because a stopped blade's force all goes into the turf | 1.3 |
+| Force · body going down | The blow that kills a Creep. The heaviest ring in the fight | 2.2 |
+
+Force also sets the second, wider ring a heavy impact pushes (`ground.wide`, as `[radius ×, force ×]`): at
+1.55 × the radius and 0.45 × the bend, the thump running out through the field.
+
 ### Feel · overlays
 
 These are the meters with the input buffer (bottom left), the hitbox arc, and the hurtbox rings. A ring
 turns cyan while the hero can't be hit. **P** pauses, **.** steps one tick, and `Feel meters` has buttons
 for the same.
 
+### Feel · turning
+
+| Control | What it does | Default |
+|---|---|---|
+| Turn rate (°/s) | Top speed of the body's turn to the cursor. 0 snaps to it on the tick, as it used to | 900 |
+| Deadzone (°) | The aim has to be this far off the facing before a turn starts at all; inside it a turn already running still finishes | 6 |
+| Delay (ms) | How long the aim has to hold outside the deadzone before the body starts | 50 |
+| Ease in and out (s) | The turn leans up to the rate and settles into the aim over this | 0.05 |
+| Free cone standing (°) | Standing still, the body turns at most this far either way from where its feet are planted; past that it has to move, and running turns it all the way round | 150 |
+
+The turn is `aim.turn` (`core/turn.js`) and it travels in the feel presets, so **B** on the Original preset
+gives the snap back. An attack still takes the facing at once: the cut goes where the cursor is. The feel
+meters' turn reading (bottom left) is the delay plus the turn in milliseconds, so this is visible as it plays.
+
 ### Feel · Vagrant movement
 
 | Control | What it does | Default |
 |---|---|---|
 | Face the cursor | Off, the body faces where it runs, and only an attack turns it | on |
-| Aim turn (°/s) | How fast the body turns to the cursor. 0 snaps to it on the tick | 0 |
 | Run turn (rad/s) | How fast the body turns to its run when it isn't facing the cursor | 30 |
 | Accelerate / Stop (s) | Time to full speed and to a stop | 0.07 / 0.06 |
 | Sprint accelerate (s) | The sprint's own ramp | 0.10 |
@@ -162,6 +199,43 @@ Not in the panel; in `src/config.js`.
 |---|---|---|
 | `vfx.bladeTrail` | The ribbon the blade sweeps through a cut's active frames and its first `follow` ticks of recovery, from `from` of the blade to the tip, each sample lasting `life` s. Swung round the chest between ticks so a one-tick strike still reads as an arc. Hangs through hitstop. `skip` lists moves with no blade (the kick) | on, 0.14 s, 5 ticks |
 | `vagrant.model.plant` | Body speeds (m/s) between which a cut stops taking its own legs and hips (stance, the hips' turn into the swing) and leaves the legs running | 1.2 – 3 |
+
+## The deck, the shrine and the edge of the summit
+
+None of this is on the tuning panel yet: it is in `src/config.js`, in three blocks.
+
+| Setting | What it does | Default |
+|---|---|---|
+| `cards.handSize` | Cards held *besides* the base card, so a full hand is the base plus this | 3 |
+| `cards.drawSeconds` | Seconds between draws once the fight is joined. Putting a card back restarts it | 30 |
+| `cards.deckSize` | How many of the pool a deck is built from; the shrine screen insists on exactly this | 20 |
+| `cards.seed` | The shuffle. Same base, same cards, same seed is the same deck | 7 |
+| `altar.x` / `altar.z` | Where the shrine stands on the summit — the open field at the bottom right, clear of the tree line | 7.0, 3.0 |
+| `altar.yaw` | Which way the figure looks; left off, it faces the middle of the summit | atan2(−x, −z) |
+| `altar.clearance` | The open ring past the plinth's edge that nothing standing keeps: no bush, boulder, slab or tombstone. Grass is not held back by it | 4.4 |
+| `altar.scale` | The figure's own multiplier: `island-kit/glb/statue.glb` is 2.6 m tall, so 4.6 is twelve, plinth and all | 4.6 |
+| `altar.stationDistance` | How far out in front the menu's camera stands to look at it | 16 |
+| `altar.reach` | How close a body has to be for the shrine to offer itself | 7 |
+| `altar.glow` | The ring of light at the robe's hem | `#f0a850` |
+
+The figure's plinth is `0.36 · scale + 0.55` metres across, and that one number is what the rest of the
+summit reads: `layout.js`'s `altarSpot()` holds the ground level over it, keeps every bush, rock, slab and
+marker out of the plinth *and* out of the `clearance` ring beyond it — so the figure stands alone in grass
+rather than in a clump of bushes — and gives the blade layer a bare patch exactly the plinth's size, so the
+grass stands right against the stone instead of a clearing being cut round it. Move the shrine and all of
+that follows.
+| `camera.edgeHold.inset` | Metres of slack on top of the frame's own reach, keeping the lip out of shot | 0.6 |
+| `camera.edgeHold.enabled` | Off, the camera follows a body over the edge again and the lip comes into frame | true |
+
+The pools answer a blow in this order: the Creep's swing (`CFG.creep.damage`, 11) less the deck's `def`,
+then armour, then health. `cards/pool.js` is the shelf — thirty cards, four base cards — and every card in
+it carries at least one minus, which `node .nullrouter/tools/cards-check.mjs` holds it to.
+
+What a card is worth is summed in `cards/stats.js` as three lines — the base card's `from`, the hand's `add`
+and the `total` the fight plays — so a card's numbers are edited in `cards/pool.js` and nowhere else. The
+base cards' own lines (`stats: { hp, atk, speed, def, armor }`) are the floor of every run: `speed` is a
+multiplier on the vagrant's paces, `atk` is in the same units the moves were authored at (10 is ×1.00 on
+every cut), and `def` is taken off each blow before either pool.
 
 ## Adding a character
 

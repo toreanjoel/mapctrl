@@ -16,6 +16,7 @@ import { turnToward, angleDelta } from '../core/math.js';
 import { resolveCollision } from '../world/collide.js';
 import { createMoveRunner } from '../combat/moves.js';
 import { createBodyTime } from '../core/bodyTime.js';
+import { createTurn } from '../core/turn.js';
 import { createFlash } from '../vfx/flash.js';
 
 const LIGHTS = new Set(['light1', 'light3', 'light4']);
@@ -48,7 +49,7 @@ function magnetTarget(position, angle, magnet, targets) {
   return best;
 }
 
-export function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
+export function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null }) {
   const state = {
     position: new THREE.Vector3(rig.position.x, 0, rig.position.z),
     velocity: new THREE.Vector3(),
@@ -82,6 +83,8 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
   const time = createBodyTime();
+  // The turn toward the aim: a delay and a rate rather than a snap (core/turn.js).
+  const turn = createTurn();
   // A shove the body is carrying out (from a hit), in metres left and ticks left.
   const knock = { x: 0, z: 0, ticks: 0, total: 1, phasing: false };
 
@@ -133,6 +136,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     get invulnerable() {
       return state.invulnerable;
     },
+    // What the deck puts behind a blow (cards/stats.js): 1 is the moves as they were authored. The resolver
+    // multiplies every hit event's damage by it, so a card drawn mid-fight is felt on the next cut.
+    get attack() {
+      return Number(mods?.attack?.() ?? 1);
+    },
     // `phasing` true passes through every body; 'enemies' (the roll) through the enemies only.
     push(dx, dz, phasing) {
       state.position.x += dx;
@@ -141,7 +149,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     },
     // An enemy's blade. A roll's invulnerable ticks take it whole; otherwise the body flashes, freezes,
     // drops what it was doing and is shoved along the blow once its hitstop ends.
-    takeHit({ dirX = 0, dirZ = 0, knockback = 0 }) {
+    takeHit({ dirX = 0, dirZ = 0, knockback = 0, damage = 0 }) {
       if (state.invulnerable) {
         state.dodged += 1;
         return { dodged: true };
@@ -156,6 +164,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
         time.hold(Number(guard.hitstop ?? 4) * Number(CFG.combat.hitstopScale ?? 1));
         const metres = Number(guard.push ?? 0.3) * Number(CFG.combat.knockbackScale ?? 1);
         Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
+        // A stopped blow goes somewhere: the blade does not move, so the ground under the feet takes it. It is
+        // the heaviest of the three answers for that reason (CFG.ground.force.block).
+        onGround?.({ x: state.position.x, z: state.position.z, kind: 'block' });
+        // A stopped blow costs the pools nothing: the guard is what armour is instead of.
+        onHurt?.({ damage: 0, blocked: true });
         return { dodged: false, blocked: true };
       }
       const hit = CFG.combat.playerHit ?? {};
@@ -164,8 +177,12 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
       time.hold(Number(hit.hitstop ?? 6) * Number(CFG.combat.hitstopScale ?? 1));
       const metres = Number(knockback || hit.knockback || 0) * Number(CFG.combat.knockbackScale ?? 1);
       Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
+      // The blow lands on the body, so the turf it is standing on takes the shove as well.
+      onGround?.({ x: state.position.x, z: state.position.z, kind: 'hurt' });
       if (runner.def && runner.def.id !== 'roll') runner.stop();
       stun = 8;
+      // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it.
+      onHurt?.({ damage: Number(damage) || 0, blocked: false });
       return { dodged: false };
     },
   };
@@ -334,9 +351,12 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
 
   // The pace the body runs at: the rigged model's own, when it has them — the ground speed its run and
   // sprint clips were made at, so the feet keep to the ground — and the panel's otherwise.
+  // The cards' own hand on it: a deck can make a body quicker or slower (cards/stats.js), and the model's own
+  // paces are scaled with it rather than replaced, so the feet stay on the ground they were made for.
+  const modPace = () => Math.max(0.1, Number(mods?.pace?.() ?? 1));
   const paceOf = (sprint) => (sprint
-    ? rig.userData.paces?.run ?? stats.runSpeed
-    : rig.userData.paces?.walk ?? stats.walkSpeed);
+    ? (rig.userData.paces?.run ?? stats.runSpeed) * modPace()
+    : (rig.userData.paces?.walk ?? stats.walkSpeed) * modPace());
 
   // The share of the pace the body keeps running `rel` radians off its facing: 1 forward, strafeSpeed side
   // on, backSpeed backwards, blended on the angle between.
@@ -381,16 +401,18 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     resolveCollision(state.position, stats.radius, carrying ? world.solid ?? world.obstacles : world.obstacles);
   }
 
-  // Where the body faces when no move holds it: the cursor (snapped, or at aimTurn degrees a second), the
-  // run while sprinting if sprintFacing says so, and the run when there is no cursor or stick.
+  // Where the body faces when no move holds it: the cursor, through the aim's turn (a delay, a rate and a
+  // cone the feet have to move out of, core/turn.js), or the run while sprinting if sprintFacing says so,
+  // and the run when there is no cursor or stick.
   function face(dt, input, aim, faceAngle, wishAngle) {
+    const moving = wishAngle !== null;
     state.facingGoal = null;
-    const sprinting = input.sprint && wishAngle !== null && stats.sprintFacing === 'move';
+    const sprinting = input.sprint && moving && stats.sprintFacing === 'move';
     if (CFG.aim.faceCursor && faceAngle !== null && aim.mode !== 'move' && !sprinting) {
       state.facingGoal = faceAngle;
-      const rate = Number(stats.aimTurn ?? 0) * HERO_DEG;
-      state.facing = rate > 0 ? turnToward(state.facing, faceAngle, rate * dt) : faceAngle;
-    } else if (wishAngle !== null) {
+      state.facing = turn.toward(state.facing, faceAngle, dt, CFG.aim.turn, moving);
+    } else if (moving) {
+      // The run's own turn is the feet's: the body is going that way, so it goes round at turnRate.
       state.facingGoal = wishAngle;
       state.facing = turnToward(state.facing, wishAngle, stats.turnRate * dt);
     }
@@ -446,8 +468,12 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
       const index = runner.phase === 'startup' ? 0 : runner.phase === 'active' ? 1 : 2;
       const share = Array.isArray(def.steer) ? Number(def.steer[index] ?? 0) : CFG.combat.attackMove;
       if (!rolling) steer(dt, input, share * CFG.combat.attackMove);
-      // The move holds the facing it was aimed at; the roll faces where it rolls.
+      // The move holds the facing it was aimed at; the roll faces where it rolls. The aim's turn rests
+      // behind it, planted where the move puts the feet, so coming out of a cut does not spend a delay
+      // already run.
       state.facing = runner.def ? runner.angle : state.facing;
+      turn.planted = state.facing;
+      turn.forget();
       if (!runner.def) face(dt, input, aim, faceAngle, wishAngle);
     } else {
       const guardPace = 1 - (1 - Number(stats.block?.move ?? 0.45)) * state.guard;
@@ -483,11 +509,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     // moving the rig the other way round the same circle.
     // A rigged body that carries its own roll clip tumbles in the clip instead (characters/vagrantModel.js).
     const hip = 0.55;
-    const turn = state.roll > 0 && !rig.userData.ownsRoll ? Math.PI * 2 * (1 - (1 - state.roll) * (1 - state.roll)) : 0;
-    rig.rotation.x = turn;
-    if (turn) {
-      const lift = hip - hip * Math.cos(turn);
-      const ahead = -hip * Math.sin(turn);
+    const tumble = state.roll > 0 && !rig.userData.ownsRoll ? Math.PI * 2 * (1 - (1 - state.roll) * (1 - state.roll)) : 0;
+    rig.rotation.x = tumble;
+    if (tumble) {
+      const lift = hip - hip * Math.cos(tumble);
+      const ahead = -hip * Math.sin(tumble);
       rig.position.x += Math.sin(state.facing) * ahead;
       rig.position.z += Math.cos(state.facing) * ahead;
       rig.position.y += lift;
@@ -546,6 +572,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     update,
     owner,
     time,
+    turn,
     settle,
     interpolate,
     view,

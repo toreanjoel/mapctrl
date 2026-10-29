@@ -10,12 +10,12 @@ import { cloneValue, getPath } from '../core/patch.js';
 // The branches a feel preset carries: every move, every character's movement and reaction, the input
 // buffers, the hit feedback and the combat scales. Nothing of the look.
 export const FEEL_PATHS = [
-  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'vagrant.aimTurn',
+  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'aim.turn',
   'vagrant.strafeSpeed', 'vagrant.backSpeed', 'vagrant.sprintFacing', 'vagrant.twist', 'vagrant.roll',
   'vagrant.model.runRate', 'vagrant.model.stride', 'vagrant.model.swing', 'vagrant.model.kneeSwing', 'vagrant.model.chainBlend', 'input.bufferTicks', 'aim.faceCursor',
   'combat.chainDelay', 'combat.comboWindow', 'combat.hitstopScale', 'combat.shakeScale', 'combat.knockbackScale',
   'combat.attackMove', 'combat.playerHit', 'combat.queue', 'combat.queueDepth', 'combat.rollCancels', 'combat.openers',
-  'combat.finisher', 'combat.chainOverlap', 'feel', 'creep.react', 'creep.strikeAt',
+  'combat.finisher', 'combat.chainOverlap', 'feel', 'ground', 'creep.react', 'creep.strikeAt',
 ];
 
 // The feel branches of `source` as one patch (nested objects), ready for applyPatch.
@@ -57,14 +57,14 @@ export function originalPreset() {
     move.anim = id === 'special' ? { ...oldAnim, range: [0.05, 0.9], marks: [0.25, 0.85] } : { ...oldAnim };
   }
   Object.assign(p.vagrant, {
-    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, aimTurn: 0, strafeSpeed: 1, backSpeed: 1,
+    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, strafeSpeed: 1, backSpeed: 1,
     sprintFacing: 'move',
     roll: { distance: 3.8, ticks: 43, invuln: [0, 18], attackFrom: 43, cooldown: 0.45, wishMemory: 0.2, through: false },
   });
   // The clip's own stride at the old pace.
   Object.assign(p.vagrant.model, { runRate: 1.3, swing: 1, kneeSwing: 1, chainBlend: 0 });
   p.input = { bufferTicks: { attack: 36, special: 36, dash: 9 } };
-  p.aim = { faceCursor: false };
+  p.aim = { faceCursor: false, turn: { rate: 0, deadzone: 0, delay: 0, accel: 0, freeAngle: 180 } };
   Object.assign(p.combat, { chainDelay: 10, queue: false, rollCancels: false, chainOverlap: 0 });
   // The spin as it was: no skip and no release.
   const spin = p.moves.vagrant.special;

@@ -1,0 +1,176 @@
+// The fight, as far as the cards are concerned: who is holding what, and when the next one comes up.
+//
+// It owns a deck (cards/deck.js) and a pair of pools (game/vitals.js), and it is what the rest of the game
+// asks for "how hard does this body hit" and "how fast does it run". The deck is armed at the shrine, before
+// there is a fight; the clock only starts when something turns on you — a Creep leaving its idle for the
+// chase — and from that moment the hand fills, one card every `drawSeconds`.
+//
+// Nothing else in the game needs to know a card exists: the hero reads `attackScale()` and `paceScale()`,
+// a blow that lands on the body goes through `hurt()`, and the HUD reads the hand and the two pools. That
+// keeps the card system out of the combat code entirely, which is what lets the VFX on an active card be
+// added later without touching a move.
+
+import { CFG } from '../config.js';
+import { createDeck, HAND_SIZE, DRAW_SECONDS } from '../cards/deck.js';
+import { createVitals } from './vitals.js';
+import { deriveLine, takeDamage, attackScale } from '../cards/stats.js';
+
+// How long a card or a drop of health is called out on screen, in seconds of real time.
+const EVENT_LIFE = 2.4;
+
+export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
+  const vitals = createVitals();
+  let deck = null;
+  let base = null;
+  let line = null;
+  let stats = null;
+  // Bumped every time the line is summed again, so the HUD can redraw the base card only when the hand has
+  // actually changed what the body is.
+  let rev = 0;
+  let started = false;
+  let down = false;
+  const events = [];
+
+  const cardsCfg = () => CFG.cards ?? {};
+  const handSize = () => Number(cardsCfg().handSize ?? HAND_SIZE);
+  const drawSeconds = () => Number(cardsCfg().drawSeconds ?? DRAW_SECONDS);
+
+  function announce(kind, text, amount = 0) {
+    const event = { kind, text, amount, at: performance.now() };
+    events.push(event);
+    if (events.length > 8) events.shift();
+    onEvent?.(event);
+    return event;
+  }
+
+  // The deck as it was built at the shrine: the base card, and the cards chosen out of the pool. Arming does
+  // not start the clock — that waits for something to notice you.
+  function arm({ base: chosen, cards = [], seed = Number(cardsCfg().seed ?? 1) } = {}) {
+    if (!chosen) return null;
+    base = chosen;
+    deck = createDeck({ base: chosen, cards, seed, handSize: handSize(), drawSeconds });
+    started = false;
+    down = false;
+    refresh();
+    return deck;
+  }
+
+  // What the hand adds up to right now, and the two pools that follow from it. Called on every draw and put
+  // back, and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
+  // a bigger hand cannot be used as a heal; a deck rebuilt at the shrine fills both pools.
+  function refresh(carry = false) {
+    line = deriveLine(base, deck ? deck.hand : []);
+    stats = line.total;
+    vitals.set({ hp: stats.hp, armor: stats.armor }, carry);
+    // Cutting a card that was holding health up can take the ceiling below what has already been spent. The
+    // body is left on one point rather than dropped: putting a card back is a decision, not a killing blow.
+    if (carry && !down && vitals.health <= 0) vitals.heal(1);
+    rev += 1;
+    return stats;
+  }
+
+  function aggroed() {
+    return Boolean(creeps?.list?.some((creep) => creep.alive && (creep.state === 'chase' || creep.state === 'attack')));
+  }
+
+  function start() {
+    if (!deck || started) return false;
+    started = true;
+    deck.activate();
+    announce('start', 'the deck wakes');
+    return true;
+  }
+
+  // One simulation tick. `dt` is the tick's own seconds, so the 30 s wait is 30 s whatever the frame rate.
+  function tick(dt) {
+    if (!deck || down) return;
+    if (!started && aggroed()) start();
+    if (!started) return;
+    const drawn = deck.tick(dt);
+    if (drawn) {
+      refresh(true);
+      announce('draw', drawn.name);
+    }
+    if (deck.needsDiscard()) {
+      // Said once, not every tick: the HUD reads the flag, so nothing here has to repeat itself.
+      if (events[events.length - 1]?.kind !== 'full') announce('full', 'hand full');
+    }
+  }
+
+  // A card back under the deck, and the wait starts over.
+  function discard(index) {
+    if (!deck) return null;
+    const card = deck.discard(index);
+    if (!card) return null;
+    refresh(true);
+    announce('discard', `${card.name} under the deck`);
+    return card;
+  }
+
+  // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard.
+  function hurt(amount) {
+    if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
+    const result = vitals.hurt(takeDamage(amount, stats));
+    if (result.lost > 0) announce('hurt', `-${result.lost}`, result.lost);
+    else if (result.absorbed > 0) announce('guard', `-${result.absorbed} armour`, result.absorbed);
+    if (result.dead) {
+      down = true;
+      announce('down', 'down');
+    }
+    return result;
+  }
+
+  // The whole deck put back together, for the shrine screen's next visit.
+  function reset() {
+    deck = null;
+    base = null;
+    line = null;
+    stats = null;
+    rev += 1;
+    started = false;
+    down = false;
+    events.length = 0;
+  }
+
+  return {
+    vitals,
+    arm,
+    discard,
+    hurt,
+    tick,
+    start,
+    reset,
+    get deck() {
+      return deck;
+    },
+    get base() {
+      return base;
+    },
+    // The three lines (cards/stats.js): the base card's own, what the hand adds to it, and the total the fight
+    // reads. The base card in the hand is printed from this, which is what makes a drawn card visibly land on it.
+    get line() {
+      return line;
+    },
+    get stats() {
+      return stats;
+    },
+    get rev() {
+      return rev;
+    },
+    get armed() {
+      return Boolean(deck);
+    },
+    get started() {
+      return started;
+    },
+    get down() {
+      return down;
+    },
+    get events() {
+      return events;
+    },
+    // Read by the hero every tick, so a card drawn mid-fight is felt on the next one.
+    attackScale: () => (stats ? attackScale(stats) : 1),
+    paceScale: () => (stats ? stats.speed : 1),
+  };
+}

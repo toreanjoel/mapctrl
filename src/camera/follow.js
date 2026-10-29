@@ -1,9 +1,14 @@
 // Fixed-pitch follow camera: looks north unless the lab's Yaw turns it, reads the Camera group every frame.
+//
+// It will chase a body anywhere, so the focus is held inside the ground before it is eased toward: `ring`
+// is the summit's own outline (camera/clamp.js), and a body walking on past the edge leaves the camera where
+// it is instead of pulling the lip up into the bottom of the screen.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
+import { summitClamp } from './clamp.js';
 
-export function createFollowCamera(rig) {
+export function createFollowCamera(rig, { ring = null } = {}) {
   const focus = new THREE.Vector3();
   const desired = new THREE.Vector3();
   const position = new THREE.Vector3();
@@ -32,6 +37,14 @@ export function createFollowCamera(rig) {
       cam.focusHeight + lift,
       point.z + Math.cos(facing) * cam.lookAhead,
     );
+
+    // Held inside the summit: past the edge the body keeps walking and the frame does not.
+    const hold = cam.edgeHold ?? {};
+    if (hold.enabled !== false) {
+      const at = summitClamp(desired.x, desired.z, cam, ring, Number(hold.inset ?? 0.6));
+      desired.x = at.x;
+      desired.z = at.z;
+    }
 
     if (!primed) {
       target.copy(desired);

@@ -63,6 +63,11 @@ export function createRooms(scene, renderer) {
     get templates() {
       return templates;
     },
+    // The summit itself, once the kit room has built it (world/hub/index.js). The deck's shrine is a piece of
+    // it, so whoever wants to walk a body up to it asks here. Null until the kit is in.
+    get hub() {
+      return mode === 'kit' && kit ? kit.hub : null;
+    },
     // Once a frame: the kit room has nothing to turn now that the gates are gone, but the hook stays so
     // a room that does can be dropped in without the caller changing.
     update(dt) {

@@ -285,7 +285,11 @@ function placeMarkers() {
   const route = pathRoute();
   const s = shrineSettings();
   const spots = [];
-  const ok = (x, z) => heightAt(x, z) !== null && pavedDepth(x, z) < -0.7 && !spots.some((p) => Math.hypot(p.x - x, p.z - z) < 1.5);
+  const ok = (x, z) =>
+    heightAt(x, z) !== null &&
+    pavedDepth(x, z) < -0.7 &&
+    !spots.some((p) => Math.hypot(p.x - x, p.z - z) < 1.5) &&
+    !insideAltar(x, z);
   let guard = 0;
   // Along the path: every ~2.6 m of route, alternating sides, set 0.9–1.8 m off the paving's edge.
   for (let i = 4; i < route.length - 4 && spots.length < count * 0.6 && guard < 400; i += 6 + Math.floor(rand.between(0, 3))) {
@@ -319,6 +323,24 @@ export function statueSpot() {
   return { x: Number(st.x ?? -11.6), z: Number(st.z ?? -1.4), yaw: Number(st.yaw ?? 1.05), scale: Number(st.scale ?? 2.1), enabled: st.enabled !== false };
 }
 
+// The deck's shrine (world/hub/altar.js): the robed figure, grown huge, in the open field at the bottom right
+// of the summit. `radius` is the plinth's own half-width, which is the one number the other generators want:
+// the ground is held level over it, no plant or rock goes inside it, and the blade layer leaves it bare — so
+// the grass grows right up to the stone instead of a clearing being cut round it.
+export function altarSpot() {
+  const a = CFG.altar ?? {};
+  const x = Number(a.x ?? 7);
+  const z = Number(a.z ?? 14.5);
+  const scale = Math.max(0.5, Number(a.scale ?? 4.6));
+  const yaw = Number.isFinite(Number(a.yaw)) ? Number(a.yaw) : Math.atan2(-x, -z);
+  // 2.6 m of robe is 0.36 m across at the hem; the plinth stands a little proud of it.
+  const radius = 0.36 * scale + 0.55;
+  // The open ring the piece keeps round it: bushes, boulders, slabs and tombstones are all held outside this,
+  // so the shrine is never seen standing in a clump. Grass is not — the blades grow right up to the stone.
+  const clearance = Math.max(0, Number(a.clearance ?? 1.4));
+  return { x, z, yaw, scale, radius, clearance, enabled: a.enabled !== false };
+}
+
 // The kit pieces that stand at y = 0 and the shrine's own walls: the ground is held level under them.
 function standing() {
   const list = [];
@@ -333,6 +355,9 @@ function standing() {
   for (const prop of kitPropSpots()) list.push({ x: prop.x, z: prop.z, r: prop.size });
   const statue = statueSpot();
   if (statue.enabled) list.push({ x: statue.x, z: statue.z, r: 1.6 });
+  // The deck's shrine: level ground over its plinth, so the figure stands on the stone rather than in a dip.
+  const altar = altarSpot();
+  if (altar.enabled) list.push({ x: altar.x, z: altar.z, r: altar.radius + 0.4 });
   const mark = landmark();
   if (mark.enabled) list.push({ x: mark.x, z: mark.z, r: mark.width * 0.9 + 1 });
   return list;
@@ -389,12 +414,21 @@ export function landmark() {
   };
 }
 
+// The open ring the deck's shrine keeps round it. Everything that stands up is held outside it — the blades
+// are not, so the piece is ringed by grass and by nothing taller. One test, so the planted set and the pieces
+// can never disagree about where the shrine's ground is.
+export function insideAltar(x, z) {
+  const altar = altarSpot();
+  return altar.enabled && Math.hypot(x - altar.x, z - altar.z) < altar.radius + altar.clearance;
+}
+
 // Broken slabs: a few in the grass beside the path and at the curtain's foot, never on the stones.
 export function slabSpots() {
   const cfg = CFG.hub?.ruins ?? {};
   const rand = SEED.random(Number(cfg.seed ?? 7717));
   const count = Math.max(0, Math.round(cfg.count ?? 10));
   const route = pathRoute();
+  const altar = altarSpot();
   const spots = [];
   let guard = 0;
   while (spots.length < count && guard < count * 60) {
@@ -412,6 +446,8 @@ export function slabSpots() {
       z = wall.z + Math.cos(wall.rotY) * rand.between(1.2, 2.2) + rand.signed(1.2);
     }
     if (heightAt(x, z) === null || pavedDepth(x, z) > -0.4) continue;
+    // Nothing at the deck's shrine's foot: its plinth and the open ring round it are the piece's own.
+    if (insideAltar(x, z)) continue;
     spots.push({ x, z, size: rand.between(0.35, 0.7), yaw: rand.between(0, Math.PI), tilt: rand.signed(0.25) });
   }
   return spots;

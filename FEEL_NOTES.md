@@ -213,6 +213,14 @@ it, a roll, and a run starting.
   face the roll, and come back on the cursor. The roll clip is the old one played over 22 ticks instead of
   43.
 
+- **Facing the cursor is a turn, not a snap** (`aim.turn`, `core/turn.js`). The aim has to hold 6° or more
+  off the facing for 50 ms before the body starts; the turn then leans up to 900°/s over 50 ms and settles
+  into the aim the same way out. Standing still, the body turns at most 150° either way from where its feet
+  are planted — past that it has to move, and a running body turns all the way round. Measured on the model
+  at 60 Hz: 20° off starts at 50 ms and is done at 117 ms, 90° at 217 ms, 180° while running at 317 ms; a 5°
+  wander does nothing at all. An attack still takes the facing at once, and a rate of 0 in the panel is the
+  old snap (the Original preset carries it).
+
 ## Phase 4 · attacks
 
 | Move | Startup / active / recovery (follow) | Hitstop | Knockback | Combo / roll / attack cancel |
@@ -274,6 +282,17 @@ All of this lands on the hit tick, and none of it is a particle:
 - **The Creep's swing now lands on the hero**, at 45 % of the swing, inside its reach and in front. The
   roll's invulnerable ticks take it whole. Otherwise the hero flashes, freezes for 6 ticks, drops its move
   and is shoved 0.8 m. There's no damage yet (health is M5).
+- **The ground answers every one of them** (`vfx/groundForce.js`). A blow that only moves the body it hit
+  reads light; a heavy one reads heavy because the world takes it. So each impact — a cut landing on an
+  enemy, an enemy's blow landing on the hero, that blow stopped on the guard, a body going down — pushes one
+  ring of force into the turf at the point it lands: the blades inside it bend away and spring back, the
+  ground smoke is shoved out along it (`stirImpact`, one stamp), and a breath of dust comes up off the
+  grass. It runs on the world's clock, so the ring opens while the two bodies are still frozen — the pause is
+  the blow stopping, and this is what it costs. Weight is told only by force, never by more effects: a light
+  cut reaches 1.96 m with a 0.47 bend, a blocked blow 2.91 m with 0.72 (the blade is stopped dead, so all of
+  it goes into the turf), a Creep going down 5.24 m with 1.21 and a second, wider ring as it spreads. The
+  canopies take it too: the hub's trees and bushes read the same gust field. `node
+  .nullrouter/tools/ground-ring-check.mjs` plays all four and checks the ring, the gusts and the smoke.
 
 ## Phase 6 · the tuning lab
 

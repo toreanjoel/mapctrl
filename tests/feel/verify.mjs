@@ -68,7 +68,9 @@ async function strike(target) {
   await game.place(where[0] - (where[2] + 1.2), where[1], Math.PI / 2);
   await game.idle(40);
   await game.aim(where[0], where[1]);
-  await game.idle(5);
+  // Long enough for the aim's turn to finish: the body no longer snaps round to the cursor (aim.turn), and
+  // `hero.start` swings along the facing, as a press on a body that has already turned does.
+  await game.idle(24);
   await game.clear();
   return game.config(() => {
     const m = window.mapctrl;

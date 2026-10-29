@@ -66,73 +66,6 @@
           "blendIn": 3,
           "blendOut": 6
         },
-        "next": "light2"
-      },
-      "light2": {
-        "frames": {
-          "startup": 12,
-          "active": 5,
-          "recovery": 19,
-          "follow": 0
-        },
-        "damage": 8,
-        "hit": "light",
-        "move": {
-          "distance": 0.25,
-          "ease": "out"
-        },
-        "steer": [
-          1,
-          1,
-          1
-        ],
-        "magnet": {
-          "range": 0,
-          "cone": 0,
-          "max": 0
-        },
-        "hitbox": {
-          "radius": 2.3,
-          "arc": 110
-        },
-        "hits": [
-          {
-            "at": 0,
-            "hitstop": 3,
-            "knockback": 0,
-            "reaction": "flinch",
-            "shake": 0.01,
-            "shakeTicks": 4,
-            "zoom": 0,
-            "flash": 2,
-            "vibrate": 0,
-            "slowmo": [
-              1,
-              0
-            ],
-            "poise": 0
-          }
-        ],
-        "cancel": {
-          "combo": 36,
-          "roll": 17,
-          "attack": 36,
-          "onHit": false
-        },
-        "anim": {
-          "windup": 0.35,
-          "follow": 0.5,
-          "span": 0.12,
-          "hold": 0,
-          "startEase": "linear",
-          "stepStartup": 1,
-          "stepActive": 1,
-          "recoveryEase": "linear",
-          "stepRecovery": 1,
-          "cut": 1,
-          "blendIn": 3,
-          "blendOut": 6
-        },
         "next": "light3"
       },
       "light3": {
@@ -269,145 +202,6 @@
         },
         "next": null
       },
-      "kick": {
-        "frames": {
-          "startup": 10,
-          "active": 5,
-          "recovery": 19,
-          "follow": 0
-        },
-        "damage": 5,
-        "hit": "light",
-        "move": {
-          "distance": 0.25,
-          "ease": "out"
-        },
-        "steer": [
-          1,
-          1,
-          1
-        ],
-        "magnet": {
-          "range": 0,
-          "cone": 0,
-          "max": 0
-        },
-        "hitbox": {
-          "radius": 1.9,
-          "arc": 80
-        },
-        "hits": [
-          {
-            "at": 0,
-            "hitstop": 3,
-            "knockback": 0,
-            "reaction": "flinch",
-            "shake": 0.01,
-            "shakeTicks": 4,
-            "zoom": 0,
-            "flash": 2,
-            "vibrate": 0,
-            "slowmo": [
-              1,
-              0
-            ],
-            "poise": 0
-          }
-        ],
-        "cancel": {
-          "combo": 34,
-          "roll": 15,
-          "attack": 34,
-          "onHit": false
-        },
-        "anim": {
-          "windup": 0.35,
-          "follow": 0.5,
-          "span": 0.12,
-          "hold": 0,
-          "startEase": "linear",
-          "stepStartup": 1,
-          "stepActive": 1,
-          "recoveryEase": "linear",
-          "stepRecovery": 1,
-          "cut": 1,
-          "blendIn": 3,
-          "blendOut": 6
-        },
-        "next": null
-      },
-      "heavy": {
-        "frames": {
-          "startup": 12,
-          "active": 5,
-          "recovery": 19,
-          "follow": 0
-        },
-        "damage": 20,
-        "hit": "heavy",
-        "move": {
-          "distance": 3,
-          "ease": "inOut"
-        },
-        "lunge": {
-          "min": 1.5,
-          "max": 6,
-          "stop": 1.4
-        },
-        "steer": [
-          1,
-          1,
-          1
-        ],
-        "magnet": {
-          "range": 0,
-          "cone": 0,
-          "max": 0
-        },
-        "hitbox": {
-          "radius": 2.6,
-          "arc": 120
-        },
-        "hits": [
-          {
-            "at": 0,
-            "hitstop": 6,
-            "knockback": 0,
-            "reaction": "flinch",
-            "shake": 0.01,
-            "shakeTicks": 4,
-            "zoom": 0,
-            "flash": 3,
-            "vibrate": 0,
-            "slowmo": [
-              1,
-              0
-            ],
-            "poise": 100
-          }
-        ],
-        "cancel": {
-          "combo": 36,
-          "roll": 17,
-          "attack": 36,
-          "onHit": false
-        },
-        "anim": {
-          "windup": 0.35,
-          "follow": 0.5,
-          "span": 0.12,
-          "hold": 0,
-          "startEase": "linear",
-          "stepStartup": 1,
-          "stepActive": 1,
-          "recoveryEase": "linear",
-          "stepRecovery": 1,
-          "cut": 1,
-          "blendIn": 3,
-          "blendOut": 6
-        },
-        "next": null
-      },
       "special": {
         "frames": {
           "startup": 28,
@@ -493,7 +287,6 @@
     "decelTime": 0.08,
     "sprintAccelTime": 0.08,
     "turnRate": 18,
-    "aimTurn": 0,
     "strafeSpeed": 1,
     "backSpeed": 1,
     "sprintFacing": "move",
@@ -517,20 +310,26 @@
     "model": {
       "runRate": 1.3,
       "swing": 1,
-      "kneeSwing": 1
+      "kneeSwing": 1,
+      "chainBlend": 0
+    }
+  },
+  "aim": {
+    "faceCursor": false,
+    "turn": {
+      "rate": 0,
+      "deadzone": 0,
+      "delay": 0,
+      "accel": 0,
+      "freeAngle": 180
     }
   },
   "input": {
     "bufferTicks": {
       "attack": 36,
       "special": 36,
-      "alt": 36,
       "dash": 9
-    },
-    "holdTicks": 0
-  },
-  "aim": {
-    "faceCursor": false
+    }
   },
   "combat": {
     "chainDelay": 10,
@@ -550,8 +349,11 @@
     "queueDepth": 2,
     "rollCancels": false,
     "openers": [
-      "light1"
-    ]
+      "light1",
+      "light3"
+    ],
+    "finisher": "light4",
+    "chainOverlap": 0
   },
   "feel": {
     "snappiness": 1,
@@ -574,6 +376,26 @@
     "zoomScale": 1,
     "slowmo": false,
     "interpolate": true
+  },
+  "ground": {
+    "on": true,
+    "strength": 1,
+    "reach": 1,
+    "radius": 2.6,
+    "grass": 0.55,
+    "smoke": 0.7,
+    "dust": 2,
+    "wide": [
+      1.55,
+      0.45
+    ],
+    "force": {
+      "hit": 0.85,
+      "heavy": 1.7,
+      "hurt": 1,
+      "block": 1.3,
+      "fall": 2.2
+    }
   },
   "creep": {
     "react": {

@@ -254,6 +254,534 @@
     text-transform: uppercase;
   }
   #panel .note.head:first-child { margin-top: 2px; }
+
+  /* ---- the shrine screen (src/ui/shrineMenu.js) --------------------------------------------- */
+  #shrine {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    box-sizing: border-box;
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(20, 16, 24, 0.45), rgba(8, 9, 13, 0.86) 70%),
+      rgba(8, 9, 13, 0.55);
+    backdrop-filter: blur(2px);
+  }
+  #shrine.hidden { display: none; }
+  #shrine .sheet {
+    width: min(1180px, 100%);
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: rgba(14, 15, 20, 0.92);
+    border: 1px solid #34343d;
+    border-radius: 8px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+  }
+  #shrine .head, #shrine .foot {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 11px 16px;
+    border-bottom: 1px solid #2b2c34;
+  }
+  #shrine .foot { border-bottom: 0; border-top: 1px solid #2b2c34; }
+  #shrine .head .title {
+    color: #e8dcc4;
+    font-size: 14px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  #shrine .head .count { flex: 1; color: #8b8f99; font-variant-numeric: tabular-nums; }
+  #shrine .body { flex: 1; display: flex; min-height: 0; }
+  #shrine .left {
+    width: 300px;
+    padding: 12px 14px;
+    border-right: 1px solid #2b2c34;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  #shrine .right { flex: 1; padding: 12px 14px; overflow-y: auto; min-width: 0; }
+  #shrine .label {
+    color: #b8925a;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  #shrine .bases { display: flex; flex-direction: column; gap: 6px; }
+  #shrine .basecard, #shrine .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px 10px;
+    background: linear-gradient(180deg, rgba(38, 39, 48, 0.9), rgba(22, 23, 30, 0.9));
+    border: 1px solid #34343d;
+    border-radius: 5px;
+    color: #d8d8d8;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.12s, transform 0.12s, background 0.12s;
+  }
+  #shrine .basecard { border-left: 3px solid var(--suit, #8a6fa8); }
+  #shrine .card { border-left: 2px solid var(--suit, #8a6fa8); }
+  #shrine .card:hover, #shrine .basecard:hover { border-color: #6b6c78; transform: translateY(-1px); }
+  #shrine .basecard.on, #shrine .card.on {
+    background: linear-gradient(180deg, rgba(64, 54, 38, 0.95), rgba(30, 26, 20, 0.95));
+    border-color: #b8925a;
+  }
+  #shrine [data-suit="blade"] { --suit: #c25a48; }
+  #shrine [data-suit="ward"] { --suit: #4f7fa8; }
+  #shrine [data-suit="step"] { --suit: #7fa05a; }
+  #shrine [data-suit="ash"] { --suit: #8a6fa8; }
+  #shrine .cname { font-size: 12px; color: #ece7dd; }
+  #shrine .cstats, #shrine .cmods { display: flex; flex-wrap: wrap; gap: 6px; font-size: 10px; color: #9aa6ad; }
+  #shrine .cmods i.up { color: #93c27a; }
+  #shrine .cmods i.down { color: #cf7a74; }
+  #shrine .ctext { color: #6d717a; font-size: 10px; line-height: 1.35; }
+  #shrine .pip {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    color: #ffd9a8;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  #shrine .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+    gap: 6px;
+  }
+  #shrine .totals { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+  #shrine .totals .stat {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: #8b8f99;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    border-top: 1px solid #23242b;
+    padding-top: 3px;
+  }
+  #shrine .totals .stat b { color: #e8dcc4; font-weight: 600; }
+  #shrine .totals .stat i { width: 34px; text-align: right; font-style: normal; color: #5d616a; }
+  #shrine .totals .stat i.up { color: #93c27a; }
+  #shrine .totals .stat i.down { color: #cf7a74; }
+  #shrine .note { flex: 1; color: #6d717a; font-size: 11px; }
+  #shrine .begin, #shrine .ghost {
+    padding: 6px 14px;
+    background: rgba(46, 38, 24, 0.9);
+    border: 1px solid #b8925a;
+    border-radius: 4px;
+    color: #ffd9a8;
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+  #shrine .begin:disabled { background: rgba(24, 24, 30, 0.9); border-color: #34343d; color: #5d616a; cursor: default; }
+  #shrine .ghost { background: none; border-color: #3b3a3f; color: #b9bdc6; }
+
+  /* ---- the bars over the bodies (src/ui/nameplates.js) -------------------------------------- */
+  /* The base card's sigil and the two pools, above each head. Armour sits over health as its own pool: a */
+  /* deck built on armour reads as armoured rather than as merely healthy. */
+  #nameplates { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
+  #nameplates .plate {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 8px 5px 6px;
+    background: rgba(10, 11, 16, 0.62);
+    border: 1px solid rgba(52, 52, 61, 0.9);
+    border-radius: 5px;
+    transition: opacity 0.12s;
+    will-change: transform;
+  }
+  #nameplates .plate .icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    transform: rotate(45deg);
+    border: 1px solid var(--tint, #8a6fa8);
+    background: rgba(20, 21, 27, 0.9);
+  }
+  #nameplates .plate .icon i {
+    transform: rotate(-45deg);
+    font-style: normal;
+    font-size: 13px;
+    line-height: 1;
+    color: var(--tint, #8a6fa8);
+  }
+  #nameplates .plate .pools { display: flex; flex-direction: column; gap: 3px; }
+  #nameplates .plate .bar {
+    display: block;
+    width: 96px;
+    height: 8px;
+    background: #15161c;
+    border: 1px solid rgba(38, 39, 48, 0.95);
+    overflow: hidden;
+  }
+  #nameplates .plate .bar b { display: block; height: 100%; width: 100%; transition: width 0.12s linear; }
+  #nameplates .plate .bar.arm b { background: linear-gradient(90deg, #34536e, #6ba6c8); }
+  #nameplates .plate .bar.hp b { background: linear-gradient(90deg, #8c2f3e, #d4564e); }
+  #nameplates .plate .bar.arm.bare { opacity: 0.28; }
+  /* The numbers beside the bars: health as it stands over its ceiling, and the armour pool when there is one. */
+  #nameplates .plate .num {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    font-size: 11px;
+    line-height: 1;
+    color: #8d929c;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  #nameplates .plate .num b { font-weight: 500; color: #d6dae2; }
+  #nameplates .plate .num em { font-style: normal; color: #6ba6c8; }
+  #nameplates .plate[data-suit="blade"] { --tint: #c25a48; }
+  #nameplates .plate[data-suit="ward"] { --tint: #4f7fa8; }
+  #nameplates .plate[data-suit="step"] { --tint: #7fa05a; }
+  #nameplates .plate[data-suit="ash"] { --tint: #8a6fa8; }
+  #nameplates .plate[data-suit="foe"] { --tint: #cf7a74; border-color: rgba(88, 46, 46, 0.9); }
+  #nameplates .plate[data-suit="foe"] .bar { width: 76px; }
+
+  /* ---- the fight's hand (src/ui/cardHud.js) ------------------------------------------------- */
+  /* The hand along the bottom left, the deck into the bottom right. Both are half off the screen until the */
+  /* cursor is on them, so the fight is never covered by the cards it is fought with. */
+  #cards { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
+  #cards.hidden { display: none; }
+  #cards .hand {
+    position: absolute;
+    left: 16px;
+    bottom: 0;
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    padding-top: 30px;
+  }
+  #cards .card {
+    position: relative;
+    width: 116px;
+    height: 164px;
+    margin-bottom: 0;
+    padding: 9px 10px 8px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: linear-gradient(180deg, rgba(44, 44, 54, 0.96), rgba(18, 19, 25, 0.97));
+    border: 1px solid #3b3c46;
+    border-radius: 9px;
+    color: #d8d8d8;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transform: translateY(56%);
+    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1), border-color 0.18s, box-shadow 0.18s;
+    pointer-events: auto;
+    overflow: hidden;
+  }
+  /* The card's own frame, inset a few pixels, as a printed card's border. */
+  #cards .card .frame {
+    position: absolute;
+    inset: 4px;
+    border: 1px solid rgba(180, 180, 190, 0.14);
+    border-radius: 6px;
+    pointer-events: none;
+  }
+  #cards .card::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 3px;
+    background: var(--tint, #8a6fa8);
+  }
+  #cards .card.base { border-color: #b8925a; }
+  #cards .card.base::before { background: linear-gradient(90deg, #b8925a, var(--tint, #8a6fa8)); }
+  #cards .card .cn { position: relative; font-size: 11px; color: #ece7dd; line-height: 1.2; padding-right: 2px; }
+  #cards .card .cs { position: relative; font-size: 8px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tint, #8a6fa8); }
+  #cards .card .cm { position: relative; display: flex; flex-wrap: wrap; gap: 3px 6px; font-size: 10px; margin-top: 2px; }
+  #cards .card .cm i { font-style: normal; color: #8b8f99; }
+  #cards .card .cm i.up { color: #93c27a; }
+  #cards .card .cm i.down { color: #cf7a74; }
+  /* Where the card leaves the body, after its own mod: dim, so the card is still read as a card. */
+  #cards .card .cm i em {
+    font-style: normal;
+    margin-left: 3px;
+    color: #6f747e;
+    font-variant-numeric: tabular-nums;
+  }
+  #cards .card .cm i em.up { color: #6f9a5c; }
+  #cards .card .cm i em.down { color: #a5615c; }
+  #cards .card .ct {
+    position: relative;
+    margin-top: auto;
+    font-size: 9px;
+    color: #6d717a;
+    line-height: 1.25;
+    font-style: italic;
+  }
+  #cards .hand:hover .card { transform: translateY(46%); }
+  #cards .card:hover, #cards .card:focus-visible {
+    transform: translateY(0);
+    border-color: var(--tint, #8a6fa8);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+    outline: none;
+    z-index: 2;
+  }
+  #cards .hand.cutting .card:not(.base) { border-color: #b8925a; }
+  #cards .hint {
+    position: absolute;
+    left: 18px;
+    bottom: 176px;
+    color: #ffd9a8;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.18s;
+  }
+  #cards .hint.on { opacity: 1; }
+  #cards .pile {
+    position: absolute;
+    right: 14px;
+    bottom: 0;
+    width: 116px;
+    text-align: center;
+    pointer-events: auto;
+  }
+  #cards .pile .back {
+    position: relative;
+    height: 164px;
+    border: 1px solid #4a4450;
+    border-radius: 9px;
+    background:
+      repeating-linear-gradient(45deg, rgba(120, 96, 64, 0.22) 0 6px, transparent 6px 12px),
+      linear-gradient(180deg, #2b2530, #16141c);
+    box-shadow: -4px 4px 0 rgba(20, 21, 27, 0.9);
+    transform: translateY(56%);
+    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  #cards .pile .back::after {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 1px solid rgba(184, 146, 90, 0.35);
+    border-radius: 6px;
+  }
+  #cards .pile:hover .back { transform: translateY(42%); }
+  #cards .pile .pip {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 16px;
+    box-sizing: border-box;
+    color: #ffd9a8;
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  #cards .pile .under {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 46%;
+    color: #8b8f99;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  #cards .pile.waiting .under { color: #ffd9a8; }
+  #cards .ticker {
+    position: absolute;
+    left: 50%;
+    bottom: 190px;
+    transform: translateX(-50%);
+    color: #b9d4c6;
+    font-size: 11px;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  #cards .ticker.show { opacity: 1; transition: opacity 0.12s; }
+  #cards .ticker.hurt { color: #e88a8a; }
+  #cards .ticker.draw { color: #ffd9a8; }
+  body.battle #feel { bottom: 112px; }
+
+  /* ---- one card, looked at (src/ui/cardView.js) --------------------------------------------- */
+  /* The hand's card taken out and held up: the same face, big, leaning a few degrees with the cursor. The */
+  /* game is held while it is open, so nothing here has to hurry. */
+  #cardview { position: fixed; inset: 0; z-index: 22; display: grid; place-items: center; }
+  #cardview.hidden { display: none; }
+  #cardview .scrim {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(90% 80% at 50% 42%, rgba(10, 9, 14, 0.55), rgba(6, 7, 10, 0.86));
+    backdrop-filter: blur(3px);
+  }
+  #cardview .board {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    padding: 18px;
+  }
+  #cardview .tilt {
+    transform-style: preserve-3d;
+    transition: transform 0.09s linear;
+    will-change: transform;
+  }
+  #cardview .bigcard {
+    --sheenX: 50%;
+    --sheenY: 50%;
+    position: relative;
+    width: 300px;
+    height: 424px;
+    padding: 22px 22px 18px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    border-radius: 16px;
+    border: 1px solid var(--tint, #8a6fa8);
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.07), transparent 60%),
+      linear-gradient(180deg, #2c2c36, #14151b);
+    box-shadow: 0 34px 90px rgba(0, 0, 0, 0.68), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+    overflow: hidden;
+  }
+  #cardview .bigcard .frame {
+    position: absolute;
+    inset: 8px;
+    border: 1px solid rgba(190, 190, 200, 0.16);
+    border-radius: 11px;
+    pointer-events: none;
+  }
+  #cardview .bigcard .sheen {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(38% 30% at var(--sheenX) var(--sheenY), rgba(255, 255, 255, 0.16), transparent 70%);
+    pointer-events: none;
+    transition: background 0.08s linear;
+  }
+  #cardview .bigcard::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 5px;
+    background: var(--tint, #8a6fa8);
+  }
+  #cardview .bigtitle { position: relative; margin-top: 8px; font-size: 20px; color: #f1ece1; line-height: 1.15; }
+  #cardview .bigsuit {
+    position: relative;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--tint, #8a6fa8);
+  }
+  #cardview .bigmods { position: relative; display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+  /* Which column is which: the card's own mod on the left, the hand's total on the right. */
+  #cardview .bighead {
+    position: relative;
+    font-size: 8px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #666b76;
+    margin-top: -2px;
+  }
+  #cardview .bigmods i em {
+    font-style: normal;
+    font-size: 12px;
+    color: #7c818c;
+    min-width: 46px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  #cardview .bigmods i em.up { color: #93c27a; }
+  #cardview .bigmods i em.down { color: #cf7a74; }
+  #cardview .bigmods i {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-style: normal;
+    font-size: 13px;
+    color: #b9bdc6;
+    border-bottom: 1px solid rgba(70, 71, 82, 0.5);
+    padding-bottom: 4px;
+  }
+  #cardview .bigmods i b { font-size: 15px; font-variant-numeric: tabular-nums; flex: 0 0 auto; margin-right: 10px; }
+  #cardview .bigmods i span { flex: 1 1 auto; }
+  #cardview .bigmods i.up b { color: #93c27a; }
+  #cardview .bigmods i.down b { color: #cf7a74; }
+  #cardview .bigtext {
+    position: relative;
+    margin-top: auto;
+    font-size: 11px;
+    font-style: italic;
+    color: #77798a;
+    line-height: 1.45;
+  }
+  #cardview .bigfoot {
+    position: relative;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #5d616a;
+  }
+  #cardview .acts { display: flex; gap: 10px; }
+  #cardview .acts button {
+    padding: 7px 14px;
+    background: rgba(30, 31, 39, 0.95);
+    border: 1px solid #3b3a3f;
+    border-radius: 4px;
+    color: #b9bdc6;
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+  }
+  #cardview .acts button[hidden] { display: none; }
+  #cardview .acts .put { border-color: #b8925a; color: #ffd9a8; }
+  #cardview .acts button:hover { border-color: #6b6c78; }
+  #cardview .note { color: #5d616a; font-size: 10px; letter-spacing: 0.06em; }
+  /* The shrine's offer, before there is a deck: one line, low on the screen, gone the moment the screen opens. */
+  #shrine-hint {
+    position: fixed;
+    left: 50%;
+    bottom: 168px;
+    transform: translateX(-50%);
+    padding: 5px 12px;
+    background: rgba(14, 15, 20, 0.72);
+    border: 1px solid #4a4450;
+    border-radius: 4px;
+    color: #ffd9a8;
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    pointer-events: none;
+    transition: opacity 0.18s;
+    z-index: 9;
+  }
+  #shrine-hint.off { opacity: 0; }
 </style>
 </head>
 <body>
@@ -342,6 +870,11 @@ const CFG = {
     lag: 0.12,
     lookAhead: 1,
     focusHeight: 1,
+    // Keeps the frame on the summit (camera/clamp.js). The focus is held far enough inside the ground's
+    // outline that the bottom edge of the screen never reaches the lip, so a body walking south past that
+    // point walks on with the world standing still rather than dragging the drop into frame. `inset` is
+    // metres of slack on top of the frame's own reach, for the roll of the lip and the fog over it.
+    edgeHold: { enabled: true, inset: 0.6 },
     freeFly: { speed: 9, boost: 4, look: 0.0028 },
   },
 
@@ -366,8 +899,7 @@ const CFG = {
     sprintAccelTime: 0.1,
     // Radians a second the body turns toward where it runs, when it is not facing the cursor.
     turnRate: 30,
-    // Degrees a second the body turns to face the cursor; 0 snaps to it on the tick.
-    aimTurn: 0,
+    // Turning to face the cursor is the aim's, not the body's: see `aim.turn`.
     // Run speed while strafing (90° off the facing) and backpedalling (180°), as shares of the forward pace;
     // in between it is blended on the angle.
     strafeSpeed: 0.95,
@@ -450,6 +982,13 @@ const CFG = {
     // The body faces the cursor at all times; off, it faces where it runs and only an attack turns it.
     faceCursor: true,
     dashTowardCursor: false,
+    // The body does not snap round to the cursor: it turns to it (core/turn.js). `rate` is the top speed of
+    // the turn in degrees a second (0 snaps on the tick, as it used to); the aim has to hold `deadzone`
+    // degrees off the facing for `delay` seconds before the body starts, and the turn leans in and settles
+    // out over `accel` seconds. A body standing still only turns `freeAngle` degrees either way from where
+    // its feet are planted — past that it has to move, which plants and turns as it goes. Everything here is
+    // in the lab's Feel · turning group and travels in the feel presets.
+    turn: { rate: 900, deadzone: 6, delay: 0.05, accel: 0.05, freeAngle: 150 },
     soft: { cone: 60, range: 4 },
     reticle: { radius: 0.26, width: 0.05, stickRange: 6 },
   },
@@ -695,6 +1234,9 @@ const CFG = {
   creep: {
     scale: 3.0,
     health: 120,
+    // What its swing is worth to a body with no deck (the hero's armour and DEF are answered in
+    // game/battle.js). It was there before there was health at all; now it is the number the pools lose.
+    damage: 11,
     radius: 0.9,
     speed: 2.2,
     turn: 7,
@@ -726,6 +1268,44 @@ const CFG = {
     spots: [
       { x: 6, z: -4 },
     ],
+  },
+
+  // The cards (src/cards, src/game/battle.js). `handSize` is how many cards the hand holds *besides* the base
+  // card, so a full hand is the base plus three. From the moment something turns on the body, `drawSeconds`
+  // brings one card up until the hand is full, and then drawing stops until a card has been put back under
+  // the deck. `seed` is the shuffle's: the same seed is the same deck, so a check can play one without a
+  // browser. `deckSize` is how many cards a deck is built from — the shrine screen insists on exactly that.
+  cards: { handSize: 3, drawSeconds: 30, deckSize: 20, seed: 7 },
+
+  // The shrine the deck is built at (world/hub/altar.js): the summit's own robed figure, grown to eleven
+  // metres, standing in the open field at the bottom right of the summit and facing the middle. `scale` is
+  // the figure's own multiplier (island-kit/glb/statue.glb is 2.6 m tall, so 4.6 is twelve), `stationDistance`
+  // how far out in front the menu's camera stands to look at it, `reach` how close the body has to be for it
+  // to offer itself, and `glow` the light at the robe's hem.
+  //
+  // Bottom right means the bottom right of the picture, not of the disc: the follow camera looks north at 55
+  // degrees from 16 m back, so the ground it can see stops about 6.7 m south of the body and the island's own
+  // south-east corner (19.6 m out) projects to ndc 2.2 — behind the camera, which is why a shrine sited there
+  // was never on screen. The spot is the court's east lawn instead: in grass, 7.1 m off the path, the nearest
+  // trunk 10.3 m, shrub 4.4 m and boulder 5.1 m away, and it lands at ndc (0.68, -0.59) — bottom right of the
+  // opening frame, plinth whole in it.
+  // .nullrouter/tools/altar-screen.mjs scores the grass in that frame; altar-frame.mjs prints where a spot
+  // lands on screen, altar-neighbours.mjs what stands near it.
+  altar: {
+    x: 7.0,
+    z: 3.0,
+    // Facing the middle of the summit. Left off, it is worked out from where the piece stands.
+    yaw: Math.atan2(-7.0, -3.0),
+    // Open ground round the piece, past the plinth's own edge: nothing planted, no tombstone, within this of
+    // the stone, so the figure stands alone in its own field instead of under a clump of bushes. The blades are
+    // not held back by it — only the things that stand up — so the open ground is grass, not a bald ring.
+    clearance: 4.4,
+    scale: 4.6,
+    seed: 4409,
+    stationDistance: 18.5,
+    reach: 7,
+    glow: '#f0a850',
+    enabled: true,
   },
 
   assets: {
@@ -970,6 +1550,33 @@ const CFG = {
   // A cut that carries the body answers where it lands; past `pathStep` m of travel still to come, a
   // round gust `pathRadius` m wide every `pathStep` m along the way too (0 for none).
   gust: { max: 10, held: 2, ease: 0.18, scale: 1, life: 0.85, reach: 1.6, spread: 1, pathStep: 2, pathRadius: 1 },
+
+  // The ground's answer to a blow (vfx/groundForce.js). A cut landing on an enemy, a blow landing on the
+  // hero, that blow stopped on the guard, a body going down: each puts ONE ring of force into the turf at
+  // the point it lands, and only that. The blades inside the ring bend away from the point and spring
+  // back, the ground smoke is shoved out along the same ring, and a breath of dust lifts off the grass.
+  // Nothing else — no second effect, no flash — because the weight has to be told by the ground giving,
+  // not by more going on. It runs on the world's clock, not the bodies', so the ring opens while the two
+  // bodies are still frozen in hitstop: the pause is the blow stopping, and this is what it costs.
+  //
+  // `force` is how hard each kind of impact drives the ring, before `strength`. A blocked blow is heavier
+  // than one that landed on flesh — the blade is stopped dead and all of it goes into the turf — and a
+  // body going down is the heaviest thing in the fight. `radius` is the ring's reach at force 1 in metres
+  // and it grows a little with the weight, so a finisher reaches further than a light cut; `grass` is the
+  // bend at the blade tips, `smoke` the share of the smoke's own shove a ring is given, and `dust` how many
+  // puffs come up off the turf at force 1. `wide` is the second, wider and weaker ring a heavy impact
+  // pushes outside the first, as [radius ×, force ×]: the thump spreading through the field.
+  ground: {
+    on: true,
+    strength: 1,
+    reach: 1,
+    radius: 2.6,
+    grass: 0.55,
+    smoke: 0.7,
+    dust: 2,
+    wide: [1.55, 0.45],
+    force: { hit: 0.85, heavy: 1.7, hurt: 1, block: 1.3, fall: 2.2 },
+  },
 
   // Seeing yourself behind cover. A tree, a bush, a boulder or a log between the camera and the hero is
   // dithered away where it covers them: the fragment is dropped in a screen-door pattern, so the silhouette
@@ -3956,7 +4563,11 @@ function placeMarkers() {
   const route = pathRoute();
   const s = shrineSettings();
   const spots = [];
-  const ok = (x, z) => heightAt(x, z) !== null && pavedDepth(x, z) < -0.7 && !spots.some((p) => Math.hypot(p.x - x, p.z - z) < 1.5);
+  const ok = (x, z) =>
+    heightAt(x, z) !== null &&
+    pavedDepth(x, z) < -0.7 &&
+    !spots.some((p) => Math.hypot(p.x - x, p.z - z) < 1.5) &&
+    !insideAltar(x, z);
   let guard = 0;
   // Along the path: every ~2.6 m of route, alternating sides, set 0.9–1.8 m off the paving's edge.
   for (let i = 4; i < route.length - 4 && spots.length < count * 0.6 && guard < 400; i += 6 + Math.floor(rand.between(0, 3))) {
@@ -3990,6 +4601,24 @@ function statueSpot() {
   return { x: Number(st.x ?? -11.6), z: Number(st.z ?? -1.4), yaw: Number(st.yaw ?? 1.05), scale: Number(st.scale ?? 2.1), enabled: st.enabled !== false };
 }
 
+// The deck's shrine (world/hub/altar.js): the robed figure, grown huge, in the open field at the bottom right
+// of the summit. `radius` is the plinth's own half-width, which is the one number the other generators want:
+// the ground is held level over it, no plant or rock goes inside it, and the blade layer leaves it bare — so
+// the grass grows right up to the stone instead of a clearing being cut round it.
+function altarSpot() {
+  const a = CFG.altar ?? {};
+  const x = Number(a.x ?? 7);
+  const z = Number(a.z ?? 14.5);
+  const scale = Math.max(0.5, Number(a.scale ?? 4.6));
+  const yaw = Number.isFinite(Number(a.yaw)) ? Number(a.yaw) : Math.atan2(-x, -z);
+  // 2.6 m of robe is 0.36 m across at the hem; the plinth stands a little proud of it.
+  const radius = 0.36 * scale + 0.55;
+  // The open ring the piece keeps round it: bushes, boulders, slabs and tombstones are all held outside this,
+  // so the shrine is never seen standing in a clump. Grass is not — the blades grow right up to the stone.
+  const clearance = Math.max(0, Number(a.clearance ?? 1.4));
+  return { x, z, yaw, scale, radius, clearance, enabled: a.enabled !== false };
+}
+
 // The kit pieces that stand at y = 0 and the shrine's own walls: the ground is held level under them.
 function standing() {
   const list = [];
@@ -4004,6 +4633,9 @@ function standing() {
   for (const prop of kitPropSpots()) list.push({ x: prop.x, z: prop.z, r: prop.size });
   const statue = statueSpot();
   if (statue.enabled) list.push({ x: statue.x, z: statue.z, r: 1.6 });
+  // The deck's shrine: level ground over its plinth, so the figure stands on the stone rather than in a dip.
+  const altar = altarSpot();
+  if (altar.enabled) list.push({ x: altar.x, z: altar.z, r: altar.radius + 0.4 });
   const mark = landmark();
   if (mark.enabled) list.push({ x: mark.x, z: mark.z, r: mark.width * 0.9 + 1 });
   return list;
@@ -4060,12 +4692,21 @@ function landmark() {
   };
 }
 
+// The open ring the deck's shrine keeps round it. Everything that stands up is held outside it — the blades
+// are not, so the piece is ringed by grass and by nothing taller. One test, so the planted set and the pieces
+// can never disagree about where the shrine's ground is.
+function insideAltar(x, z) {
+  const altar = altarSpot();
+  return altar.enabled && Math.hypot(x - altar.x, z - altar.z) < altar.radius + altar.clearance;
+}
+
 // Broken slabs: a few in the grass beside the path and at the curtain's foot, never on the stones.
 function slabSpots() {
   const cfg = CFG.hub?.ruins ?? {};
   const rand = SEED.random(Number(cfg.seed ?? 7717));
   const count = Math.max(0, Math.round(cfg.count ?? 10));
   const route = pathRoute();
+  const altar = altarSpot();
   const spots = [];
   let guard = 0;
   while (spots.length < count && guard < count * 60) {
@@ -4083,6 +4724,8 @@ function slabSpots() {
       z = wall.z + Math.cos(wall.rotY) * rand.between(1.2, 2.2) + rand.signed(1.2);
     }
     if (heightAt(x, z) === null || pavedDepth(x, z) > -0.4) continue;
+    // Nothing at the deck's shrine's foot: its plinth and the open ring round it are the piece's own.
+    if (insideAltar(x, z)) continue;
     spots.push({ x, z, size: rand.between(0.35, 0.7), yaw: rand.between(0, Math.PI), tilt: rand.signed(0.25) });
   }
   return spots;
@@ -9767,6 +10410,248 @@ function createShrine({ rockMaterial }) {
   };
 }
 
+// src/world/hub/altar.js
+// The deck's shrine: the summit's own robed figure, standing huge in the open field.
+//
+// It began as one great mass of the hub's slate on the west side, between the trees and beside the dummies,
+// and it read as a second building rather than a place you go to be given something. It is now the hooded
+// figure that already watches the path (island-kit/glb/statue.glb), grown to twelve metres and stood in the
+// court's east lawn, facing the middle: a shrine you walk up to, with nothing standing in its frame but turf
+// and the grass coming right up to its plinth.
+//
+// "Bottom right" is the bottom right of the picture, not of the summit's disc. The follow camera looks north
+// at 55 degrees from 16 m back, so the ground it sees stops about 6.7 m south of the body: the disc's own
+// south-east corner, 19.6 m out, sits behind the camera and lands at ndc x 2.2. The spot here lands at
+// ndc (0.68, -0.59) at the opening frame, with its plinth whole inside it and the robe rising past the top
+// of the screen — and the menu's own camera, 18.5 m out and aimed at half the figure's height, holds the
+// plinth's foot and the hood both (ndc -0.93 .. 0.98).
+//
+// What it is made of: a stepped plinth of the hub's own slate, two braziers on its front step, a ring of light
+// at the robe's hem, and the figure. The figure is the kit's model, scaled by CFG.altar.scale; a lathe robe of
+// the same height is built at once and swapped for the model when it loads, so the shrine is never missing.
+//
+// The spot is CFG.altar's, and the other generators read it through layout.js's altarSpot(): the ground is
+// held dead level over the plinth, no bush, rock, slab or marker goes inside it, and the blade layer leaves a
+// bare patch exactly the plinth's size — which is why the blades stand against the stone instead of a clearing
+// being cut round it.
+
+// The kit's figure is this tall, feet to hood (island-kit/glb/statue.glb): every measurement below is taken
+// against it, so the stand-in and the model are the same size and the swap is invisible.
+const FIGURE_HEIGHT = 2.6;
+const HEM = 0.36;
+
+// The robe, as a lathe: a hem that flares to the ground, a waist, shoulders, the hood, and the point of it.
+// The same profile the summit's smaller statue is cut from, taken to the model's own height.
+function robeParts(rng) {
+  const profile = [
+    [0.0, 0], [0.36, 0], [0.34, 0.3], [0.3, 0.9], [0.27, 1.45], [0.25, 1.75], [0.2, 1.9],
+    [0.16, 1.98], [0.18, 2.08], [0.18, 2.3], [0.14, 2.42], [0.07, 2.52], [0.0, 2.56],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const robe = new THREE.LatheGeometry(profile, 12);
+  robe.scale(1, 1, 0.86);
+  robe.deleteAttribute('uv');
+  return [paintSlate(robe, rng, { gold: 0.6, moss: 0.35 })];
+}
+
+// A piece's parts moved into a frame: `placement()` builds the matrix, `applyMatrix4` puts a part through it.
+function placement(x, y, z, rotY = 0, scale = 1) {
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotY, 0)),
+    new THREE.Vector3(scale, scale, scale),
+  );
+}
+
+// Brass merges with a flat colour, so nothing may carry vertex colour into it: a band cut from the block
+// builder comes painted, and its colour and uv are dropped first.
+function plainPart(g) {
+  const out = g.index ? g.toNonIndexed() : g;
+  for (const name of ['uv', 'color']) if (out.attributes[name]) out.deleteAttribute(name);
+  return out;
+}
+
+function createAltar() {
+  const cfg = CFG.altar ?? {};
+  const spot = altarSpot();
+  const group = new THREE.Group();
+  group.name = 'hub-altar';
+  const x = spot.x;
+  const z = spot.z;
+  const yaw = spot.yaw;
+  const scale = spot.scale;
+  const y0 = heightAt(x, z) ?? 0;
+  group.position.set(x, y0, z);
+  group.rotation.y = yaw;
+
+  const rng = mulberry32(Number(cfg.seed ?? 4409));
+  const R = (a, b) => a + (b - a) * rng();
+  const stone = [];
+  const brass = [];
+  const half = spot.radius;
+  const front = { x: Math.sin(yaw), z: Math.cos(yaw) };
+
+  // 1. The plinth: two courses, the upper one stepped in, the figure standing on the top. Four and a half
+  // metres across for the twelve-metre figure, which is the one proportion of the whole piece that has to be
+  // right: a shrine this tall on a wider stone would be a building again.
+  let top = 0;
+  const steps = [
+    { w: half * 2 + 0.2, d: half * 1.75, h: 0.5, count: 6 },
+    { w: half * 1.7, d: half * 1.5, h: 0.42, count: 5 },
+  ];
+  for (const [i, step] of steps.entries()) {
+    const blockW = step.w / step.count;
+    const from = top;
+    let y = from;
+    while (y < from + step.h - 0.06) {
+      const h = Math.min(from + step.h - y, 0.28 + rng() * 0.14);
+      const shift = i % 2 ? blockW * 0.5 : 0;
+      for (let k = 0; k < step.count; k += 1) {
+        const x0 = -step.w / 2 + k * blockW + shift;
+        const w = Math.min(blockW - 0.02, step.w / 2 - x0);
+        if (w < 0.1) continue;
+        stone.push(slateBlock(w, h, step.d * (0.94 + rng() * 0.06), x0 + w / 2, y + h / 2, (rng() - 0.5) * 0.04, rng, {
+          gold: 0.9, bevel: 0.05, ry: (rng() - 0.5) * 0.02,
+        }));
+      }
+      y += h - 0.015;
+    }
+    top = y;
+  }
+  const plinthTop = top;
+  // A brass line round the top course, so the figure is set on something finished.
+  brass.push(plainPart(slateBlock(half * 1.62, 0.06, half * 1.42, 0, plinthTop - 0.03, 0, rng, { gold: 1.6, bevel: 0.01, chips: false })));
+
+  // 2. The figure: a stand-in robe at the model's own height, scaled with it, swapped for the kit's model the
+  // moment the file is in. It faces the middle of the summit by the group's own yaw, as the model does.
+  const standIn = new THREE.Group();
+  standIn.name = 'hub-altar-figure';
+  standIn.scale.setScalar(scale);
+  standIn.position.y = plinthTop;
+  const robeMesh = slateMesh(robeParts(rng), 'hub-altar-robe');
+  standIn.add(robeMesh);
+  group.add(standIn);
+  let figureTriangles = triangleCount(robeMesh.geometry);
+  withKitModel('statue', (model) => {
+    if (standIn.parent !== group) return;
+    model.name = 'hub-altar-figure';
+    model.scale.setScalar(scale);
+    model.position.y = plinthTop;
+    group.add(model);
+    group.remove(standIn);
+    robeMesh.geometry.dispose();
+    figureTriangles = 0;
+  });
+
+  // 3. The ring of light at the hem: a low glow laid on the plinth's top, so the hem is lit from the stone
+  // rather than from nowhere. It is the only light the piece owns besides the braziers.
+  const inner = HEM * scale * 0.92;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(inner, inner + 0.55 * scale, 40, 1),
+    new THREE.MeshBasicMaterial({ color: cfg.glow ?? '#f0a850', transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  ring.name = 'hub-altar-glow';
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = plinthTop + 0.015;
+  group.add(ring);
+
+  // 4. A brazier either side of the front step, standing on the ground rather than the plinth, so the fire is
+  // the piece's scale: a bowl at a metre and a half against a figure of twelve.
+  const fires = [];
+  const brazierScale = Math.max(1, scale * 0.34);
+  for (const side of [-1, 1]) {
+    const bx = side * (half + 0.55 * brazierScale);
+    const bz = half * 0.5;
+    const pedestal = slateBrazierParts({ seed: 60 + side });
+    const m = placement(bx, 0, bz, side * 0.35, brazierScale);
+    for (const g of pedestal.parts) {
+      g.applyMatrix4(m);
+      stone.push(g);
+    }
+    for (const g of pedestal.brass) {
+      g.applyMatrix4(m);
+      brass.push(plainPart(g));
+    }
+    const coalsY = pedestal.coalsY * brazierScale;
+    const coals = new THREE.Mesh(new THREE.CircleGeometry(0.3 * brazierScale, 14), new THREE.MeshBasicMaterial({ color: '#ff7a2a' }));
+    coals.rotation.x = -Math.PI / 2;
+    coals.position.set(bx, coalsY, bz);
+    group.add(coals);
+    const fire = createFire({ size: 0.5 * brazierScale, seed: 60 + side, light: side > 0, lightIntensity: 26, lightRange: 14 });
+    fire.group.position.set(bx, coalsY - 0.02, bz);
+    group.add(fire.group);
+    fires.push(fire);
+  }
+
+  // 5. Chippings at the foot, so the stone does not end on a clean line in the turf.
+  for (let k = 0; k < 12; k += 1) {
+    const size = R(0.16, 0.36) * Math.max(1, scale * 0.45);
+    const a = R(-2.4, 2.4);
+    const r = half + R(0.2, 1.3);
+    const cx = Math.sin(a) * r;
+    const cz = Math.cos(a) * r;
+    stone.push(slateBlock(size * R(1, 1.6), size * R(0.6, 1), size * R(0.8, 1.2), cx, size * 0.32, cz, rng, {
+      rx: R(-0.3, 0.3), rz: R(-0.3, 0.3), ry: R(0, Math.PI),
+    }));
+  }
+
+  const mesh = slateMesh(stone, 'hub-altar-stone');
+  group.add(mesh);
+  const trim = slateBrassMesh(brass, 'hub-altar-brass');
+  if (trim) group.add(trim);
+
+  // The mass a body is stopped by: the plinth's footprint, turned with the piece.
+  const boxes = [{
+    kind: 'wall',
+    minX: x - (Math.abs(Math.cos(yaw)) * half * 2 + Math.abs(Math.sin(yaw)) * half * 1.75) / 2,
+    maxX: x + (Math.abs(Math.cos(yaw)) * half * 2 + Math.abs(Math.sin(yaw)) * half * 1.75) / 2,
+    minZ: z - (Math.abs(Math.sin(yaw)) * half * 2 + Math.abs(Math.cos(yaw)) * half * 1.75) / 2,
+    maxZ: z + (Math.abs(Math.sin(yaw)) * half * 2 + Math.abs(Math.cos(yaw)) * half * 1.75) / 2,
+  }];
+
+  const figureTop = plinthTop + FIGURE_HEIGHT * scale;
+
+  // Where the camera stands to look at it: out in front of the figure, below its chest, aimed high enough that
+  // the hood and the step are both in frame at the menu's field of view. The aim is a share of the figure's
+  // height, and at 17 m it is the midpoint of the piece: the plinth's foot and the hood both sit just inside
+  // the frame at 40 degrees, so the screen is the whole shrine and nothing of it is cut.
+  const stand = Math.max(6, Number(cfg.stationDistance ?? 20));
+  const station = {
+    position: { x: x + front.x * stand, y: y0 + figureTop * 0.42, z: z + front.z * stand },
+    target: { x, y: y0 + figureTop * 0.48, z },
+  };
+
+  // Where the body stands to be offered the shrine, and how close counts.
+  const reach = Math.max(1.5, Number(cfg.reach ?? 7));
+  const anchor = { x, y: y0, z, yaw, reach, front };
+
+  const stats = {
+    triangles: triangleCount(mesh.geometry) + (trim ? triangleCount(trim.geometry) : 0) + figureTriangles,
+    height: figureTop,
+    width: half * 2,
+    scale,
+  };
+
+  return {
+    group,
+    boxes,
+    station,
+    anchor,
+    stats,
+    // The fires are the shrine's own; the hub's day is not theirs to keep.
+    update(dt) {
+      for (const fire of fires) fire.update?.(dt);
+    },
+    // How far a point is from the shrine's front, and whether it is in reach and in front of the figure.
+    offers(point) {
+      const dx = point.x - x;
+      const dz = point.z - z;
+      const distance = Math.hypot(dx, dz);
+      const facing = distance > 0 ? (dx * front.x + dz * front.z) / distance : 1;
+      return distance <= reach && facing > 0.05;
+    },
+  };
+}
+
 // src/world/hub/lab/lighting.js
 /**
  * Foliage lighting extras. Point uSunDir at your key light (direction TOWARD the light,
@@ -10376,6 +11261,9 @@ function free(x, z, pad, trees) {
   for (const m of markerSpots()) if (Math.hypot(x - m.x, z - m.z) < 0.8) return false;
   for (const p of kitPropSpots()) if (Math.hypot(x - p.x, z - p.z) < p.size + 0.6) return false;
   for (const p of rubbleSpots()) if (Math.hypot(x - p.x, z - p.z) < 1.4 * p.size) return false;
+  // The deck's shrine: nothing grows in front of the piece the deck is read on, nor in the open ring it keeps.
+  const altar = altarSpot();
+  if (altar.enabled && Math.hypot(x - altar.x, z - altar.z) < altar.radius + altar.clearance) return false;
   return true;
 }
 
@@ -10503,6 +11391,11 @@ function hubClearings() {
   }
   const mark = landmark();
   if (mark.enabled) clear.push({ x: mark.x, z: mark.z, r: mark.width * 0.75 });
+  // The deck's shrine (altar.js) leaves a bare patch only under its plinth — no wider than the stone itself,
+  // so the blades stand right up against it rather than a court being swept round a piece that never asked
+  // for one. The trees and bushes keep off it through `free()` below.
+  const altar = altarSpot();
+  if (altar.enabled) clear.push({ x: altar.x, z: altar.z, r: altar.radius });
   return clear;
 }
 
@@ -11049,7 +11942,7 @@ function createHub({ scene = null } = {}) {
       groundHeight,
     });
     group.add(built.plants.group);
-    colliders = [...built.plants.boxes, ...built.shrine.boxes];
+    colliders = [...built.plants.boxes, ...built.shrine.boxes, ...(built.altar?.boxes ?? [])];
   }
 
   // A colour change: the turf and the plants, nothing else. The rock and the path stay.
@@ -11173,9 +12066,16 @@ function createHub({ scene = null } = {}) {
     group.add(shrine.group);
     parts.path = shrine.stats;
 
+    // 5b. The deck's shrine: the great slate mass the card menu is opened at, standing on its own bare court
+    // on the west side of the summit and facing the middle. One more piece of the hub's stone, with the hub's
+    // own collision, its fires and the camera station its menu looks at it from.
+    const altar = CFG.altar?.enabled === false ? null : createAltar();
+    if (altar) group.add(altar.group);
+    parts.altar = altar?.stats ?? { triangles: 0, height: 0 };
+
     // 6. The plants: hero trees, bushes, litter and the fall — the part the colours paint, so it is its own
     // group and can be rebuilt alone.
-    built = { ground, cliff, flowers, shrine, rockMaterial, treeMaterials, bushMaterials, plants: null };
+    built = { ground, cliff, flowers, shrine, altar, rockMaterial, treeMaterials, bushMaterials, plants: null };
     buildPlants();
     parts.trees = built.plants.stats.trees;
     parts.bushes = built.plants.stats.bushes;
@@ -11204,6 +12104,11 @@ function createHub({ scene = null } = {}) {
     get stats() {
       return group.userData.stats ?? {};
     },
+    // The deck's shrine, once it has been built: the screen the card menu is opened at asks it for the
+    // station the camera stands on and for how close a body has to be for it to offer itself.
+    get altar() {
+      return built?.altar ?? null;
+    },
     heightAt,
     edgeRadius,
     // The ground is the summit's own surface: anything that stands outside the room asks this.
@@ -11216,6 +12121,7 @@ function createHub({ scene = null } = {}) {
       syncHubWind(dt);
       built?.ground.sync();
       built?.plants?.falling.update(dt);
+      built?.altar?.update?.(dt);
       if (built?.flowers) built.flowers.group.visible = Boolean(CFG.hub?.flowers?.enabled);
       const now = performance.now();
       const structure = structureSignature();
@@ -11619,6 +12525,11 @@ function createRooms(scene, renderer) {
     // rather than the kit room keeping a second copy of it. Null until the kit has loaded.
     get templates() {
       return templates;
+    },
+    // The summit itself, once the kit room has built it (world/hub/index.js). The deck's shrine is a piece of
+    // it, so whoever wants to walk a body up to it asks here. Null until the kit is in.
+    get hub() {
+      return mode === 'kit' && kit ? kit.hub : null;
     },
     // Once a frame: the kit room has nothing to turn now that the gates are gone, but the hook stays so
     // a room that does can be dropped in without the caller changing.
@@ -13893,7 +14804,14 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
     const d = Math.hypot(dx, dz) || 1;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - creep.facing), Math.cos(Math.atan2(dx, dz) - creep.facing)));
     if (d > config.reach + (hero.radius ?? 0.5) || off > 1.2) return;
-    hero.takeHit({ dirX: dx / d, dirZ: dz / d, knockback: Number(CFG.combat.playerHit?.knockback ?? 0.8) });
+    hero.takeHit({
+      dirX: dx / d,
+      dirZ: dz / d,
+      knockback: Number(CFG.combat.playerHit?.knockback ?? 0.8),
+      // What the swing is worth before the body's own guard: the deck's armour and DEF are answered in
+      // game/battle.js, which is the only thing that knows what a card is.
+      damage: Number(config.damage ?? 9),
+    });
   }
 
   // `heroes` are the bodies a Creep can go after (each with a position, and takeHit to be struck). `dt` is
@@ -14014,7 +14932,7 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
 // scales each kind of feedback for every move at once. A move without events (an old save) falls back on
 // its class in CFG.combat.classes.
 
-function createResolver({ hitstop, shake, punch, numbers }) {
+function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
   function hit({ attacker, target, def, event = null, index = 0, angle = null }) {
     const combat = CFG.combat;
     const feel = CFG.feel ?? {};
@@ -14022,7 +14940,9 @@ function createResolver({ hitstop, shake, punch, numbers }) {
     const e = event ?? { hitstop: kind.hitstop * 60, knockback: def.knockback ?? kind.knockback, flash: kind.flash, shake: kind.shake * 0.2, shakeTicks: 6 };
     const falloff = Math.pow(def.falloff ?? 1, index);
     const armor = target.armored ? CFG.dummies.armoredDamage : 1;
-    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor));
+    // `attacker.attack` is what the deck puts behind the cut (characters/hero.js, cards/stats.js): 1 is the
+    // move as it was authored, and an attacker without a deck — a Creep, a dummy — leaves it out entirely.
+    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor * Math.max(0.1, Number(attacker.attack ?? 1))));
 
     const dx = target.position.x - attacker.position.x;
     const dz = target.position.z - attacker.position.z;
@@ -14061,6 +14981,17 @@ function createResolver({ hitstop, shake, punch, numbers }) {
     const slow = Array.isArray(e.slowmo) ? e.slowmo : null;
     if (feel.slowmo !== false && slow && slow[0] < 1 && slow[1] > 0) hitstop.slow(slow[0], slow[1] + stop);
     if (combat.damageNumbers) numbers.spawn(target.position, damage, attacker.color, target.height);
+
+    // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
+    // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow
+    // that puts the body down lands as one going down. The ring itself has no front (vfx/groundForce.js): it
+    // is the ground giving, and the ground gives every way out of it.
+    onGround?.({
+      x: target.position.x,
+      z: target.position.z,
+      kind: result?.killed ? 'fall' : def.hit === 'heavy' ? 'heavy' : 'hit',
+      reach: Math.max(0.8, Number(target.radius ?? 0.5) * 1.6),
+    });
 
     if (result?.killed) {
       attacker.time?.hold(stop + 2);
@@ -14811,6 +15742,24 @@ function stirSlash(stir, { x, z, facing, radius, arc, strength = 1, scale = 1 })
       clear: Math.min(1, 0.45 * strength * scale),
     });
   }
+}
+
+// A blow landing on the ground: ONE disc at the point, every cell in it shoved straight out from the
+// centre, and a little of the middle taken and laid on the rim. Where a slash is a fan of stamps along
+// the arc it sweeps, this is the turf giving under a body — a ring, not a direction — so one stamp is
+// the whole shape and it costs what a footstep costs. Radial, not per-stamp, so the smoke leaves the
+// point that was struck instead of the rim.
+function stirImpact(stir, { x, z, radius = 2, strength = 1, scale = 1 }) {
+  if (scale <= 0 || radius <= 0) return;
+  const force = Math.max(0, strength) * scale;
+  if (force <= 0) return;
+  stir.stamp({
+    x,
+    z,
+    radius,
+    out: 1.1 * force,
+    clear: Math.min(1, 0.3 * force),
+  });
 }
 
 // src/render/passes/atmosphere.js
@@ -16507,10 +17456,59 @@ function createCameraRig() {
   return rig;
 }
 
+// src/camera/clamp.js
+// How far the frame is allowed to walk out onto the summit.
+//
+// A follow camera chases the body with no idea how big the world is, so a body that keeps walking south takes
+// the camera with it and the summit's lip — the turf rolling over into the rock, and past that the void — comes
+// up into the bottom of the screen. The fix is to hold the focus inside the ground: the frame's bottom edge
+// reaches a fixed distance past the focus before it touches ground, and if that distance would cross the lip
+// the focus stops there. The body walks on and the world holds still, which reads as arriving at an edge
+// rather than as the camera breaking.
+//
+// The reach is geometry, not a number: the camera stands `distance` from the focus at `pitch` degrees above it,
+// the bottom edge of the frame is half the field of view below that line, and where that ray meets the ground
+// is how far down the screen the ground is still drawn. Raise the pitch and the bottom edge comes closer to the
+// feet; lower it toward the horizon and the frame reaches further and further out.
+
+const CLAMP_DEG = Math.PI / 180;
+
+// Metres of ground the frame's bottom edge covers past the focus point.
+function edgeReach(cam = {}) {
+  const pitch = Number(cam.pitch ?? 55) * CLAMP_DEG;
+  const fov = Number(cam.fov ?? 40) * CLAMP_DEG;
+  const distance = Math.max(1, Number(cam.distance ?? 16));
+  const below = pitch - fov / 2;
+  // Level, or looking up: there is no ground at the bottom of the frame to run out of.
+  if (below <= 0.05) return distance * 2;
+  const height = distance * Math.sin(pitch);
+  return Math.max(0, height / Math.tan(below) - distance * Math.cos(pitch));
+}
+
+// A focus point pulled inside the ground's outline. `ring(theta)` is the summit's radius in the direction of
+// `theta` (world radians in the ground plane), and `inset` is metres of slack on top of the frame's own reach
+// — the lip's roll, and however much of it the fog should keep.
+//
+// It is one radial limit, so it holds whichever way the camera has been yawed round: the frame reaches out on
+// every side of the focus, and the ground has to be there on every side too.
+function summitClamp(x, z, cam, ring, inset = 0) {
+  if (typeof ring !== 'function') return { x, z, clamped: false };
+  const reach = edgeReach(cam) + Math.max(0, Number(inset) || 0);
+  const radius = Math.hypot(x, z);
+  const limit = Number(ring(Math.atan2(z, x))) - reach;
+  if (!(limit > 0.5) || radius <= limit) return { x, z, clamped: false };
+  const k = limit / radius;
+  return { x: x * k, z: z * k, clamped: true };
+}
+
 // src/camera/follow.js
 // Fixed-pitch follow camera: looks north unless the lab's Yaw turns it, reads the Camera group every frame.
+//
+// It will chase a body anywhere, so the focus is held inside the ground before it is eased toward: `ring`
+// is the summit's own outline (camera/clamp.js), and a body walking on past the edge leaves the camera where
+// it is instead of pulling the lip up into the bottom of the screen.
 
-function createFollowCamera(rig) {
+function createFollowCamera(rig, { ring = null } = {}) {
   const focus = new THREE.Vector3();
   const desired = new THREE.Vector3();
   const position = new THREE.Vector3();
@@ -16539,6 +17537,14 @@ function createFollowCamera(rig) {
       cam.focusHeight + lift,
       point.z + Math.cos(facing) * cam.lookAhead,
     );
+
+    // Held inside the summit: past the edge the body keeps walking and the frame does not.
+    const hold = cam.edgeHold ?? {};
+    if (hold.enabled !== false) {
+      const at = summitClamp(desired.x, desired.z, cam, ring, Number(hold.inset ?? 0.6));
+      desired.x = at.x;
+      desired.z = at.z;
+    }
 
     if (!primed) {
       target.copy(desired);
@@ -18170,6 +19176,118 @@ function createMoveRunner({ get, hit, activate }) {
   };
 }
 
+// src/core/turn.js
+// Turning toward the aim for one body: the feet are not on the cursor, so the facing lags it. The aim has
+// to hold outside a deadzone for a delay before the body starts to turn, the turn eases up to its rate and
+// eases into the goal, and a body standing still only turns inside a cone around the way it is planted —
+// past that it has to move its feet. Everything is in `aim.turn` (config.js) and in the lab's Feel ·
+// turning group; a rate of 0 snaps, which is the old behaviour.
+//
+// The body's dt is 0 while it is in hitstop, so a freeze never spends the delay or the turn.
+
+const TURN_DEG = Math.PI / 180;
+
+function clamp(value, lo, hi) {
+  return value < lo ? lo : value > hi ? hi : value;
+}
+
+function createTurn() {
+  const turn = {
+    // Seconds the aim has held outside the deadzone; the delay runs down from it.
+    hold: 0,
+    // Degrees a second the body is turning at now, eased toward the rate.
+    speed: 0,
+    // The aim is past the deadzone but the delay has not run out yet.
+    waiting: false,
+    // A turn is under way: it finishes the last degrees through the deadzone.
+    turning: false,
+    // Standing still, and the aim is past the free cone: the feet have to move first.
+    held: false,
+    // The facing the body is planted on, for the still cone. Null until the body first asks.
+    planted: null,
+    // The angle the body is turning toward this tick, after the cone. Null when nothing asks for it.
+    goal: null,
+
+    forget() {
+      turn.hold = 0;
+      turn.speed = 0;
+      turn.waiting = false;
+      turn.turning = false;
+      turn.held = false;
+      turn.goal = null;
+    },
+
+    // The new facing: `from` turned toward `goal` by this tick's allowance.
+    // `moving` means the feet are carrying the body (a wish input), which lets it turn all the way round.
+    toward(from, goal, dt, cfg = {}, moving = false) {
+      const rate = Number(cfg.rate ?? 0) * TURN_DEG;
+      const deadzone = Math.max(0, Number(cfg.deadzone ?? 0)) * TURN_DEG;
+      const delay = Math.max(0, Number(cfg.delay ?? 0));
+      const accel = Math.max(0, Number(cfg.accel ?? 0));
+      const free = Math.max(0, Number(cfg.freeAngle ?? 180)) * TURN_DEG;
+
+      if (turn.planted === null) turn.planted = from;
+      // A moving body plants as it goes, so the cone follows the feet; a stopped one keeps where it stood.
+      if (moving) turn.planted = from;
+
+      // A rate of 0 is the old snap: no deadzone, no delay, no cone.
+      if (rate <= 0) {
+        turn.hold = 0;
+        turn.speed = 0;
+        turn.waiting = false;
+        turn.held = false;
+        turn.goal = goal;
+        return goal;
+      }
+
+      // The still cone: a planted body will not swing further than `free` round from where it stands.
+      let aim = goal;
+      turn.held = false;
+      if (!moving && free < Math.PI) {
+        const off = angleDelta(turn.planted, goal);
+        if (Math.abs(off) > free) {
+          aim = turn.planted + Math.sign(off) * free;
+          turn.held = true;
+        }
+      }
+      turn.goal = aim;
+
+      const delta = angleDelta(from, aim);
+      const off = Math.abs(delta);
+
+      // Inside the deadzone the hands rest: no turn, and the speed runs back to nothing so the next turn
+      // starts from a standstill instead of straight back at the rate. The deadzone only starts a turn: one
+      // already under way finishes the last few degrees instead of leaving the body parked inside it.
+      if (off <= (turn.turning ? 0.35 * TURN_DEG : deadzone)) {
+        turn.hold = 0;
+        turn.turning = false;
+        turn.waiting = false;
+        turn.speed = Math.max(0, turn.speed - (rate * dt) / Math.max(accel, 1e-3));
+        return from;
+      }
+
+      turn.hold += dt;
+      if (turn.hold < delay) {
+        turn.waiting = true;
+        turn.speed = 0;
+        return from;
+      }
+      turn.waiting = false;
+      turn.turning = true;
+
+      // Up to the rate over `accel` seconds, and back down over the last of the turn: the body leans into it
+      // and settles into the aim rather than hitting it at speed.
+      const top = rate;
+      turn.speed = accel > 0 ? Math.min(top, turn.speed + (top * dt) / accel) : top;
+      const soft = turn.speed * accel;
+      const settle = accel > 0 && soft > 1e-4 ? clamp(off / soft, 0.12, 1) : 1;
+      const step = Math.min(off, turn.speed * settle * dt);
+      return from + Math.sign(delta) * step;
+    },
+  };
+  return turn;
+}
+
 // src/characters/hero.js
 // Hero movement, facing, the blade and the roll, for one player.
 //
@@ -18213,7 +19331,7 @@ function magnetTarget(position, angle, magnet, targets) {
   return best;
 }
 
-function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
+function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null }) {
   const state = {
     position: new THREE.Vector3(rig.position.x, 0, rig.position.z),
     velocity: new THREE.Vector3(),
@@ -18247,6 +19365,8 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
   const time = createBodyTime();
+  // The turn toward the aim: a delay and a rate rather than a snap (core/turn.js).
+  const turn = createTurn();
   // A shove the body is carrying out (from a hit), in metres left and ticks left.
   const knock = { x: 0, z: 0, ticks: 0, total: 1, phasing: false };
 
@@ -18298,6 +19418,11 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
     get invulnerable() {
       return state.invulnerable;
     },
+    // What the deck puts behind a blow (cards/stats.js): 1 is the moves as they were authored. The resolver
+    // multiplies every hit event's damage by it, so a card drawn mid-fight is felt on the next cut.
+    get attack() {
+      return Number(mods?.attack?.() ?? 1);
+    },
     // `phasing` true passes through every body; 'enemies' (the roll) through the enemies only.
     push(dx, dz, phasing) {
       state.position.x += dx;
@@ -18306,7 +19431,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
     },
     // An enemy's blade. A roll's invulnerable ticks take it whole; otherwise the body flashes, freezes,
     // drops what it was doing and is shoved along the blow once its hitstop ends.
-    takeHit({ dirX = 0, dirZ = 0, knockback = 0 }) {
+    takeHit({ dirX = 0, dirZ = 0, knockback = 0, damage = 0 }) {
       if (state.invulnerable) {
         state.dodged += 1;
         return { dodged: true };
@@ -18321,6 +19446,11 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
         time.hold(Number(guard.hitstop ?? 4) * Number(CFG.combat.hitstopScale ?? 1));
         const metres = Number(guard.push ?? 0.3) * Number(CFG.combat.knockbackScale ?? 1);
         Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
+        // A stopped blow goes somewhere: the blade does not move, so the ground under the feet takes it. It is
+        // the heaviest of the three answers for that reason (CFG.ground.force.block).
+        onGround?.({ x: state.position.x, z: state.position.z, kind: 'block' });
+        // A stopped blow costs the pools nothing: the guard is what armour is instead of.
+        onHurt?.({ damage: 0, blocked: true });
         return { dodged: false, blocked: true };
       }
       const hit = CFG.combat.playerHit ?? {};
@@ -18329,8 +19459,12 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
       time.hold(Number(hit.hitstop ?? 6) * Number(CFG.combat.hitstopScale ?? 1));
       const metres = Number(knockback || hit.knockback || 0) * Number(CFG.combat.knockbackScale ?? 1);
       Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
+      // The blow lands on the body, so the turf it is standing on takes the shove as well.
+      onGround?.({ x: state.position.x, z: state.position.z, kind: 'hurt' });
       if (runner.def && runner.def.id !== 'roll') runner.stop();
       stun = 8;
+      // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it.
+      onHurt?.({ damage: Number(damage) || 0, blocked: false });
       return { dodged: false };
     },
   };
@@ -18499,9 +19633,12 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
 
   // The pace the body runs at: the rigged model's own, when it has them — the ground speed its run and
   // sprint clips were made at, so the feet keep to the ground — and the panel's otherwise.
+  // The cards' own hand on it: a deck can make a body quicker or slower (cards/stats.js), and the model's own
+  // paces are scaled with it rather than replaced, so the feet stay on the ground they were made for.
+  const modPace = () => Math.max(0.1, Number(mods?.pace?.() ?? 1));
   const paceOf = (sprint) => (sprint
-    ? rig.userData.paces?.run ?? stats.runSpeed
-    : rig.userData.paces?.walk ?? stats.walkSpeed);
+    ? (rig.userData.paces?.run ?? stats.runSpeed) * modPace()
+    : (rig.userData.paces?.walk ?? stats.walkSpeed) * modPace());
 
   // The share of the pace the body keeps running `rel` radians off its facing: 1 forward, strafeSpeed side
   // on, backSpeed backwards, blended on the angle between.
@@ -18546,16 +19683,18 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
     resolveCollision(state.position, stats.radius, carrying ? world.solid ?? world.obstacles : world.obstacles);
   }
 
-  // Where the body faces when no move holds it: the cursor (snapped, or at aimTurn degrees a second), the
-  // run while sprinting if sprintFacing says so, and the run when there is no cursor or stick.
+  // Where the body faces when no move holds it: the cursor, through the aim's turn (a delay, a rate and a
+  // cone the feet have to move out of, core/turn.js), or the run while sprinting if sprintFacing says so,
+  // and the run when there is no cursor or stick.
   function face(dt, input, aim, faceAngle, wishAngle) {
+    const moving = wishAngle !== null;
     state.facingGoal = null;
-    const sprinting = input.sprint && wishAngle !== null && stats.sprintFacing === 'move';
+    const sprinting = input.sprint && moving && stats.sprintFacing === 'move';
     if (CFG.aim.faceCursor && faceAngle !== null && aim.mode !== 'move' && !sprinting) {
       state.facingGoal = faceAngle;
-      const rate = Number(stats.aimTurn ?? 0) * HERO_DEG;
-      state.facing = rate > 0 ? turnToward(state.facing, faceAngle, rate * dt) : faceAngle;
-    } else if (wishAngle !== null) {
+      state.facing = turn.toward(state.facing, faceAngle, dt, CFG.aim.turn, moving);
+    } else if (moving) {
+      // The run's own turn is the feet's: the body is going that way, so it goes round at turnRate.
       state.facingGoal = wishAngle;
       state.facing = turnToward(state.facing, wishAngle, stats.turnRate * dt);
     }
@@ -18611,8 +19750,12 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
       const index = runner.phase === 'startup' ? 0 : runner.phase === 'active' ? 1 : 2;
       const share = Array.isArray(def.steer) ? Number(def.steer[index] ?? 0) : CFG.combat.attackMove;
       if (!rolling) steer(dt, input, share * CFG.combat.attackMove);
-      // The move holds the facing it was aimed at; the roll faces where it rolls.
+      // The move holds the facing it was aimed at; the roll faces where it rolls. The aim's turn rests
+      // behind it, planted where the move puts the feet, so coming out of a cut does not spend a delay
+      // already run.
       state.facing = runner.def ? runner.angle : state.facing;
+      turn.planted = state.facing;
+      turn.forget();
       if (!runner.def) face(dt, input, aim, faceAngle, wishAngle);
     } else {
       const guardPace = 1 - (1 - Number(stats.block?.move ?? 0.45)) * state.guard;
@@ -18648,11 +19791,11 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
     // moving the rig the other way round the same circle.
     // A rigged body that carries its own roll clip tumbles in the clip instead (characters/vagrantModel.js).
     const hip = 0.55;
-    const turn = state.roll > 0 && !rig.userData.ownsRoll ? Math.PI * 2 * (1 - (1 - state.roll) * (1 - state.roll)) : 0;
-    rig.rotation.x = turn;
-    if (turn) {
-      const lift = hip - hip * Math.cos(turn);
-      const ahead = -hip * Math.sin(turn);
+    const tumble = state.roll > 0 && !rig.userData.ownsRoll ? Math.PI * 2 * (1 - (1 - state.roll) * (1 - state.roll)) : 0;
+    rig.rotation.x = tumble;
+    if (tumble) {
+      const lift = hip - hip * Math.cos(tumble);
+      const ahead = -hip * Math.sin(tumble);
       rig.position.x += Math.sin(state.facing) * ahead;
       rig.position.z += Math.cos(state.facing) * ahead;
       rig.position.y += lift;
@@ -18711,6 +19854,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
     update,
     owner,
     time,
+    turn,
     settle,
     interpolate,
     view,
@@ -19006,6 +20150,89 @@ function createDust(scene) {
   }
 
   return { puff, streak, update };
+}
+
+// src/vfx/groundForce.js
+// The ground's answer to a blow: one ring of force pushed into the turf wherever an impact lands.
+//
+// A fight reads light when the hit only moves the thing that was hit. A heavy one reads heavy because the
+// WORLD takes it — the turf gives under the body, the ground smoke is blown out of the way, the grass bends
+// away from the point and springs back, and the trees round it lean a moment later. So every impact calls
+// here: a cut landing on an enemy, an enemy's blow landing on the hero, that blow stopped dead on the guard,
+// and a body going down. It is the same ring every time, differing only in force — no second effect, no
+// flash, nothing that says "this blow was different" except how far it reaches.
+//
+// It answers on the world's clock, not the bodies': hitstop freezes the two bodies, not the grass and not the
+// smoke. The ring therefore opens on the very tick the blow stops, over a frozen pose — the pause is the blow
+// landing, and this is what it costs the ground. `CFG.ground` holds every number; the kinds of impact and
+// their weights are `CFG.ground.force`.
+//
+// The ring reaches the trees and bushes for free: the hub's canopies read the same gust field the blades do
+// (hub/windlink.js), so a body dropping in the grass bends the boughs over it as well.
+
+function createGroundForce({ grass, dust, groundAt = () => 0 }) {
+  // One impact at (x, z): `kind` picks its weight out of CFG.ground.force ('hit', 'heavy', 'hurt', 'block',
+  // 'fall', 'settle'), or `force` gives it directly. Returns the ring's radius in metres (0 when nothing was
+  // pushed), so a caller — or a check — can see how far the ground answered.
+  function at({ x = 0, z = 0, kind = 'hit', force = null, reach = 1 } = {}) {
+    const cfg = CFG.ground ?? {};
+    if (cfg.on === false) return 0;
+    const scale = Math.max(0, Number(cfg.strength ?? 1));
+    const weight = Math.max(0, Number(force ?? cfg.force?.[kind] ?? 1)) * scale;
+    if (weight <= 0) return 0;
+
+    // The ring grows with the weight, but slowly — a finisher reaches about half again as far as a light cut,
+    // so a heavier blow reads as further and harder rather than as a different effect. `reach` is the one
+    // multiplier a caller may add (a bigger body lands a wider ring than a blade does).
+    const size = Math.min(2, weight);
+    const radius = Math.max(0.5, Number(cfg.radius ?? 2.6) * Math.max(0, Number(cfg.reach ?? 1)) * reach * (0.6 + 0.4 * size));
+
+    // The grass: a gust with no front (arc 360), so the blades are pushed straight out from the point and the
+    // ones close in sink as they go. The gust's own (1 - t)² pulse is the spring back; nothing here holds
+    // them down. A heavy impact adds the wider, weaker second ring: the thump running out through the field.
+    const bend = weight * Number(cfg.grass ?? 0);
+    if (grass && bend > 0) {
+      grass.gust({ x, z, radius, strength: bend, arc: 360 });
+      const [wideRadius, wideForce] = Array.isArray(cfg.wide) ? cfg.wide : [1.55, 0.45];
+      if (weight >= 1.2 && Number(wideRadius) > 0) {
+        grass.gust({ x, z, radius: radius * Number(wideRadius), strength: bend * Number(wideForce), arc: 360 });
+      }
+    }
+
+    // The ground smoke: the same ring, shoved out from the point the blow landed on. One stamp, so it costs
+    // what a footstep costs, and it is the smoke's own dial (`CFG.smoke.stir.slash`) that sets how far a
+    // stamped ring travels, so this follows every other shove in the room.
+    const smoke = Number(cfg.smoke ?? 0);
+    if (smoke > 0) stirImpact(smokeStir(), { x, z, radius, strength: weight, scale: smoke });
+
+    // And a breath of dust off the turf, on the ring's inner edge, drifting outward: the only thing here that
+    // is drawn rather than a field, and the reason the ring reads as ground and not as wind.
+    const dustCfg = CFG.vfx?.dust ?? {};
+    const puffs = dustCfg.enabled === false ? 0 : Math.round(Number(cfg.dust ?? 0) * Math.min(1.8, weight));
+    if (dust && puffs > 0) {
+      const sizeOf = Number(dustCfg.size ?? 0.26) * (1.4 + 0.6 * size) * (0.8 + Math.random() * 0.4);
+      for (let i = 0; i < puffs; i += 1) {
+        const a = (i / puffs) * Math.PI * 2 + Math.random() * 0.9;
+        const out = radius * (0.3 + Math.random() * 0.3);
+        const px = x + Math.sin(a) * out;
+        const pz = z + Math.cos(a) * out;
+        dust.puff({
+          x: px,
+          y: groundAt(px, pz),
+          z: pz,
+          // A puff's drift is -dir, so pointing `dir` at the centre lets its dust blow outward, away from
+          // the blow, as the smoke and the blades do.
+          dirX: -Math.sin(a),
+          dirZ: -Math.cos(a),
+          size: sizeOf,
+          speed: 0.45 + 0.3 * size,
+        });
+      }
+    }
+    return radius;
+  }
+
+  return { at };
 }
 
 // src/vfx/dashTrail.js
@@ -19393,7 +20620,7 @@ function row(label) {
   return { line: field, value };
 }
 
-function slider({ label, path, min, max, step, decimals = 2, onChange }) {
+function slider({ label, path, min, max, step, decimals = 2, scale = 1, onChange }) {
   const ref = bind(path);
   const { line, value } = row(label);
   const input = document.createElement('input');
@@ -19403,12 +20630,12 @@ function slider({ label, path, min, max, step, decimals = 2, onChange }) {
   input.step = step;
 
   const sync = () => {
-    input.value = ref.value;
-    value.textContent = Number(ref.value).toFixed(decimals);
+    input.value = Number(ref.value) / scale;
+    value.textContent = Number(input.value).toFixed(decimals);
   };
 
   input.addEventListener('input', () => {
-    ref.value = Number(input.value);
+    ref.value = Number(input.value) * scale;
     sync();
     notify();
     onChange?.();
@@ -19592,7 +20819,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-const SETTINGS_VERSION = 19;
+const SETTINGS_VERSION = 20;
 const MIGRATIONS = [
   {
     version: 2,
@@ -19662,6 +20889,9 @@ const MIGRATIONS = [
   { version: 18, reset: ['combat.allow.heavy', 'combat.allow.kick'] },
   // The backhand, the kick and the lunge are gone: the combo is three cuts, each flowing out of the last.
   { version: 19, reset: ['moves.vagrant.light1', 'combat.openers', 'combat.allow', 'input.bufferTicks', 'vfx.bladeTrail.skip'] },
+  // The body no longer snaps to the cursor: it turns to it, after a delay and inside a cone it needs its
+  // feet to leave. `vagrant.aimTurn` is gone (adopt() drops it) and `aim.turn` holds the whole turn.
+  { version: 20, reset: ['aim.turn'] },
 ];
 
 function forget(saved, path) {
@@ -20045,12 +21275,12 @@ function createPresets({ refresh }) {
 // The branches a feel preset carries: every move, every character's movement and reaction, the input
 // buffers, the hit feedback and the combat scales. Nothing of the look.
 const FEEL_PATHS = [
-  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'vagrant.aimTurn',
+  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'aim.turn',
   'vagrant.strafeSpeed', 'vagrant.backSpeed', 'vagrant.sprintFacing', 'vagrant.twist', 'vagrant.roll',
   'vagrant.model.runRate', 'vagrant.model.stride', 'vagrant.model.swing', 'vagrant.model.kneeSwing', 'vagrant.model.chainBlend', 'input.bufferTicks', 'aim.faceCursor',
   'combat.chainDelay', 'combat.comboWindow', 'combat.hitstopScale', 'combat.shakeScale', 'combat.knockbackScale',
   'combat.attackMove', 'combat.playerHit', 'combat.queue', 'combat.queueDepth', 'combat.rollCancels', 'combat.openers',
-  'combat.finisher', 'combat.chainOverlap', 'feel', 'creep.react', 'creep.strikeAt',
+  'combat.finisher', 'combat.chainOverlap', 'feel', 'ground', 'creep.react', 'creep.strikeAt',
 ];
 
 // The feel branches of `source` as one patch (nested objects), ready for applyPatch.
@@ -20092,14 +21322,14 @@ function originalPreset() {
     move.anim = id === 'special' ? { ...oldAnim, range: [0.05, 0.9], marks: [0.25, 0.85] } : { ...oldAnim };
   }
   Object.assign(p.vagrant, {
-    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, aimTurn: 0, strafeSpeed: 1, backSpeed: 1,
+    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, strafeSpeed: 1, backSpeed: 1,
     sprintFacing: 'move',
     roll: { distance: 3.8, ticks: 43, invuln: [0, 18], attackFrom: 43, cooldown: 0.45, wishMemory: 0.2, through: false },
   });
   // The clip's own stride at the old pace.
   Object.assign(p.vagrant.model, { runRate: 1.3, swing: 1, kneeSwing: 1, chainBlend: 0 });
   p.input = { bufferTicks: { attack: 36, special: 36, dash: 9 } };
-  p.aim = { faceCursor: false };
+  p.aim = { faceCursor: false, turn: { rate: 0, deadzone: 0, delay: 0, accel: 0, freeAngle: 180 } };
   Object.assign(p.combat, { chainDelay: 10, queue: false, rollCancels: false, chainOverlap: 0 });
   // The spin as it was: no skip and no release.
   const spin = p.moves.vagrant.special;
@@ -20309,6 +21539,23 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     note('Snappiness divides every startup and recovery (not the active frames). Every toggle here switches that feedback off for every move; each move\'s own amounts are in its group.'),
   );
 
+  // ---- The ground's answer (vfx/groundForce.js) ---------------------------------------------------------------
+  panel.group('Feel · ground force', { top: true }).add(
+    toggle({ label: 'Ground answers blows', path: 'ground.on' }),
+    slider({ label: 'Force ×', path: 'ground.strength', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Ring reach ×', path: 'ground.reach', min: 0.4, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Ring radius (m)', path: 'ground.radius', min: 0.5, max: 6, step: 0.1, decimals: 1 }),
+    slider({ label: 'Grass bend', path: 'ground.grass', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Smoke shove', path: 'ground.smoke', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Dust puffs', path: 'ground.dust', min: 0, max: 6, step: 1, decimals: 0 }),
+    slider({ label: 'Force · cut landing', path: 'ground.force.hit', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · heavy cut', path: 'ground.force.heavy', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · blow on you', path: 'ground.force.hurt', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · blow blocked', path: 'ground.force.block', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Force · body going down', path: 'ground.force.fall', min: 0, max: 4, step: 0.05, decimals: 2 }),
+    note('Every impact puts one ring of force into the turf where it lands: the blades bend away and spring back, the ground smoke is shoved out along the ring, a little dust comes up. It runs while the bodies are frozen in hitstop, so the ring opens over the pause. A blocked blow is weighted heavier than one that landed, and a body going down is the heaviest thing here. The same gust bends the trees and bushes, so the canopies answer a body dropping in the grass.'),
+  );
+
   // ---- Attacks on / off --------------------------------------------------------------------------------------
   panel.group('Feel · attacks on', { top: true }).add(
     toggle({ label: 'Cut · horizontal', path: 'combat.allow.light1' }),
@@ -20328,6 +21575,17 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Pose · clip time', path: 'vagrant.model.guard.at', min: 0, max: 1, step: 0.01, decimals: 2 }),
   );
 
+  // ---- Turning to the cursor ---------------------------------------------------------------------------------
+  panel.group('Feel · turning', { top: true }).add(
+    toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),
+    slider({ label: 'Turn rate (°/s, 0 snaps)', path: 'aim.turn.rate', min: 0, max: 1800, step: 20, decimals: 0 }),
+    slider({ label: 'Deadzone (°)', path: 'aim.turn.deadzone', min: 0, max: 45, step: 1, decimals: 0 }),
+    slider({ label: 'Delay (ms)', path: 'aim.turn.delay', min: 0, max: 400, step: 10, decimals: 0, scale: 0.001 }),
+    slider({ label: 'Ease in and out (s)', path: 'aim.turn.accel', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
+    slider({ label: 'Free cone standing (°)', path: 'aim.turn.freeAngle', min: 20, max: 180, step: 5, decimals: 0 }),
+    note('The body turns to the cursor instead of snapping to it. The aim has to hold outside the deadzone for the delay before the body starts, then it leans up to the rate and settles into the aim over the ease. Standing still it only turns inside the free cone from where its feet are planted; past that it has to move, and running turns it all the way round at full rate. A rate of 0 is the old snap. An attack still takes the facing at once — the cut goes where the cursor is.'),
+  );
+
   // ---- Overlays ----------------------------------------------------------------------------------------------
   panel.group('Feel · overlays', { top: true }).add(
     toggle({ label: 'Meters and input buffer', path: 'debug.meters' }),
@@ -20339,7 +21597,6 @@ function createFeelLab({ panel, players, notify = () => {} }) {
   // ---- Characters --------------------------------------------------------------------------------------------
   panel.group('Feel · Vagrant movement', { top: true }).add(
     toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),
-    slider({ label: 'Aim turn (°/s, 0 snaps)', path: 'vagrant.aimTurn', min: 0, max: 3600, step: 60, decimals: 0 }),
     slider({ label: 'Run turn (rad/s)', path: 'vagrant.turnRate', min: 2, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'Accelerate (s)', path: 'vagrant.accelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
     slider({ label: 'Stop (s)', path: 'vagrant.decelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
@@ -20353,7 +21610,6 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Stride swing ×', path: 'vagrant.model.swing', min: 0.8, max: 1.8, step: 0.05, decimals: 2 }),
     slider({ label: 'Knee swing ×', path: 'vagrant.model.kneeSwing', min: 0.8, max: 1.5, step: 0.05, decimals: 2 }),
     slider({ label: 'Cut → cut travel (× startup)', path: 'vagrant.model.chainBlend', min: 0, max: 1.5, step: 0.05, decimals: 2 }),
-    slider({ label: 'Stride match ×', path: 'vagrant.model.stride', min: 0.5, max: 1.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Roll (ticks)', path: 'vagrant.roll.ticks', min: 8, max: 50, step: 1, decimals: 0 }),
     slider({ label: 'Roll distance (m)', path: 'vagrant.roll.distance', min: 1, max: 10, step: 0.1, decimals: 1 }),
     slider({ label: 'Roll untouchable from', path: 'vagrant.roll.invuln.0', min: 0, max: 20, step: 1, decimals: 0 }),
@@ -21639,6 +22895,1372 @@ function createFeelOverlay({ meters, time, player = null }) {
   return { update, element: root };
 }
 
+// src/cards/deck.js
+// The deck, and the clock it is drawn on.
+//
+// The base card is in the hand from the moment the deck is built and never leaves it: the hand is the base
+// plus up to `handSize` drawn cards. From the moment the fight is joined, a card comes up every
+// `drawSeconds` until the hand is full; then the clock stops and it is a decision — put a card back under the
+// deck (the bottom, so it is the last one you will see again) and the clock starts over, or fight on with
+// what is in your hand. Nothing here knows what a card does: cards/stats.js adds them up and game/battle.js
+// applies them to the body.
+//
+// Time is passed in by the caller as seconds off the fixed 60 Hz tick, so the clock cannot drift with the
+// frame rate. The shuffle is seeded: the same base, the same cards and the same seed are the same deck,
+// which is what lets a check play one without a browser.
+
+const HAND_SIZE = 3;
+const DRAW_SECONDS = 30;
+
+// The one random number generator the deck uses (the hub's own: same sequence, same seed, same deck).
+function deckRng(seed) {
+  let a = (Number(seed) || 1) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled(list, seed) {
+  const rng = deckRng(seed);
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
+  if (!base) throw new Error('createDeck needs a base card');
+  let uid = 0;
+  const stamp = (card) => {
+    uid += 1;
+    return { ...card, uid };
+  };
+
+  // The base is not a copy from the pool any more: it is this body's floor, and it is marked so stats.js
+  // leaves it out of the additions.
+  const baseCard = stamp({ ...base, base: true });
+  const hand = [baseCard];
+  const pile = shuffled(cards, seed).map(stamp);
+  const capacity = 1 + Math.max(0, Math.floor(handSize));
+  let active = false;
+  let clock = 0;
+  let drawn = 0;
+  let discarded = 0;
+
+  const wait = () => Math.max(0.5, Number(typeof drawSeconds === 'function' ? drawSeconds() : drawSeconds));
+
+  function full() {
+    return hand.length >= capacity;
+  }
+
+  // One card off the top of the pile into the hand. Returns it, or null when there is nothing to draw.
+  function draw() {
+    if (full() || !pile.length) return null;
+    const card = pile.shift();
+    hand.push(card);
+    drawn += 1;
+    return card;
+  }
+
+  // Joined: the clock starts. From here the first card is `drawSeconds` away — the base card stands alone at
+  // the top of a fight, and the deck catches up on it.
+  function activate() {
+    if (active) return;
+    active = true;
+    clock = 0;
+  }
+
+  // `dt` seconds. Runs the clock only while the fight is on and there is room in the hand.
+  function tick(dt) {
+    if (!active || full() || !pile.length) return null;
+    clock += Math.max(0, Number(dt) || 0);
+    let last = null;
+    // A while loop, not an if: a long frame (or a harness stepping 60 ticks at once) still draws what it owes.
+    while (clock >= wait() && !full() && pile.length) {
+      clock -= wait();
+      last = draw();
+    }
+    return last;
+  }
+
+  // Hand full and cards left under it: the player has to put one back before another can come up.
+  function needsDiscard() {
+    return active && full() && pile.length > 0;
+  }
+
+  // A card from the hand back under the deck — the bottom, so it is the last one drawn again — which also
+  // starts the wait over. The base card (index 0) cannot be put back.
+  function discard(index) {
+    const at = Math.floor(Number(index));
+    if (!Number.isFinite(at) || at <= 0 || at >= hand.length) return null;
+    const [card] = hand.splice(at, 1);
+    pile.push(card);
+    discarded += 1;
+    clock = 0;
+    return card;
+  }
+
+  return {
+    get base() {
+      return baseCard;
+    },
+    hand,
+    get pile() {
+      return pile;
+    },
+    get capacity() {
+      return capacity;
+    },
+    get active() {
+      return active;
+    },
+    get drawn() {
+      return drawn;
+    },
+    get discarded() {
+      return discarded;
+    },
+    // Seconds until the next card, and the whole wait it is measured against.
+    get countdown() {
+      return active && !full() && pile.length ? Math.max(0, wait() - clock) : 0;
+    },
+    get wait() {
+      return wait();
+    },
+    full,
+    needsDiscard,
+    draw,
+    discard,
+    activate,
+    tick,
+  };
+}
+
+// src/game/vitals.js
+// A body's two numbers: the shield it wears and the health under it.
+//
+// Armour is its own pool, and it takes a blow before health does — a hit that is smaller than the pool is
+// spent on the pool and never reaches the body, which is what makes armour worth trading attack for. It does
+// not heal on its own and nothing puts it back yet except an armoured card coming out. Health is the last of
+// it: at zero the body is down (`dead`), and the caller decides what that means.
+//
+// The deck sets the two ceilings (`set`), so a rebuilt deck never leaves a body with more health than its
+// cards allow. Everything is whole numbers, so the bars and the damage numbers agree.
+
+function createVitals() {
+  let maxHealth = 1;
+  let maxArmor = 0;
+  let health = 1;
+  let armor = 0;
+  let spent = 0;
+
+  // A new deck: both ceilings move and both pools fill to them. `carry` keeps what has been spent instead —
+  // the ceilings move and each pool moves with them, so a card drawn mid-fight cannot be used as a heal.
+  function set({ hp = 1, armor: shield = 0 } = {}, carry = false) {
+    const lostHealth = Math.max(0, maxHealth - health);
+    const lostArmor = Math.max(0, maxArmor - armor);
+    maxHealth = Math.max(1, Math.round(Number(hp) || 1));
+    maxArmor = Math.max(0, Math.round(Number(shield) || 0));
+    health = carry ? Math.max(0, maxHealth - lostHealth) : maxHealth;
+    armor = carry ? Math.max(0, maxArmor - lostArmor) : maxArmor;
+    if (!carry) spent = 0;
+  }
+
+  // A blow that got past the guard: armour first, then health. Returns what each pool gave up, so the hurt
+  // can be answered in the same tick — a flash and a ring sized by the number that got through.
+  function hurt(amount) {
+    const whole = Math.max(0, Math.round(Number(amount) || 0));
+    const absorbed = Math.min(armor, whole);
+    armor -= absorbed;
+    const lost = Math.min(health, whole - absorbed);
+    health -= lost;
+    spent += lost;
+    return { absorbed, lost, dead: health <= 0 };
+  }
+
+  function heal(amount) {
+    const whole = Math.max(0, Math.round(Number(amount) || 0));
+    const before = health;
+    health = Math.min(maxHealth, health + whole);
+    return health - before;
+  }
+
+  return {
+    set,
+    hurt,
+    heal,
+    get health() {
+      return health;
+    },
+    get armor() {
+      return armor;
+    },
+    get maxHealth() {
+      return maxHealth;
+    },
+    get maxArmor() {
+      return maxArmor;
+    },
+    get damageTaken() {
+      return spent;
+    },
+    get dead() {
+      return health <= 0;
+    },
+    // 0 to 1, for the bars.
+    get healthShare() {
+      return maxHealth > 0 ? health / maxHealth : 0;
+    },
+    get armorShare() {
+      return maxArmor > 0 ? armor / maxArmor : 0;
+    },
+  };
+}
+
+// src/cards/stats.js
+// Adding a hand up: what the body becomes with the cards that are in it.
+//
+// Three lines, and only three: `from` is the base card's own line, `add` is what the cards in the hand put on
+// it, and `total` is what the body has right now — the one line the fight reads (game/battle.js hands it to
+// the pools, the hero's pace and the resolver's damage). Keeping them apart is what lets a card be printed as
+// "+12 HP → 100" instead of a number the player has to add up themselves.
+//
+// The cards are added in the units the base is written in: `hp`, `atk`, `armor` and `def` are absolute, `spd`
+// is percent points on the base's paces (5 is five per cent faster). Two things are clamped rather than
+// allowed to run away: a body never comes out with less than one point of health and never with less than a
+// fifth of its pace, so a deck built badly is weak, not unplayable. Armour is a pool, so it cannot go below
+// none.
+
+const MIN_PACE = 0.2;
+
+// The line a single card contributes, in the base's units. `spd` becomes `pace` here (percent points), so the
+// three lines can be added up without a special case in the middle of the sum.
+function contribution(card) {
+  const mods = card && !card.base ? card.mods ?? {} : {};
+  return {
+    hp: Number(mods.hp ?? 0),
+    atk: Number(mods.atk ?? 0),
+    pace: Number(mods.spd ?? 0),
+    def: Number(mods.def ?? 0),
+    armor: Number(mods.armor ?? 0),
+  };
+}
+
+function deriveLine(base, cards = []) {
+  const from = {
+    hp: Number(base?.stats?.hp ?? 1),
+    atk: Number(base?.stats?.atk ?? 1),
+    speed: Number(base?.stats?.speed ?? 1),
+    def: Number(base?.stats?.def ?? 0),
+    armor: Number(base?.stats?.armor ?? 0),
+  };
+  const add = { hp: 0, atk: 0, pace: 0, def: 0, armor: 0 };
+  for (const card of cards) {
+    // The base card is not added twice: it is the line the hand is built on.
+    if (!card || card.base) continue;
+    const row = contribution(card);
+    add.hp += row.hp;
+    add.atk += row.atk;
+    add.pace += row.pace;
+    add.def += row.def;
+    add.armor += row.armor;
+  }
+  return {
+    from,
+    add,
+    total: {
+      hp: Math.max(1, Math.round(from.hp + add.hp)),
+      atk: Math.max(1, from.atk + add.atk),
+      speed: Math.max(MIN_PACE, from.speed * (1 + add.pace / 100)),
+      def: Math.max(0, from.def + add.def),
+      armor: Math.max(0, Math.round(from.armor + add.armor)),
+    },
+  };
+}
+
+// The one line the game plays. Everything that does not care which card did what — the shrine screen's running
+// totals, a check — wants only this one.
+function deriveStats(base, cards = []) {
+  return deriveLine(base, cards).total;
+}
+
+// What a blow actually takes: the body's guard takes `def` off it first, and never less than one point gets
+// through, so a heavy enough guard cannot make a body untouchable.
+function takeDamage(amount, stats) {
+  return Math.max(1, Math.round(Number(amount ?? 0) - Number(stats?.def ?? 0)));
+}
+
+// What a cut deals with this body behind it: the moves are authored at CARD_ATK_UNITS, and the base card's own
+// `atk` is that same scale, so the hand multiplies each move by `atk / CARD_ATK_UNITS`.
+function attackScale(stats) {
+  return Math.max(0.1, Number(stats?.atk ?? 10) / 10);
+}
+
+// src/game/battle.js
+// The fight, as far as the cards are concerned: who is holding what, and when the next one comes up.
+//
+// It owns a deck (cards/deck.js) and a pair of pools (game/vitals.js), and it is what the rest of the game
+// asks for "how hard does this body hit" and "how fast does it run". The deck is armed at the shrine, before
+// there is a fight; the clock only starts when something turns on you — a Creep leaving its idle for the
+// chase — and from that moment the hand fills, one card every `drawSeconds`.
+//
+// Nothing else in the game needs to know a card exists: the hero reads `attackScale()` and `paceScale()`,
+// a blow that lands on the body goes through `hurt()`, and the HUD reads the hand and the two pools. That
+// keeps the card system out of the combat code entirely, which is what lets the VFX on an active card be
+// added later without touching a move.
+
+// How long a card or a drop of health is called out on screen, in seconds of real time.
+const EVENT_LIFE = 2.4;
+
+function createBattle({ creeps, hero = null, onEvent = null } = {}) {
+  const vitals = createVitals();
+  let deck = null;
+  let base = null;
+  let line = null;
+  let stats = null;
+  // Bumped every time the line is summed again, so the HUD can redraw the base card only when the hand has
+  // actually changed what the body is.
+  let rev = 0;
+  let started = false;
+  let down = false;
+  const events = [];
+
+  const cardsCfg = () => CFG.cards ?? {};
+  const handSize = () => Number(cardsCfg().handSize ?? HAND_SIZE);
+  const drawSeconds = () => Number(cardsCfg().drawSeconds ?? DRAW_SECONDS);
+
+  function announce(kind, text, amount = 0) {
+    const event = { kind, text, amount, at: performance.now() };
+    events.push(event);
+    if (events.length > 8) events.shift();
+    onEvent?.(event);
+    return event;
+  }
+
+  // The deck as it was built at the shrine: the base card, and the cards chosen out of the pool. Arming does
+  // not start the clock — that waits for something to notice you.
+  function arm({ base: chosen, cards = [], seed = Number(cardsCfg().seed ?? 1) } = {}) {
+    if (!chosen) return null;
+    base = chosen;
+    deck = createDeck({ base: chosen, cards, seed, handSize: handSize(), drawSeconds });
+    started = false;
+    down = false;
+    refresh();
+    return deck;
+  }
+
+  // What the hand adds up to right now, and the two pools that follow from it. Called on every draw and put
+  // back, and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
+  // a bigger hand cannot be used as a heal; a deck rebuilt at the shrine fills both pools.
+  function refresh(carry = false) {
+    line = deriveLine(base, deck ? deck.hand : []);
+    stats = line.total;
+    vitals.set({ hp: stats.hp, armor: stats.armor }, carry);
+    // Cutting a card that was holding health up can take the ceiling below what has already been spent. The
+    // body is left on one point rather than dropped: putting a card back is a decision, not a killing blow.
+    if (carry && !down && vitals.health <= 0) vitals.heal(1);
+    rev += 1;
+    return stats;
+  }
+
+  function aggroed() {
+    return Boolean(creeps?.list?.some((creep) => creep.alive && (creep.state === 'chase' || creep.state === 'attack')));
+  }
+
+  function start() {
+    if (!deck || started) return false;
+    started = true;
+    deck.activate();
+    announce('start', 'the deck wakes');
+    return true;
+  }
+
+  // One simulation tick. `dt` is the tick's own seconds, so the 30 s wait is 30 s whatever the frame rate.
+  function tick(dt) {
+    if (!deck || down) return;
+    if (!started && aggroed()) start();
+    if (!started) return;
+    const drawn = deck.tick(dt);
+    if (drawn) {
+      refresh(true);
+      announce('draw', drawn.name);
+    }
+    if (deck.needsDiscard()) {
+      // Said once, not every tick: the HUD reads the flag, so nothing here has to repeat itself.
+      if (events[events.length - 1]?.kind !== 'full') announce('full', 'hand full');
+    }
+  }
+
+  // A card back under the deck, and the wait starts over.
+  function discard(index) {
+    if (!deck) return null;
+    const card = deck.discard(index);
+    if (!card) return null;
+    refresh(true);
+    announce('discard', `${card.name} under the deck`);
+    return card;
+  }
+
+  // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard.
+  function hurt(amount) {
+    if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
+    const result = vitals.hurt(takeDamage(amount, stats));
+    if (result.lost > 0) announce('hurt', `-${result.lost}`, result.lost);
+    else if (result.absorbed > 0) announce('guard', `-${result.absorbed} armour`, result.absorbed);
+    if (result.dead) {
+      down = true;
+      announce('down', 'down');
+    }
+    return result;
+  }
+
+  // The whole deck put back together, for the shrine screen's next visit.
+  function reset() {
+    deck = null;
+    base = null;
+    line = null;
+    stats = null;
+    rev += 1;
+    started = false;
+    down = false;
+    events.length = 0;
+  }
+
+  return {
+    vitals,
+    arm,
+    discard,
+    hurt,
+    tick,
+    start,
+    reset,
+    get deck() {
+      return deck;
+    },
+    get base() {
+      return base;
+    },
+    // The three lines (cards/stats.js): the base card's own, what the hand adds to it, and the total the fight
+    // reads. The base card in the hand is printed from this, which is what makes a drawn card visibly land on it.
+    get line() {
+      return line;
+    },
+    get stats() {
+      return stats;
+    },
+    get rev() {
+      return rev;
+    },
+    get armed() {
+      return Boolean(deck);
+    },
+    get started() {
+      return started;
+    },
+    get down() {
+      return down;
+    },
+    get events() {
+      return events;
+    },
+    // Read by the hero every tick, so a card drawn mid-fight is felt on the next one.
+    attackScale: () => (stats ? attackScale(stats) : 1),
+    paceScale: () => (stats ? stats.speed : 1),
+  };
+}
+
+// src/cards/pool.js
+// The card shelf: the four base cards a body can be built on, and the thirty basic cards the deck is drawn
+// from. Nothing here runs a game — cards/deck.js shuffles and draws the pile, cards/stats.js adds a hand up,
+// game/battle.js decides when a card comes out. This file is data, so the pool can be edited (or replaced by
+// one loaded from a file) without touching anything that plays.
+//
+// A card's `mods` are added to the base card's line, so every card carries at least one minus: the deck is a
+// shape you choose, not a ladder you climb. `spd` is in percent points (5 is five per cent faster over the
+// ground); `hp`, `atk`, `def` and `armor` are in the units of the base's own line, where `atk` 10 is the
+// damage the moves were authored at and `def` is taken off every blow that lands.
+//
+// `suit` is the card's colour and its family on the shrine screen. `text` is what the player reads.
+// The VFX hooks (`onDraw`, `onTick`, `onDiscard`, `vfx`) are named and left empty on purpose: active cards
+// are meant to do things to the body, and that is where they will say what.
+
+const CARD_ATK_UNITS = 10;
+
+const SUITS = {
+  blade: { name: 'Blade', colour: '#c25a48' },
+  ward: { name: 'Ward', colour: '#4f7fa8' },
+  step: { name: 'Step', colour: '#7fa05a' },
+  ash: { name: 'Ash', colour: '#8a6fa8' },
+};
+
+// What a body is before any card is played. `speed` is a multiplier on the vagrant's own paces, so 1 is the
+// pace the moves and the model were made at.
+const BASE_CARDS = [
+  {
+    id: 'vagrant',
+    name: 'The Vagrant',
+    suit: 'blade',
+    text: 'Even in all four. Nothing to lean on, nothing to lose.',
+    stats: { hp: 80, atk: 10, speed: 1, def: 0, armor: 0 },
+  },
+  {
+    id: 'warden',
+    name: 'The Warden',
+    suit: 'ward',
+    text: 'Holds the door. Slow off the mark, hard to put down.',
+    stats: { hp: 108, atk: 8, speed: 0.92, def: 2, armor: 18 },
+  },
+  {
+    id: 'binder',
+    name: 'The Binder',
+    suit: 'ash',
+    text: 'Bleeds for reach. Every cut of theirs is a little further in.',
+    stats: { hp: 68, atk: 14, speed: 1.02, def: 0, armor: 4 },
+  },
+  {
+    id: 'reaver',
+    name: 'The Reaver',
+    suit: 'step',
+    text: 'First there, first to swing. Nothing spare anywhere else.',
+    stats: { hp: 74, atk: 11, speed: 1.12, def: 0, armor: 0 },
+  },
+];
+
+// Thirty, and no two alike. Kept in one block so the shape of the pool is readable at a glance: a couple of
+// plain-plus cards to anchor it, then the trades — plate for pace, edge for blood, speed for armour.
+const POOL = [
+  { id: 'ironbark', name: 'Ironbark Plate', suit: 'ward', text: 'Bark boiled hard and strapped on.', mods: { hp: 14, spd: -3 } },
+  { id: 'giledge', name: 'Gilded Edge', suit: 'blade', text: 'A blade that costs more than the hand.', mods: { atk: 3, hp: -6 } },
+  { id: 'swiftboots', name: 'Swift Boots', suit: 'step', text: 'Light, and thin as paper.', mods: { spd: 8, def: -1 } },
+  { id: 'graveward', name: 'Grave Ward', suit: 'ash', text: 'A name cut in the plate of it.', mods: { armor: 10, atk: -2 } },
+  { id: 'longsinew', name: 'Long Sinew', suit: 'step', text: 'Stretched for the reach, and paid for.', mods: { atk: 2, spd: 3, hp: -8 } },
+  { id: 'ashbulwark', name: 'Ash Bulwark', suit: 'ward', text: 'Slab of the old wall, still smoking.', mods: { armor: 16, spd: -5 } },
+  { id: 'bleedingcut', name: 'Bleeding Cut', suit: 'blade', text: 'You open yourself to open them.', mods: { atk: 4, hp: -10 } },
+  { id: 'pilgrims', name: "Pilgrim's Rest", suit: 'ward', text: 'Sit, eat, and go on slower than you came.', mods: { hp: 12, armor: 6, atk: -3 } },
+  { id: 'hollowbones', name: 'Hollow Bones', suit: 'step', text: 'Almost nothing carrying itself.', mods: { spd: 10, hp: -12 } },
+  { id: 'thickskin', name: 'Thick Skin', suit: 'ward', text: 'Hide cured over a fire, and it weighs what hide weighs.', mods: { def: 2, hp: 8, spd: -3 } },
+  { id: 'whetstone', name: 'Whetstone', suit: 'blade', text: 'Sit still a while and put an edge on it. It is worth the sitting.', mods: { atk: 2, spd: -2 } },
+  { id: 'heavygrip', name: 'Heavy Grip', suit: 'blade', text: 'Both hands on it, then.', mods: { atk: 3, spd: -4 } },
+  { id: 'runnersheart', name: "Runner's Heart", suit: 'step', text: 'Beats through the plate it forgot to wear.', mods: { spd: 6, armor: -3 } },
+  { id: 'cairnmail', name: 'Cairn Mail', suit: 'ward', text: 'Every stone a name. It is very heavy.', mods: { armor: 18, hp: -10 } },
+  { id: 'secondwind', name: 'Second Wind', suit: 'ash', text: 'Breath comes back. The guard does not.', mods: { hp: 20, def: -2 } },
+  { id: 'frayedcharm', name: 'Frayed Charm', suit: 'ash', text: 'Something someone tied, once.', mods: { atk: 1, def: 1, spd: -4 } },
+  { id: 'rustedspite', name: 'Rusted Spite', suit: 'blade', text: 'It still cuts. It takes some of you.', mods: { atk: 5, hp: -14 } },
+  { id: 'bramblecloak', name: 'Bramble Cloak', suit: 'ward', text: 'Thorn over thorn over the arm.', mods: { armor: 12, atk: -4 } },
+  { id: 'stonefists', name: 'Stone Fists', suit: 'blade', text: 'Set your feet, and pay for it.', mods: { def: 2, atk: 2, spd: -10 } },
+  { id: 'emberstride', name: 'Ember Stride', suit: 'step', text: 'Burns off the harness as you go.', mods: { spd: 7, armor: -6 } },
+  { id: 'vowsilence', name: 'Vow of Silence', suit: 'ash', text: 'Nothing to say and nothing to cut.', mods: { def: 3, atk: -2 } },
+  { id: 'splitknuckle', name: 'Split Knuckle', suit: 'blade', text: 'Hit them back with it.', mods: { atk: 3, def: -1 } },
+  { id: 'lanternward', name: 'Lantern Ward', suit: 'ward', text: 'A light kept for the walking home.', mods: { armor: 9, hp: 4, spd: -2 } },
+  { id: 'raggednerve', name: 'Ragged Nerve', suit: 'step', text: 'Twitchy, and no thicker than that.', mods: { spd: 5, hp: -3 } },
+  { id: 'ossuary', name: 'Ossuary', suit: 'ward', text: 'You carry what is left of the last one.', mods: { hp: 22, spd: -6 } },
+  { id: 'tallowgrip', name: 'Tallow Grip', suit: 'ash', text: 'Wax over the fingers.', mods: { atk: 1, armor: 4, spd: -2 } },
+  { id: 'thornbite', name: 'Thornbite', suit: 'blade', text: 'The thorn goes in with it.', mods: { atk: 3, armor: 3, hp: -12 } },
+  { id: 'quietstep', name: 'Quiet Step', suit: 'step', text: 'Nothing to hear but the ground.', mods: { spd: 5, def: 1, hp: -8 } },
+  { id: 'bulwarkoath', name: 'Bulwark Oath', suit: 'ward', text: 'Sworn over a shield you cannot lift high.', mods: { armor: 8, def: 2, atk: -3 } },
+  { id: 'lastrite', name: 'Last Rite', suit: 'ash', text: 'Said over you, not by you.', mods: { hp: 10, atk: 2, armor: -4 } },
+];
+
+const byId = new Map([...POOL, ...BASE_CARDS].map((card) => [card.id, card]));
+
+// A card by id, or null. Copies are handed out, so a card that is modified in play cannot rewrite the shelf.
+function cardById(id) {
+  const card = byId.get(id);
+  return card ? { ...card, mods: { ...(card.mods ?? {}) } } : null;
+}
+
+function baseCards() {
+  return BASE_CARDS.map((card) => cardById(card.id));
+}
+
+// The pool as the shrine screen shows it: copies, in shelf order.
+function poolCards() {
+  return POOL.map((card) => cardById(card.id));
+}
+
+// src/cards/labels.js
+// How a card's mods are written down, in one place: the shrine screen and the hand both print them, and a
+// stat that was called one thing on one screen and another on the other would be a bug you only notice by
+// reading. `spd` is percent points on the base's paces and the rest are the base's own units, so the two read
+// differently — `+14 HP` against `+5% SPD`.
+
+const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM' };
+
+// [{ name, shown, good }] in the order the card lists them.
+function modLines(mods) {
+  return Object.entries(mods ?? {}).map(([key, value]) => ({
+    name: STAT_NAMES[key] ?? key.toUpperCase(),
+    shown: `${Number(value) > 0 ? '+' : ''}${value}${key === 'spd' ? '%' : ''}`,
+    good: Number(value) >= 0,
+  }));
+}
+
+// The five stats in the order the base card prints them, and the name each is carried under in the three lines
+// cards/stats.js keeps apart: a card's `spd` lands on the body's `speed`.
+const STAT_ROWS = [
+  { key: 'hp', name: 'HP' },
+  { key: 'atk', name: 'ATK' },
+  { key: 'speed', name: 'SPD', percent: true },
+  { key: 'def', name: 'DEF' },
+  { key: 'armor', name: 'ARM' },
+];
+
+const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor' };
+
+// A stat as the base card writes it: `speed` is a multiplier, and reads as a percentage of the paces.
+function statText(key, value) {
+  const number = Number(value);
+  if (KEY_OF[key] === 'speed') return `${Math.round(number * 100)}%`;
+  return `${Math.round(number * 10) / 10}`;
+}
+
+function signed(value, key) {
+  const number = Number(value);
+  const rounded = Math.round(number * 10) / 10;
+  return `${rounded > 0 ? '+' : ''}${rounded}${key === 'spd' ? '%' : ''}`;
+}
+
+// The base card as it stands: each stat as the body has it now, with what the hand has done to the base's own
+// line beside it. `delta` is null when the hand has not moved that stat, so the face can leave it off.
+function appliedLines(line) {
+  if (!line?.total || !line?.from) return [];
+  return STAT_ROWS.map((row) => {
+    const total = Number(line.total[row.key]);
+    const from = Number(line.from[row.key]) || 1;
+    const delta = row.percent ? (total / from - 1) * 100 : total - from;
+    return {
+      name: row.name,
+      shown: statText(row.key, total),
+      delta: Math.abs(delta) < 0.05 ? null : Math.round(delta * 10) / 10,
+      good: delta >= 0,
+    };
+  });
+}
+
+// A card's own mods, with where the body's line lands after it is counted — "HP +12 → 100". With no line (the
+// shrine screen, where the cards are being picked rather than held) there is nothing to land on and `after` is
+// left empty.
+function modRows(mods, line = null) {
+  return Object.entries(mods ?? {}).map(([key, value]) => {
+    const stat = KEY_OF[key] ?? key;
+    return {
+      name: STAT_NAMES[key] ?? key.toUpperCase(),
+      shown: signed(value, key),
+      good: Number(value) >= 0,
+      after: line?.total ? statText(stat, line.total[stat]) : '',
+    };
+  });
+}
+
+// The whole line in one sentence, for the foot of a card that is held up: what the body is while the hand is
+// in it. This is the number the fight reads — the pools, the pace and the damage behind every cut.
+function appliedSummary(stats) {
+  if (!stats) return '';
+  return STAT_ROWS.map((row) => `${row.name} ${statText(row.key, stats[row.key])}`).join(' · ');
+}
+
+// src/ui/shrineMenu.js
+// The shrine screen: choose what the body is, then choose the twenty cards it carries in.
+//
+// It is not the tuning panel. The panel is for building the game; this is the thing the player sees when they
+// walk up to the shrine and open it — a base card on the left, the pool they own on the right, and the running
+// totals of the deck they are making held under the base so every pick is felt immediately. Twenty exactly,
+// or it will not close. The same screen is where a deck is rebuilt between rounds, so it opens on whatever was
+// in the deck last time and the cards are simply put back.
+//
+// Everything here is DOM and data: `onBegin({ base, cardIds })` hands the finished deck to game/battle.js and
+// the 3D behind the scrim is the shrine itself (world/hub/altar.js), framed by the station camera.
+
+function createShrineMenu({ onBegin = null, onClose = null } = {}) {
+  const deckSize = () => Math.max(1, Math.round(Number(CFG.cards?.deckSize ?? 20)));
+  const bases = baseCards();
+  const pool = poolCards();
+
+  const root = document.createElement('div');
+  root.id = 'shrine';
+  root.className = 'hidden';
+
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+
+  // Head
+  const head = document.createElement('div');
+  head.className = 'head';
+  const title = document.createElement('div');
+  title.className = 'title';
+  title.textContent = 'The Shrine';
+  const count = document.createElement('div');
+  count.className = 'count';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'ghost';
+  close.textContent = 'back';
+  head.append(title, count, close);
+
+  const body = document.createElement('div');
+  body.className = 'body';
+
+  // Left: the base card, and what the deck adds up to.
+  const left = document.createElement('div');
+  left.className = 'left';
+  const baseHead = document.createElement('div');
+  baseHead.className = 'label';
+  baseHead.textContent = 'Base';
+  const baseList = document.createElement('div');
+  baseList.className = 'bases';
+  const totals = document.createElement('div');
+  totals.className = 'totals';
+  left.append(baseHead, baseList, totals);
+
+  // Right: the pool.
+  const right = document.createElement('div');
+  right.className = 'right';
+  const poolHead = document.createElement('div');
+  poolHead.className = 'label';
+  poolHead.textContent = 'Cards';
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  right.append(poolHead, grid);
+
+  body.append(left, right);
+
+  // Foot
+  const foot = document.createElement('div');
+  foot.className = 'foot';
+  const note = document.createElement('div');
+  note.className = 'note';
+  const begin = document.createElement('button');
+  begin.type = 'button';
+  begin.className = 'begin';
+  begin.textContent = 'Take it up';
+  foot.append(note, begin);
+
+  sheet.append(head, body, foot);
+  root.append(sheet);
+  document.body.append(root);
+
+  // State: the body's base, and the pool ids picked, in the order they were picked.
+  let base = bases[0];
+  let picked = [];
+  let open = false;
+
+  const baseNodes = new Map();
+  for (const card of bases) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'basecard';
+    node.dataset.suit = card.suit;
+    node.dataset.id = card.id;
+    node.innerHTML =
+      `<span class="cname">${card.name}</span>` +
+      `<span class="cstats">${STAT_ROWS.map((row) => `<i>${row.name} ${statText(row.key, card.stats[row.key])}</i>`).join('')}</span>` +
+      `<span class="ctext">${card.text}</span>`;
+    node.addEventListener('click', () => {
+      base = card;
+      sync();
+    });
+    baseNodes.set(card.id, node);
+    baseList.append(node);
+  }
+
+  const poolNodes = new Map();
+  for (const card of pool) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'card';
+    node.dataset.suit = card.suit;
+    const mods = modLines(card.mods);
+    node.innerHTML =
+      `<span class="cname">${card.name}</span>` +
+      `<span class="cmods">${mods.map((m) => `<i class="${m.good ? 'up' : 'down'}">${m.name} ${m.shown}</i>`).join('')}</span>` +
+      `<span class="ctext">${card.text}</span>` +
+      '<span class="pip"></span>';
+    node.addEventListener('click', () => toggle(card.id));
+    poolNodes.set(card.id, node);
+    grid.append(node);
+  }
+
+  function toggle(id) {
+    const at = picked.indexOf(id);
+    if (at >= 0) picked.splice(at, 1);
+    else if (picked.length < deckSize()) picked.push(id);
+    sync();
+  }
+
+  // The running totals of what is picked so far.
+  function sync() {
+    const cards = picked.map((id) => pool.find((card) => card.id === id)).filter(Boolean);
+    const stats = deriveStats(base, cards);
+    const was = base.stats;
+    for (const [id, node] of baseNodes) node.classList.toggle('on', id === base.id);
+    totals.innerHTML = `<span class="label">this deck</span>${STAT_ROWS.map((row) => {
+      const value = row.key === 'speed' ? Math.round(stats.speed * 100) : stats[row.key];
+      const before = row.key === 'speed' ? Math.round(was.speed * 100) : was[row.key];
+      const delta = value - before;
+      const sign = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
+      const suffix = row.key === 'speed' ? '%' : '';
+      return `<div class="stat"><span>${row.name}</span><b>${value}${suffix}</b><i class="${sign}">${delta > 0 ? '+' : ''}${delta || ''}</i></div>`;
+    }).join('')}`;
+    for (const [id, node] of poolNodes) {
+      const at = picked.indexOf(id);
+      node.classList.toggle('on', at >= 0);
+      node.querySelector('.pip').textContent = at >= 0 ? String(at + 1) : '';
+    }
+    const full = picked.length === deckSize();
+    count.textContent = `${picked.length} / ${deckSize()} cards`;
+    begin.disabled = !full;
+    note.textContent = full
+      ? 'Twenty. The deck is what you will have, and what you will have to draw.'
+      : `${deckSize() - picked.length} more to choose.`;
+  }
+
+  function show() {
+    open = true;
+    root.classList.remove('hidden');
+    sync();
+  }
+
+  function hide() {
+    if (!open) return;
+    open = false;
+    root.classList.add('hidden');
+  }
+
+  close.addEventListener('click', () => {
+    hide();
+    onClose?.();
+  });
+  begin.addEventListener('click', () => {
+    if (picked.length !== deckSize()) return;
+    hide();
+    onBegin?.({ base, cardIds: picked.slice() });
+  });
+
+  // `prefill` is the deck as it was: the screen opens on it rather than empty, which is what a rebuild between
+  // rounds wants.
+  function openWith(prefill = null) {
+    if (prefill?.base) base = bases.find((card) => card.id === prefill.base.id) ?? base;
+    if (Array.isArray(prefill?.cardIds)) picked = prefill.cardIds.slice(0, deckSize());
+    show();
+  }
+
+  sync();
+
+  return {
+    open: openWith,
+    close: hide,
+    get visible() {
+      return open;
+    },
+    get base() {
+      return base;
+    },
+    get picked() {
+      return picked.slice();
+    },
+    // For the checks: what the screen would hand over, without a click.
+    build: () => ({ base, cardIds: picked.slice() }),
+  };
+}
+
+// src/ui/cardView.js
+// The card, looked at: one card, big, in the middle of the screen, while the game stands still.
+//
+// Clicking a card in the hand opens this. It is a card in the hand's own face, drawn several times larger and
+// given a few degrees of lean that follows the cursor, so the card is a thing you are holding up rather than a
+// row of numbers — there is no art on it yet, and the stats are what the lean is there to show off.
+//
+// While it is open the fight is held (main.js stops stepping the simulation), which is the point: reading a
+// card costs no time on the draw clock. The one thing it can do is put the card under the deck, and only when
+// the hand is full and waiting to be cut down — that decision is the deck's, so it is offered here rather than
+// as a click on the card itself.
+
+function createCardView({ onDiscard = null, onClose = null } = {}) {
+  const root = document.createElement('div');
+  root.id = 'cardview';
+  root.className = 'hidden';
+
+  const scrim = document.createElement('div');
+  scrim.className = 'scrim';
+
+  const board = document.createElement('div');
+  board.className = 'board';
+
+  const tilt = document.createElement('div');
+  tilt.className = 'tilt';
+  const card = document.createElement('div');
+  card.className = 'bigcard';
+  card.innerHTML =
+    '<span class="frame"></span>' +
+    '<span class="sheen"></span>' +
+    '<span class="bigtitle"></span>' +
+    '<span class="bigsuit"></span>' +
+    '<span class="bighead"></span>' +
+    '<span class="bigmods"></span>' +
+    '<span class="bigtext"></span>' +
+    '<span class="bigfoot"></span>';
+  tilt.append(card);
+
+  const acts = document.createElement('div');
+  acts.className = 'acts';
+  const put = document.createElement('button');
+  put.type = 'button';
+  put.className = 'ghost put';
+  put.textContent = 'Put it under the deck';
+  const shut = document.createElement('button');
+  shut.type = 'button';
+  shut.className = 'ghost shut';
+  shut.textContent = 'Back to the fight';
+  const note = document.createElement('div');
+  note.className = 'note';
+  acts.append(put, shut);
+  board.append(tilt, acts, note);
+
+  root.append(scrim, board);
+  document.body.append(root);
+
+  const title = card.querySelector('.bigtitle');
+  const suit = card.querySelector('.bigsuit');
+  const head = card.querySelector('.bighead');
+  const mods = card.querySelector('.bigmods');
+  const text = card.querySelector('.bigtext');
+  const foot = card.querySelector('.bigfoot');
+
+  let visible = false;
+  let current = null;
+  let index = -1;
+
+  function render(next) {
+    current = next.card;
+    index = next.index ?? -1;
+    const colour = SUITS[next.card.suit]?.colour ?? '#8a6fa8';
+    card.dataset.suit = next.card.suit ?? 'ash';
+    title.textContent = next.card.name;
+    suit.textContent = `${SUITS[next.card.suit]?.name ?? 'Ash'} · ${next.card.base ? 'base' : 'drawn'}`;
+    // Two readings of the same card. A drawn card is its own mods on the left and where they leave the body on
+    // the right; the base card is the body itself as it stands, with what the hand has changed beside each stat.
+    head.textContent = next.card.base ? 'the body, as it stands now' : 'this card → in hand';
+    mods.textContent = '';
+    for (const line of next.lines ?? []) {
+      const row = document.createElement('i');
+      row.className = line.good ? 'up' : 'down';
+      const tail = line.delta != null
+        ? `<em class="d ${line.delta >= 0 ? 'up' : 'down'}">${line.delta > 0 ? '+' : ''}${line.delta}</em>`
+        : line.after
+          ? `<em class="d">${line.after}</em>`
+          : '';
+      row.innerHTML = `<span>${line.name}</span><b>${line.shown}</b>${tail}`;
+      mods.append(row);
+    }
+    text.textContent = next.card.text ?? '';
+    foot.textContent = [next.foot, next.after ? `the body now — ${next.after}` : ''].filter(Boolean).join(' · ');
+    // The put-back is the deck's question, and only for a card that is not the body's own floor.
+    put.hidden = !next.canDiscard;
+    put.textContent = `Put ${next.card.name} under the deck`;
+    note.textContent = next.canDiscard
+      ? 'the hand is full. putting it back sends it to the bottom and starts the 30 s again'
+      : 'the fight is held while you read';
+    root.style.setProperty('--tint', colour);
+  }
+
+  function open(next) {
+    if (!next?.card) return false;
+    render(next);
+    visible = true;
+    root.classList.remove('hidden');
+    return true;
+  }
+
+  function close() {
+    if (!visible) return false;
+    visible = false;
+    root.classList.add('hidden');
+    onClose?.();
+    return true;
+  }
+
+  // The lean: where the cursor is over the board, in halves of its width and height, turned into a few degrees
+  // of turn about both axes and a pan of the card's own sheen. At the middle the card stands square.
+  function lean(event) {
+    if (!visible) return;
+    const box = tilt.getBoundingClientRect();
+    const dx = Math.max(-1, Math.min(1, (event.clientX - (box.left + box.width / 2)) / (box.width * 0.75)));
+    const dy = Math.max(-1, Math.min(1, (event.clientY - (box.top + box.height / 2)) / (box.height * 0.75)));
+    tilt.style.transform = `perspective(1100px) rotateX(${(-dy * 9).toFixed(2)}deg) rotateY(${(dx * 12).toFixed(2)}deg) translate3d(${(dx * 6).toFixed(1)}px, ${(dy * 4).toFixed(1)}px, 0)`;
+    card.style.setProperty('--sheenX', `${(50 + dx * 42).toFixed(1)}%`);
+    card.style.setProperty('--sheenY', `${(50 + dy * 42).toFixed(1)}%`);
+  }
+
+  function square() {
+    tilt.style.transform = 'perspective(1100px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)';
+    card.style.setProperty('--sheenX', '50%');
+    card.style.setProperty('--sheenY', '50%');
+  }
+
+  root.addEventListener('pointermove', lean);
+  root.addEventListener('pointerleave', square);
+  scrim.addEventListener('click', () => close());
+  shut.addEventListener('click', () => close());
+  put.addEventListener('click', () => {
+    if (!current || index < 0) return;
+    const done = onDiscard?.(index, current);
+    if (done !== false) close();
+  });
+
+  return {
+    open,
+    close,
+    lean,
+    get visible() {
+      return visible;
+    },
+    get card() {
+      return current;
+    },
+    get index() {
+      return index;
+    },
+  };
+}
+
+// src/ui/cardHud.js
+// The fight's own hand: the cards held along the bottom left, the deck face down at the bottom right.
+//
+// The hand is the base card plus whatever has been drawn, laid out as cards rather than as a list: each one is
+// card-shaped, half off the bottom of the screen so it costs nothing until it is wanted, and it lifts whole on
+// hover. Clicking one opens ui/cardView.js — the card, big, in the middle, with the game held — which is where
+// a card is read and where a full hand is cut down (the put-back is a decision, so it is offered once, in the
+// middle of the screen, not as a click on a card in a row).
+//
+// The deck sits as far into the bottom right as it can: a stack of backs, the count on it, and the wait to the
+// next card above it. The two pools are not here: they float over the body that owns them (ui/nameplates.js).
+//
+// It is DOM, rewritten only when something it shows changes — the clock's line and the deck's count are the
+// only things touched every frame. Nothing here knows what a card does; it reads game/battle.js and nothing
+// else.
+
+// The rows a card is read by. A pool card is its mods, landed on the body's line as it stands ("+12 HP → 100");
+// a base card is the line itself — what the body is now, with what the hand has done to it beside each stat.
+// That is the whole point of the hand: a card drawn is not a number in a list, it is a change to the base.
+function linesOf(card, line) {
+  if (!card) return [];
+  if (card.base) return appliedLines(line);
+  return modRows(card.mods, line);
+}
+
+// A card's rows as the little signed chips on its face. A base card's chip is the stat as the body has it now
+// with the hand's own change after it; a drawn card's is its own mod with where that leaves the body.
+function chipsOf(rows) {
+  return rows
+    .map((m) => {
+      if (m.delta != null) {
+        return `<i class="up">${m.name} ${m.shown}<em class="${m.delta >= 0 ? 'up' : 'down'}">${m.delta > 0 ? '+' : ''}${m.delta}</em></i>`;
+      }
+      if (m.after) return `<i class="${m.good ? 'up' : 'down'}">${m.name} ${m.shown}<em>→${m.after}</em></i>`;
+      return `<i class="${m.good ? 'up' : 'down'}">${m.name} ${m.shown}</i>`;
+    })
+    .join('');
+}
+
+function createCardHud({ battle, onDiscard = null } = {}) {
+  const root = document.createElement('div');
+  root.id = 'cards';
+  root.className = 'hidden';
+
+  // The hand, along the bottom left.
+  const hand = document.createElement('div');
+  hand.className = 'hand';
+  const hint = document.createElement('div');
+  hint.className = 'hint';
+  hint.textContent = 'hand full — open a card and put it under the deck';
+
+  // The deck, into the bottom right corner.
+  const pile = document.createElement('div');
+  pile.className = 'pile';
+  pile.innerHTML =
+    '<div class="under"></div>' +
+    '<div class="back"><span class="pip"></span></div>';
+  const pileUnder = pile.querySelector('.under');
+  const backPip = pile.querySelector('.pip');
+
+  // One line of what just happened: a card drawn, a card put back, a blow taken.
+  const ticker = document.createElement('div');
+  ticker.className = 'ticker';
+
+  root.append(hand, hint, pile, ticker);
+  document.body.append(root);
+
+  // The shrine's offer, drawn whether or not there is a deck yet: it is the one thing on screen before the
+  // first card exists.
+  const promptEl = document.createElement('div');
+  promptEl.id = 'shrine-hint';
+  promptEl.className = 'off';
+  document.body.append(promptEl);
+
+  let handKey = '';
+  let lastEvent = null;
+
+  // Reading a card holds the game (main.js), so the viewer is the HUD's to open and close.
+  const view = createCardView({
+    onDiscard: (index) => {
+      const deck = battle?.deck;
+      if (!deck?.needsDiscard()) return false;
+      const card = deck.hand[index];
+      onDiscard ? onDiscard(index) : battle.discard(index);
+      // The hand behind the viewer is redrawn on the next frame; this only says it went.
+      if (card) lastEvent = null;
+      return true;
+    },
+  });
+
+  function cardNode(card, index, line) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = card.base ? 'card base' : 'card';
+    node.dataset.suit = card.suit ?? 'ash';
+    node.style.setProperty('--tint', SUITS[card.suit]?.colour ?? '#8a6fa8');
+    node.innerHTML =
+      '<span class="cn">' +
+      `${card.name}</span>` +
+      `<span class="cs">${SUITS[card.suit]?.name ?? ''}${card.base ? ' · base' : ''}</span>` +
+      `<span class="cm">${chipsOf(linesOf(card, line))}</span>` +
+      `<span class="ct">${card.text ?? ''}</span>` +
+      '<span class="frame"></span>';
+    node.title = card.base ? 'the body as it stands — open the card' : 'open the card';
+    node.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const deck = battle?.deck;
+      const live = battle?.line ?? null;
+      view.open({
+        card,
+        index,
+        canDiscard: Boolean(deck?.needsDiscard()) && !card.base,
+        lines: linesOf(card, live),
+        after: appliedSummary(battle?.stats),
+        foot: card.base
+          ? `the body's floor · ${deck ? `${deck.hand.length} of ${deck.capacity} in hand` : ''}`.trim()
+          : `drawn · ${deck ? `${deck.hand.length} of ${deck.capacity} in hand` : ''}`.trim(),
+      });
+    });
+    return node;
+  }
+
+  // The hand is rebuilt only when its contents change, or when the line they add up to changes: every draw,
+  // every put back, a new deck — the base card's own face moves with them, which is the point of it.
+  function renderHand() {
+    const deck = battle?.deck;
+    if (!deck) return;
+    const key = `${battle?.rev ?? 0}:${deck.hand.map((card) => card.uid).join(',')}`;
+    if (key === handKey) return;
+    handKey = key;
+    hand.textContent = '';
+    const line = battle?.line ?? null;
+    for (const [index, card] of deck.hand.entries()) hand.append(cardNode(card, index, line));
+  }
+
+  // Every frame: the clock, the deck's count, and whether the hand is asking to be cut down.
+  function update() {
+    const deck = battle?.deck;
+    const stats = battle?.stats;
+    if (!deck || !stats) {
+      root.classList.add('hidden');
+      document.body.classList.remove('battle');
+      if (view.visible) view.close();
+      return;
+    }
+    root.classList.remove('hidden');
+    document.body.classList.add('battle');
+
+    renderHand();
+
+    const needs = deck.needsDiscard();
+    hand.classList.toggle('cutting', needs);
+    hint.classList.toggle('on', needs);
+    backPip.textContent = String(deck.pile.length);
+    pileUnder.textContent = deck.needsDiscard()
+      ? 'full'
+      : deck.active
+        ? `${deck.countdown.toFixed(1)}s`
+        : 'the deck waits';
+    pile.classList.toggle('waiting', deck.needsDiscard());
+
+    const event = battle.events[battle.events.length - 1];
+    if (event !== lastEvent) {
+      lastEvent = event;
+      ticker.textContent = event?.text ?? '';
+      ticker.className = `ticker show ${event?.kind ?? ''}`;
+    } else if (event && performance.now() - event.at > 2400) {
+      ticker.classList.remove('show');
+    }
+  }
+
+  return {
+    update,
+    // A line under the crosshair: 'E — the shrine', or nothing.
+    prompt(text) {
+      const show = Boolean(text);
+      if (show && promptEl.textContent !== text) promptEl.textContent = text;
+      promptEl.classList.toggle('off', !show);
+    },
+    root,
+    view,
+    get viewing() {
+      return view.visible;
+    },
+    closeView() {
+      return view.close();
+    },
+    // A rebuilt deck (or none) is a different hand.
+    reset() {
+      handKey = '';
+      lastEvent = battle?.events[battle.events.length - 1] ?? null;
+    },
+  };
+}
+
+// src/ui/nameplates.js
+// The bars over the bodies: the base card's sigil and the two pools, floating above each character's head.
+//
+// It is DOM over the 3D, one element per body, projected every frame the way the damage numbers are — so a bar
+// is never drawn through a wall it should be behind, and it turns with nothing: it is a label, not a sprite.
+//
+// What it reads: for the hero, game/battle.js's two pools and the base card whose suit gives the sigil; for a
+// Creep, its own health. Armour is the upper bar and is spent before health, so a deck built on armour looks
+// armoured rather than merely healthy. Nothing here knows what a card does either: it is handed the numbers.
+
+// The sigil of each suit, as the shrine screen's families: the base card's own family is the body's mark.
+const GLYPHS = { blade: '⚔', ward: '◈', step: '➤', ash: '✦', foe: '✖' };
+
+// A plate's DOM: the sigil, then the two bars. The numbers ride in the element's dataset and its title, so a
+// check can read them without the screen being asked to lay them out.
+function buildPlate(kind) {
+  const el = document.createElement('div');
+  el.className = `plate ${kind}`;
+
+  const icon = document.createElement('b');
+  icon.className = 'icon';
+  const glyph = document.createElement('i');
+  glyph.textContent = '';
+  icon.append(glyph);
+
+  const pools = document.createElement('span');
+  pools.className = 'pools';
+  const tracks = {};
+  for (const pool of ['arm', 'hp']) {
+    const track = document.createElement('em');
+    track.className = `bar ${pool}`;
+    const fill = document.createElement('b');
+    track.append(fill);
+    pools.append(track);
+    tracks[pool] = { track, fill };
+  }
+
+  // The number beside the bars: health as it stands over its ceiling, and the armour pool when there is one.
+  // The pools are the cards' own sum (cards/stats.js), so this is where a drawn card is read in the world.
+  const num = document.createElement('span');
+  num.className = 'num';
+
+  el.append(icon, pools, num);
+  return { el, glyph, icon, num, ...tracks };
+}
+
+function createNameplates() {
+  const layer = document.createElement('div');
+  layer.id = 'nameplates';
+  document.body.append(layer);
+
+  const plates = new Map();
+  const projected = new THREE.Vector3();
+
+  function plateFor(body) {
+    let plate = plates.get(body.id);
+    if (!plate) {
+      plate = buildPlate(body.kind === 'hero' ? 'hero' : 'foe');
+      plate.suit = null;
+      plate.shown = null;
+      plate.last = '';
+      plates.set(body.id, plate);
+      layer.append(plate.el);
+    }
+    const suit = body.kind === 'hero' ? body.suit ?? 'ash' : 'foe';
+    if (plate.suit !== suit) {
+      plate.suit = suit;
+      plate.el.dataset.suit = suit;
+      plate.glyph.textContent = GLYPHS[suit] ?? '◆';
+    }
+    return plate;
+  }
+
+  // One frame. `bodies` is what the game has: the hero with the two pools, and every Creep with its health.
+  function update(camera, bodies) {
+    const seen = new Set();
+    for (const body of bodies) {
+      seen.add(body.id);
+      const plate = plateFor(body);
+      const maxHealth = Number(body.maxHealth) || 0;
+      const health = Math.max(0, Number(body.health) || 0);
+      const maxArmor = Number(body.maxArmor) || 0;
+      const armor = Math.max(0, Number(body.armor) || 0);
+      // Nothing to say about a body with no pool (a Creep that is down, a hero with no deck yet).
+      const show = !body.hidden && maxHealth > 0 && body.alive !== false;
+      if (plate.shown !== show) {
+        plate.shown = show;
+        plate.el.style.display = show ? '' : 'none';
+      }
+      if (!show) continue;
+
+      projected.set(body.position.x, body.position.y + (Number(body.height) || 1) + 0.5, body.position.z);
+      const distance = projected.distanceTo(camera.position);
+      projected.project(camera);
+      if (projected.z > 1 || Math.abs(projected.x) > 1.25 || Math.abs(projected.y) > 1.25) {
+        if (plate.el.style.opacity !== '0') plate.el.style.opacity = '0';
+        continue;
+      }
+      if (plate.el.style.opacity !== '1') plate.el.style.opacity = '1';
+
+      const x = (projected.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+      // A little smaller with distance, so a fight across the summit does not have bars the size of trees —
+      // but never so small that a Creep in the far half reads as a smudge.
+      const scale = Math.min(1.05, Math.max(0.72, 1.08 - distance / 70));
+      plate.el.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
+
+      const armShare = maxArmor > 0 ? Math.round((armor / maxArmor) * 100) : 0;
+      const hpShare = Math.round((health / maxHealth) * 100);
+      const key = `${armShare}/${hpShare}/${maxArmor}`;
+      if (key !== plate.last) {
+        plate.last = key;
+        plate.arm.fill.style.width = `${armShare}%`;
+        plate.hp.fill.style.width = `${hpShare}%`;
+        plate.arm.track.classList.toggle('bare', maxArmor <= 0);
+        plate.num.innerHTML =
+          `<b>${health}</b>/${maxHealth}` + (maxArmor > 0 ? `<em>${armor}</em>` : '');
+        plate.el.dataset.hp = `${health}/${maxHealth}`;
+        plate.el.dataset.armor = `${armor}/${maxArmor}`;
+        plate.el.title = `${body.name ?? ''} ${health}/${maxHealth}${maxArmor > 0 ? ` · ${armor} armour` : ''}`.trim();
+      }
+    }
+    for (const [id, plate] of plates) {
+      if (seen.has(id)) continue;
+      plate.el.remove();
+      plates.delete(id);
+    }
+  }
+
+  return {
+    update,
+    layer,
+    get count() {
+      return plates.size;
+    },
+  };
+}
+
 // src/main.js
 // Entry: room, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
 
@@ -21683,6 +24305,9 @@ const creeps = createCreeps(stage.scene, {
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);
 const dust = createDust(stage.scene);
+// The ground's answer to a blow (vfx/groundForce.js): one ring of force in the turf wherever an impact
+// lands — blades bent away, smoke shoved out, a breath of dust. Every impact below goes through it.
+const groundForce = createGroundForce({ grass, dust, groundAt: (x, z) => (worlds ? worlds.groundAt(x, z) : 0) });
 const hitboxes = createHitboxView(stage.scene);
 const hitstop = createHitstop();
 const shake = createShake();
@@ -21690,7 +24315,7 @@ const kick = createKick();
 const punch = createPunch();
 const shakeAndKick = kick.offset.clone();
 const devices = createDevices(stage.renderer.domElement);
-const resolver = createResolver({ hitstop, shake, punch, numbers });
+const resolver = createResolver({ hitstop, shake, punch, numbers, onGround: (impact) => groundForce.at(impact) });
 const clock = createClock();
 // The simulation runs in fixed 60 Hz ticks whatever the screen's rate; the frame draws between them.
 const fixed = createFixedStep();
@@ -21703,13 +24328,24 @@ const landHit = (payload) => {
   resolver.hit(payload);
 };
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
-const follow = createFollowCamera(cameras);
+// The summit's own outline, so the frame is never walked out over the lip (camera/clamp.js).
+const groundRing = (theta) => edgeRadius(theta);
+const follow = createFollowCamera(cameras, { ring: groundRing });
 const targetsNow = () => [...dummies.list, ...creeps.targets()];
 const lab = createLab({ cameras, freefly, dummies, post, rooms, stage });
 // Console handle for checks and scripted views: `mapctrl.freefly.place({ x, y, z }, yaw, pitch)`.
-window.mapctrl = { CFG, freefly, stage, cameras, post, creeps, grass, smoke: smokeStir() };
+window.mapctrl = { CFG, freefly, stage, cameras, post, creeps, grass, groundForce, smoke: smokeStir() };
 const hud = createHud({ capture: () => post.capture() });
 const fpsMeter = createFpsMeter();
+
+// The cards: a body's pools and pace, and the deck that moves them. It is armed at the shrine and starts its
+// clock when something turns on the hero; until then every one of these answers 1 and the fight is exactly
+// what it was before there were cards.
+let battle = null;
+const heroMods = {
+  attack: () => battle?.attackScale() ?? 1,
+  pace: () => battle?.paceScale() ?? 1,
+};
 
 const players = CFG.players.map((entry, index) => {
   const color = index === 0 ? PALETTE.reserved.p1 : PALETTE.reserved.p2;
@@ -21750,6 +24386,10 @@ const players = CFG.players.map((entry, index) => {
     world,
     color,
     onHit: landHit,
+    onGround: (impact) => groundForce.at(impact),
+    // A blow that got past the guard comes off the pools (game/battle.js), which answer with DEF and armour.
+    onHurt: (hurt) => battle?.hurt(hurt.damage),
+    mods: heroMods,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;
       // Where the body lands: the move's step still to come, along its angle. A cut that carries the body
@@ -21830,6 +24470,59 @@ window.mapctrl.players = players;
 window.mapctrl.dummies = dummies;
 lab.feel({ time: timeControl, meters: feel, players });
 
+// ---- the shrine, the deck, and the fight's HUD -------------------------------------------------------
+//
+// Walking up to the shrine and pressing E opens the card screen: the camera eases to the station the shrine
+// itself gives out, the body stops taking input, and what comes back is a deck. The deck is the only thing the
+// fight needs to know about cards: game/battle.js turns it into the two pools, the pace and the damage behind
+// every cut, and starts its clock the moment a Creep comes for the hero.
+battle = createBattle({ creeps });
+// The deck as it was built last: the screen opens on it, so a rebuild between rounds is a matter of changing
+// two cards rather than picking twenty again.
+let lastDeck = null;
+const shrineMenu = createShrineMenu({
+  onBegin: ({ base, cardIds }) => {
+    const cards = cardIds.map((id) => cardById(id)).filter(Boolean);
+    lastDeck = { base, cardIds: cardIds.slice() };
+    battle.arm({ base: cardById(base.id), cards });
+    cardHud.reset();
+    // The clock does not start here. It starts when something comes for the hero: until then the hand is the
+    // base card alone, and the deck waits face down.
+    suspend();
+  },
+  onClose: () => suspend(),
+});
+const cardHud = createCardHud({ battle });
+// The two pools are not on the HUD: they float over the bodies that own them — the hero's base sigil and its
+// two bars, and every Creep's health — projected from the world each frame (ui/nameplates.js).
+const nameplates = createNameplates();
+// Where the shrine's camera stands while the screen is open, and how far it has eased toward it (0 to 1).
+let shrineShot = 0;
+const shrineStation = { position: null, target: null };
+// The nearest shrine's answer: whether the body is standing in front of it, close enough to be offered.
+let atShrine = false;
+
+function shrineNow() {
+  return rooms.hub?.altar ?? null;
+}
+
+function openShrine() {
+  const altar = shrineNow();
+  if (!altar) return false;
+  shrineMenu.open(lastDeck);
+  suspend();
+  return true;
+}
+
+function closeShrine() {
+  shrineMenu.close();
+  suspend();
+}
+
+window.mapctrl.battle = battle;
+window.mapctrl.shrine = shrineMenu;
+window.mapctrl.cardHud = cardHud;
+window.mapctrl.nameplates = nameplates;
 // A body moving through the ground smoke (render/smokeStir.js stirWalk); a roll is just a faster walk
 // and parts the smoke harder. The body's motion is read from where it went this frame, not its velocity,
 // because a roll moves the body without one.
@@ -21854,17 +24547,31 @@ function stirEnemies(bodies, dt) {
   }
 }
 
+// Free flight, the shrine screen and a card being read all take the hero's hands away: no swinging at a menu.
 function suspend() {
-  for (const player of players) player.control.suspended = freefly.active;
+  const held = freefly.active || shrineMenu.visible || cardHud.viewing;
+  for (const player of players) player.control.suspended = held;
 }
 
 window.addEventListener('keydown', (event) => {
   if (event.target.closest?.('input, textarea, select')) return;
+  // A card held up is closed before anything else it might sit behind.
+  if (event.code === 'Escape' && cardHud.viewing) {
+    cardHud.closeView();
+    suspend();
+    return;
+  }
   if (event.code === 'KeyF' && !event.metaKey && !event.ctrlKey && !event.altKey) {
     freefly.toggle();
     suspend();
     lab.syncFly();
   }
+  // The shrine: E opens the card screen when the body is standing in front of it, Escape backs out of it.
+  if (event.code === 'KeyE' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    if (shrineMenu.visible) closeShrine();
+    else if (atShrine) openShrine();
+  }
+  if (event.code === 'Escape' && shrineMenu.visible) closeShrine();
 });
 
 // One frame: whole 60 Hz ticks of simulation (core/fixedStep.js), unless the debug time control is holding
@@ -21881,8 +24588,28 @@ stage.start(() => {
   runFrame(dt, real);
 });
 
+// Each frame is drawn at the screen's own rate, so the picture is as smooth as the display. The stutter
+// that sells an impact is the simulation's: hitstop freezes the bodies (core/hitstop.js, core/bodyTime.js)
+// while the camera shake, flash and blade trail keep running over the frozen pose.
+
 // `dt` is the frame's game time (null while held with no step queued), `real` the clock's own.
+let wasReading = false;
 function runFrame(dt, real) {
+  // A card held up holds the fight: no tick runs while it is read, so reading costs nothing on the draw clock.
+  // The frame is still drawn, so the card leans and the shrine behind it keeps its light.
+  if (cardHud.viewing) {
+    wasReading = true;
+    suspend();
+    cameras.sync();
+    present(0, real);
+    return;
+  }
+  // The click that closed the card is not a swing: the held buttons are read once, and spent, on the way out.
+  if (wasReading) {
+    wasReading = false;
+    devices.update();
+  }
+  suspend();
   let alpha = 1;
   if (dt === null) cameras.sync();
   else if (timeControl.paused) simulate(SIM_DT);
@@ -21893,6 +24620,42 @@ function runFrame(dt, real) {
   }
   if (CFG.feel?.interpolate !== false) for (const player of players) player.hero.interpolate(alpha);
   present(dt ?? 0, dt === null ? real : dt);
+}
+
+// Every body with a pool, as the plates over it: the hero — its base card's sigil and the two pools, once a deck
+// is armed — and every living Creep. A hero with no deck has nothing to show, which is right: the bars are what
+// the cards build.
+function bodyPlates() {
+  const plates = [];
+  const lead = players[0].hero.state;
+  if (battle?.armed && battle.stats) {
+    const live = battle.vitals;
+    plates.push({
+      id: 'hero',
+      kind: 'hero',
+      suit: battle.base?.suit,
+      name: battle.base?.name,
+      position: lead.position,
+      height: Number(CFG.vagrant.height ?? 2.3),
+      health: live.health,
+      maxHealth: live.maxHealth,
+      armor: live.armor,
+      maxArmor: live.maxArmor,
+    });
+  }
+  for (const [i, creep] of creeps.list.entries()) {
+    plates.push({
+      id: `creep-${i}`,
+      kind: 'foe',
+      name: 'Creep',
+      position: creep.position,
+      height: creep.height,
+      health: creep.health,
+      maxHealth: Number(CFG.creep.health ?? 40),
+      alive: creep.alive,
+    });
+  }
+  return plates;
 }
 
 // Every body with its own clock, so each one's hitstop runs down at the top of the tick.
@@ -21931,6 +24694,9 @@ function simulate(tickDt) {
   const enemyBodies = creeps.bodies();
   grass.bodies(enemyBodies);
   stirEnemies(enemyBodies, dt);
+  // The deck's clock runs on the tick's own seconds, not the world's: a finisher's slow-down is the bodies
+  // pausing, and a card coming up must not wait on it.
+  battle?.tick(tickDt);
   numbers.update(dt, cameras.active());
   slashes.update(dt);
   dust.update(dt);
@@ -21959,6 +24725,27 @@ function placeCamera(dt, flyDt) {
   if (!flying) {
     if (wasFlying) follow.reset();
     follow.update(dt, players[0].hero.view ?? lead.position, lead.facing, shakeAndKick);
+  }
+
+  // Is the body standing in front of the shrine? That is the whole condition for being offered it — no key,
+  // no region, no trigger box: the piece knows where its own door is and how far out it counts.
+  const altar = shrineNow();
+  atShrine = Boolean(altar) && !flying && altar.offers(lead.position);
+
+  // The shrine's station. While the card screen is open the camera steps out of the follow frame and stands in
+  // front of the shrine looking up at it, then eases back behind the hero when the screen closes. The blend is
+  // on real time, so it reads at any frame rate.
+  const want = shrineMenu.visible && altar ? 1 : 0;
+  shrineShot += (want - shrineShot) * Math.min(1, Math.max(0, dt) * 7);
+  if (Math.abs(want - shrineShot) < 0.002) shrineShot = want;
+  if (shrineShot > 0.002 && altar && !flying) {
+    // Smoothstep, so the camera leaves and arrives without a kick at either end.
+    const t = shrineShot * shrineShot * (3 - 2 * shrineShot);
+    const stationPos = altar.station.position;
+    const stationAt = altar.station.target;
+    const position = cameras.active().position.clone().lerp(new THREE.Vector3(stationPos.x, stationPos.y, stationPos.z), t);
+    const target = follow.target.clone().lerp(new THREE.Vector3(stationAt.x, stationAt.y, stationAt.z), t);
+    cameras.place(position, target);
   }
 }
 
@@ -22011,6 +24798,13 @@ function present(dt, flyDt) {
     calls: post.calls,
   });
   feelOverlay.update();
+  // The fight's own HUD: the two pools, the hand, the deck and the wait to the next card. It is drawn from
+  // the simulation's state, so it says the same thing at any frame rate.
+  cardHud.update();
+  // The bars over the bodies, from the camera that has just been placed: the base card's sigil and the two
+  // pools over the hero, and a Creep's health over the Creep.
+  nameplates.update(cameras.active(), bodyPlates());
+  cardHud.prompt(atShrine && !shrineMenu.visible ? 'E — the shrine' : null);
 }
 
 </script>

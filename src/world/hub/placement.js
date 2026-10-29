@@ -6,7 +6,7 @@ import { SEED } from './seed.js';
 import { heightAt, edgeRadius } from './groundShape.js';
 import {
   pavedAt, pavedDepth, levelWeight, pathRoute, shrine, shrineWalls, landmark, slabSpots, markerSpots, statueSpot, bannerPosts,
-  obeliskSpots, rubbleSpots, kitPropSpots,
+  obeliskSpots, rubbleSpots, kitPropSpots, altarSpot,
 } from './layout.js';
 
 // The trees, as the reference's top-down guide has them: big crimson crowns ringing the rim, heaviest in
@@ -48,6 +48,9 @@ function free(x, z, pad, trees) {
   for (const m of markerSpots()) if (Math.hypot(x - m.x, z - m.z) < 0.8) return false;
   for (const p of kitPropSpots()) if (Math.hypot(x - p.x, z - p.z) < p.size + 0.6) return false;
   for (const p of rubbleSpots()) if (Math.hypot(x - p.x, z - p.z) < 1.4 * p.size) return false;
+  // The deck's shrine: nothing grows in front of the piece the deck is read on, nor in the open ring it keeps.
+  const altar = altarSpot();
+  if (altar.enabled && Math.hypot(x - altar.x, z - altar.z) < altar.radius + altar.clearance) return false;
   return true;
 }
 
@@ -175,5 +178,10 @@ export function hubClearings() {
   }
   const mark = landmark();
   if (mark.enabled) clear.push({ x: mark.x, z: mark.z, r: mark.width * 0.75 });
+  // The deck's shrine (altar.js) leaves a bare patch only under its plinth — no wider than the stone itself,
+  // so the blades stand right up against it rather than a court being swept round a piece that never asked
+  // for one. The trees and bushes keep off it through `free()` below.
+  const altar = altarSpot();
+  if (altar.enabled) clear.push({ x: altar.x, z: altar.z, r: altar.radius });
   return clear;
 }

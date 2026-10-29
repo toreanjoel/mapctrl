@@ -66,6 +66,11 @@ export const CFG = {
     lag: 0.12,
     lookAhead: 1,
     focusHeight: 1,
+    // Keeps the frame on the summit (camera/clamp.js). The focus is held far enough inside the ground's
+    // outline that the bottom edge of the screen never reaches the lip, so a body walking south past that
+    // point walks on with the world standing still rather than dragging the drop into frame. `inset` is
+    // metres of slack on top of the frame's own reach, for the roll of the lip and the fog over it.
+    edgeHold: { enabled: true, inset: 0.6 },
     freeFly: { speed: 9, boost: 4, look: 0.0028 },
   },
 
@@ -90,8 +95,7 @@ export const CFG = {
     sprintAccelTime: 0.1,
     // Radians a second the body turns toward where it runs, when it is not facing the cursor.
     turnRate: 30,
-    // Degrees a second the body turns to face the cursor; 0 snaps to it on the tick.
-    aimTurn: 0,
+    // Turning to face the cursor is the aim's, not the body's: see `aim.turn`.
     // Run speed while strafing (90° off the facing) and backpedalling (180°), as shares of the forward pace;
     // in between it is blended on the angle.
     strafeSpeed: 0.95,
@@ -174,6 +178,13 @@ export const CFG = {
     // The body faces the cursor at all times; off, it faces where it runs and only an attack turns it.
     faceCursor: true,
     dashTowardCursor: false,
+    // The body does not snap round to the cursor: it turns to it (core/turn.js). `rate` is the top speed of
+    // the turn in degrees a second (0 snaps on the tick, as it used to); the aim has to hold `deadzone`
+    // degrees off the facing for `delay` seconds before the body starts, and the turn leans in and settles
+    // out over `accel` seconds. A body standing still only turns `freeAngle` degrees either way from where
+    // its feet are planted — past that it has to move, which plants and turns as it goes. Everything here is
+    // in the lab's Feel · turning group and travels in the feel presets.
+    turn: { rate: 900, deadzone: 6, delay: 0.05, accel: 0.05, freeAngle: 150 },
     soft: { cone: 60, range: 4 },
     reticle: { radius: 0.26, width: 0.05, stickRange: 6 },
   },
@@ -419,6 +430,9 @@ export const CFG = {
   creep: {
     scale: 3.0,
     health: 120,
+    // What its swing is worth to a body with no deck (the hero's armour and DEF are answered in
+    // game/battle.js). It was there before there was health at all; now it is the number the pools lose.
+    damage: 11,
     radius: 0.9,
     speed: 2.2,
     turn: 7,
@@ -450,6 +464,44 @@ export const CFG = {
     spots: [
       { x: 6, z: -4 },
     ],
+  },
+
+  // The cards (src/cards, src/game/battle.js). `handSize` is how many cards the hand holds *besides* the base
+  // card, so a full hand is the base plus three. From the moment something turns on the body, `drawSeconds`
+  // brings one card up until the hand is full, and then drawing stops until a card has been put back under
+  // the deck. `seed` is the shuffle's: the same seed is the same deck, so a check can play one without a
+  // browser. `deckSize` is how many cards a deck is built from — the shrine screen insists on exactly that.
+  cards: { handSize: 3, drawSeconds: 30, deckSize: 20, seed: 7 },
+
+  // The shrine the deck is built at (world/hub/altar.js): the summit's own robed figure, grown to eleven
+  // metres, standing in the open field at the bottom right of the summit and facing the middle. `scale` is
+  // the figure's own multiplier (island-kit/glb/statue.glb is 2.6 m tall, so 4.6 is twelve), `stationDistance`
+  // how far out in front the menu's camera stands to look at it, `reach` how close the body has to be for it
+  // to offer itself, and `glow` the light at the robe's hem.
+  //
+  // Bottom right means the bottom right of the picture, not of the disc: the follow camera looks north at 55
+  // degrees from 16 m back, so the ground it can see stops about 6.7 m south of the body and the island's own
+  // south-east corner (19.6 m out) projects to ndc 2.2 — behind the camera, which is why a shrine sited there
+  // was never on screen. The spot is the court's east lawn instead: in grass, 7.1 m off the path, the nearest
+  // trunk 10.3 m, shrub 4.4 m and boulder 5.1 m away, and it lands at ndc (0.68, -0.59) — bottom right of the
+  // opening frame, plinth whole in it.
+  // .nullrouter/tools/altar-screen.mjs scores the grass in that frame; altar-frame.mjs prints where a spot
+  // lands on screen, altar-neighbours.mjs what stands near it.
+  altar: {
+    x: 7.0,
+    z: 3.0,
+    // Facing the middle of the summit. Left off, it is worked out from where the piece stands.
+    yaw: Math.atan2(-7.0, -3.0),
+    // Open ground round the piece, past the plinth's own edge: nothing planted, no tombstone, within this of
+    // the stone, so the figure stands alone in its own field instead of under a clump of bushes. The blades are
+    // not held back by it — only the things that stand up — so the open ground is grass, not a bald ring.
+    clearance: 4.4,
+    scale: 4.6,
+    seed: 4409,
+    stationDistance: 18.5,
+    reach: 7,
+    glow: '#f0a850',
+    enabled: true,
   },
 
   assets: {
@@ -695,6 +747,33 @@ export const CFG = {
   // A cut that carries the body answers where it lands; past `pathStep` m of travel still to come, a
   // round gust `pathRadius` m wide every `pathStep` m along the way too (0 for none).
   gust: { max: 10, held: 2, ease: 0.18, scale: 1, life: 0.85, reach: 1.6, spread: 1, pathStep: 2, pathRadius: 1 },
+
+  // The ground's answer to a blow (vfx/groundForce.js). A cut landing on an enemy, a blow landing on the
+  // hero, that blow stopped on the guard, a body going down: each puts ONE ring of force into the turf at
+  // the point it lands, and only that. The blades inside the ring bend away from the point and spring
+  // back, the ground smoke is shoved out along the same ring, and a breath of dust lifts off the grass.
+  // Nothing else — no second effect, no flash — because the weight has to be told by the ground giving,
+  // not by more going on. It runs on the world's clock, not the bodies', so the ring opens while the two
+  // bodies are still frozen in hitstop: the pause is the blow stopping, and this is what it costs.
+  //
+  // `force` is how hard each kind of impact drives the ring, before `strength`. A blocked blow is heavier
+  // than one that landed on flesh — the blade is stopped dead and all of it goes into the turf — and a
+  // body going down is the heaviest thing in the fight. `radius` is the ring's reach at force 1 in metres
+  // and it grows a little with the weight, so a finisher reaches further than a light cut; `grass` is the
+  // bend at the blade tips, `smoke` the share of the smoke's own shove a ring is given, and `dust` how many
+  // puffs come up off the turf at force 1. `wide` is the second, wider and weaker ring a heavy impact
+  // pushes outside the first, as [radius ×, force ×]: the thump spreading through the field.
+  ground: {
+    on: true,
+    strength: 1,
+    reach: 1,
+    radius: 2.6,
+    grass: 0.55,
+    smoke: 0.7,
+    dust: 2,
+    wide: [1.55, 0.45],
+    force: { hit: 0.85, heavy: 1.7, hurt: 1, block: 1.3, fall: 2.2 },
+  },
 
   // Seeing yourself behind cover. A tree, a bush, a boulder or a log between the camera and the hero is
   // dithered away where it covers them: the fragment is dropped in a screen-door pattern, so the silhouette
