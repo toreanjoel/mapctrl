@@ -14,6 +14,7 @@ import { createRooms } from './world/rooms.js';
 import { createGrassField } from './world/grass.js';
 import { createWorlds } from './world/worlds.js';
 import { createDummies } from './combat/dummies.js';
+import { createCreeps } from './combat/creeps.js';
 import { createResolver } from './combat/resolve.js';
 import { createVagrantMoves } from './combat/moveset.js';
 import { createHitboxView } from './render/hitboxView.js';
@@ -68,6 +69,14 @@ setTimeout(unveil, 20000);
 const grass = createGrassField(stage.scene);
 
 const dummies = createDummies(stage.scene);
+// Worlds is built below: it stands the portal in the arch. The hero reads its obstacles through
+// this binding, so before it is set the room's dummies answer, exactly as they always have. The Creeps
+// stand on the summit's ground through it too, and on the flat floor before.
+let worlds = null;
+const creeps = createCreeps(stage.scene, {
+  groundAt: (x, z) => (worlds ? worlds.groundAt(x, z) : 0),
+  obstacles: () => dummies.colliders,
+});
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);
 const dust = createDust(stage.scene);
@@ -81,13 +90,10 @@ const resolver = createResolver({ hitstop, shake, numbers });
 const clock = createClock();
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
-// Worlds is built below: it stands the portal in the arch. The hero reads its obstacles through
-// this binding, so before it is set the room's dummies answer, exactly as they always have.
-let worlds = null;
-const targetsNow = () => dummies.list;
+const targetsNow = () => [...dummies.list, ...creeps.targets()];
 const lab = createLab({ cameras, freefly, dummies, post, rooms, stage });
 // Console handle for checks and scripted views: `mapctrl.freefly.place({ x, y, z }, yaw, pitch)`.
-window.mapctrl = { CFG, freefly, stage, cameras, post };
+window.mapctrl = { CFG, freefly, stage, cameras, post, creeps, grass, smoke: smokeStir() };
 const hud = createHud({ capture: () => post.capture() });
 const fpsMeter = createFpsMeter();
 
@@ -113,7 +119,7 @@ const players = CFG.players.map((entry, index) => {
   // The bodies a player is pushed out of. A getter, so the hero reads it at the moment it moves.
   const world = {
     get obstacles() {
-      return worlds ? worlds.obstacles() : dummies.colliders;
+      return [...(worlds ? worlds.obstacles() : dummies.colliders), ...creeps.colliders.filter((c) => c.r > 0)];
     },
     targets: targetsNow,
   };
@@ -196,6 +202,17 @@ function stirSmoke(player, dt) {
   stirWalk(smokeStir(), { x: state.position.x, z: state.position.z, vx, vz, dt, scale: walk });
 }
 
+// Every enemy walking the world moves the two things that are alive around it: the grass leans away from the
+// body it passes (grass.bodies, set each frame below), and the ground smoke is shoved out of its footprint
+// into a wake. The Creeps hand themselves over as bodies (combat/creeps.js bodies()), so a second kind of
+// enemy is answered here too rather than the effect having to know what a Creep is.
+function stirEnemies(bodies, dt) {
+  const scale = Math.max(0, Number(CFG.smoke?.stir?.walk ?? 1) * Number(CFG.smoke?.stir?.enemy ?? 1));
+  for (const body of bodies) {
+    stirWalk(smokeStir(), { x: body.x, z: body.z, vx: body.vx, vz: body.vz, dt, scale });
+  }
+}
+
 function suspend() {
   for (const player of players) player.control.suspended = freefly.active;
 }
@@ -234,6 +251,12 @@ stage.start(() => {
   }
 
   dummies.update(dt);
+  if (!frozen) creeps.update(dt, players.map((player) => player.hero.state.position));
+  // After they have moved, so the field and the smoke answer where the Creeps are now. The blades lean
+  // whether or not the fight is frozen; the smoke is only shoved when the world is running.
+  const enemyBodies = creeps.bodies();
+  grass.bodies(enemyBodies);
+  if (!frozen) stirEnemies(enemyBodies, dt);
   numbers.update(dt, cameras.active());
   slashes.update(dt);
   dust.update(dt);

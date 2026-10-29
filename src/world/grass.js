@@ -28,6 +28,9 @@ const BLADE_SEGMENTS = 3;
 // How many gusts the shader is told about at once. Set in config and read here and in gusts.js, so the
 // ring buffer and the uniform array cannot disagree about their length.
 const GUST_MAX = CFG.gust.max;
+// How many bodies besides the player lean the blades: the enemies walking the field (combat/creeps.js
+// hands them over through bodies()). Four is a Creep pack; a fifth waits for a free slot.
+const BODY_MAX = 4;
 // A rebuild while the count slider is being dragged would reallocate the buffer every frame, so a
 // change is only taken up once the slider has been still for this long.
 const REBUILD_MS = 120;
@@ -112,6 +115,18 @@ float bladeNear = length( bladeAway );
 float bladePush = 1.0 - smoothstep( 0.0, 1.1, bladeNear );
 bladeLean += bladeAway / ( bladeNear + 0.001 ) * bladePush * bladeHH * 0.55;
 bladeSink += bladePush * bladeH * 0.25;
+// The other bodies walking the field, an enemy as much as a hero: each is x, z, the radius it holds the
+// blades down over, and how hard it shoves — the same bend as the player's push, so a Creep crossing the
+// apron parts the grass the way the Vagrant does, at its own size. An empty slot is w = 0.
+for ( int i = 0; i < ${BODY_MAX}; i++ ) {
+  vec4 body = uBodies[ i ];
+  if ( body.w <= 0.0 ) continue;
+  vec2 bodyAway = bladeBase.xz - body.xy;
+  float bodyNear = length( bodyAway );
+  float bodyPush = ( 1.0 - smoothstep( 0.0, body.z, bodyNear ) ) * body.w;
+  bladeLean += bodyAway / ( bodyNear + 0.001 ) * bodyPush * bladeHH * 0.55;
+  bladeSink += bodyPush * bladeH * 0.25;
+}
 // A gust: something happened at a point — a slash, a dash — and the blades inside its wedge lean with
 // the swing and sink a little. The wedge is aimed along the body's facing and is as wide as the move's
 // own hitbox arc, so grass behind the character is left standing. The reach, the aim and the push are
@@ -174,6 +189,8 @@ export function createGrassField(scene) {
   const gustUniform = Array.from({ length: GUST_MAX }, () => new THREE.Vector4());
   // The aim half of a gust: direction, the cosine of half its arc, and how soft the wedge's edge is.
   const gustArcUniform = Array.from({ length: GUST_MAX }, () => new THREE.Vector4());
+  // The enemy bodies pressing the field: x, z, the radius each holds the blades down over, and its push.
+  const bodiesUniform = Array.from({ length: BODY_MAX }, () => new THREE.Vector4(0, 0, 1, 0));
 
   const uniforms = {
     uTime: { value: 0 },
@@ -186,6 +203,7 @@ export function createGrassField(scene) {
     uWidth: { value: CFG.grass.width },
     uFade: { value: CFG.grass.fade },
     uPlayer: { value: new THREE.Vector3(0, 0, 0) },
+    uBodies: { value: bodiesUniform },
     uGust: { value: gustUniform },
     uGustArc: { value: gustArcUniform },
     // The field's own edge: centre x/z, half-extent in metres, and 1 when there is an edge at all.
@@ -217,6 +235,7 @@ export function createGrassField(scene) {
     shader.uniforms.uWidth = uniforms.uWidth;
     shader.uniforms.uFade = uniforms.uFade;
     shader.uniforms.uPlayer = uniforms.uPlayer;
+    shader.uniforms.uBodies = uniforms.uBodies;
     shader.uniforms.uGust = uniforms.uGust;
     shader.uniforms.uGustArc = uniforms.uGustArc;
     shader.uniforms.uField = uniforms.uField;
@@ -259,6 +278,7 @@ export function createGrassField(scene) {
         uniform float uWidth;
         uniform float uFade;
         uniform vec3 uPlayer;
+        uniform vec4 uBodies[ ${BODY_MAX} ];
         uniform vec4 uGust[ ${GUST_MAX} ];
         uniform vec4 uGustArc[ ${GUST_MAX} ];
         uniform vec4 uField;
@@ -511,6 +531,12 @@ export function createGrassField(scene) {
     get world() {
       return region?.name ?? null;
     },
+    // The enemy bodies the blades are leaning to right now, as the shader has them — { x, z, radius,
+    // strength }, with strength 0 for an empty slot. For the checks, and for the panel if it ever wants to
+    // draw what the field is answering.
+    get bodiesInField() {
+      return bodiesUniform.map((v) => ({ x: v.x, z: v.y, radius: v.z, strength: v.w }));
+    },
     // Which ground the blades grow on. One region is live at a time, so switching clears the old set and
     // samples the new one instead of holding two fields in memory. There is one region now — the room and
     // its apron — but the seam is kept, because a second ground is the obvious next thing to want.
@@ -532,6 +558,17 @@ export function createGrassField(scene) {
     // A held wind under `key`, steered every frame: a charge winding up holds one round the body.
     holdGust(key, options) {
       return gusts.hold(key, options);
+    },
+    // The enemy bodies standing in the field, as { x, z, radius, strength }, refreshed once a frame. The
+    // blades lean away from each of them exactly as they do from the player, so anything that walks the
+    // apron — a Creep now, whatever comes after — parts the grass it walks through. The last BODY_MAX are
+    // taken and the rest ignored; an empty list leaves the field to the wind and the player alone.
+    bodies(list = []) {
+      for (let i = 0; i < BODY_MAX; i += 1) {
+        const body = list[i];
+        if (body) bodiesUniform[i].set(body.x, body.z, Number(body.radius) || 1, Number(body.strength) || 0);
+        else bodiesUniform[i].set(0, 0, 1, 0);
+      }
     },
     get gusts() {
       return gusts;

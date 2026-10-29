@@ -1,0 +1,87 @@
+{
+  "about": "What the game loads for the Creep, and the shape a real Tripo/Mixamo download must have to replace the stand-in that is here now. Checked by .nullrouter/tools/creep-assets-check.py; run it after dropping files in. A file whose sha256 still matches standinSha256 is marked STAND-IN, anything else is taken as a real download and checked against the contract.",
+  "spec": "spec-7dfc27 goal Assets",
+  "loadedBy": {
+    "model": "src/assets/paths.js characterModel('creep') -> assets/creep/creep.glb",
+    "clips": "src/assets/paths.js creepClip(role) -> assets/creep/anims/<role>.fbx",
+    "roles": ["idle", "walk", "attack", "hit", "death"]
+  },
+  "model": {
+    "file": "assets/creep/creep.glb",
+    "from": "Tripo: the user's stone golem (exported FBX, Mixamo preset, no skeleton) auto-rigged in Mixamo (Standard Skeleton, 65) and downloaded FBX Binary with skin, T-pose; converted to GLB in headless three.js (FBXLoader to GLTFExporter), hips turned back to Y-up and the body brought from 1.0 m to 1.5 m",
+    "standinSha256": "2a9afdbd33341b5cbd77b98ee62aaee8584a945c386632464167be6c4e51cff5",
+    "heightM": { "min": 1.2, "max": 1.8 },
+    "feetY": { "value": 0.0, "tolerance": 0.06 },
+    "facing": "+z",
+    "materials": ["creep_clay"],
+    "note": "Height is at scale 1 in metres; CFG.creep.scale 2 draws it at about 3 m. The rig must be a Mixamo skeleton with these bone names, because the clips below are keyed on them.",
+    "requiredBones": [
+      "mixamorig:Hips", "mixamorig:Spine", "mixamorig:Spine1", "mixamorig:Spine2",
+      "mixamorig:Neck", "mixamorig:Head", "mixamorig:HeadTop_End",
+      "mixamorig:LeftShoulder", "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand",
+      "mixamorig:RightShoulder", "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
+      "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase",
+      "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase"
+    ],
+    "allBones": [
+      "mixamorig:Hips", "mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase", "mixamorig:LeftToe_End",
+      "mixamorig:Spine", "mixamorig:Spine1", "mixamorig:Spine2",
+      "mixamorig:LeftShoulder", "mixamorig:LeftArm", "mixamorig:LeftForeArm", "mixamorig:LeftHand",
+      "mixamorig:LeftHandIndex1", "mixamorig:LeftHandIndex2", "mixamorig:LeftHandIndex3", "mixamorig:LeftHandIndex4",
+      "mixamorig:LeftHandMiddle1", "mixamorig:LeftHandMiddle2", "mixamorig:LeftHandMiddle3", "mixamorig:LeftHandMiddle4",
+      "mixamorig:LeftHandPinky1", "mixamorig:LeftHandPinky2", "mixamorig:LeftHandPinky3", "mixamorig:LeftHandPinky4",
+      "mixamorig:LeftHandRing1", "mixamorig:LeftHandRing2", "mixamorig:LeftHandRing3", "mixamorig:LeftHandRing4",
+      "mixamorig:LeftHandThumb1", "mixamorig:LeftHandThumb2", "mixamorig:LeftHandThumb3", "mixamorig:LeftHandThumb4",
+      "mixamorig:Neck", "mixamorig:Head", "mixamorig:HeadTop_End",
+      "mixamorig:RightShoulder", "mixamorig:RightArm", "mixamorig:RightForeArm", "mixamorig:RightHand",
+      "mixamorig:RightHandIndex1", "mixamorig:RightHandIndex2", "mixamorig:RightHandIndex3", "mixamorig:RightHandIndex4",
+      "mixamorig:RightHandMiddle1", "mixamorig:RightHandMiddle2", "mixamorig:RightHandMiddle3", "mixamorig:RightHandMiddle4",
+      "mixamorig:RightHandPinky1", "mixamorig:RightHandPinky2", "mixamorig:RightHandPinky3", "mixamorig:RightHandPinky4",
+      "mixamorig:RightHandRing1", "mixamorig:RightHandRing2", "mixamorig:RightHandRing3", "mixamorig:RightHandRing4",
+      "mixamorig:RightHandThumb1", "mixamorig:RightHandThumb2", "mixamorig:RightHandThumb3", "mixamorig:RightHandThumb4",
+      "mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase", "mixamorig:RightToe_End"
+    ]
+  },
+  "clips": [
+    {
+      "role": "idle",
+      "file": "assets/creep/anims/idle.fbx",
+      "seconds": { "min": 1.0, "max": 4.0 },
+      "standinSha256": "15c692acc51a80256de0aa99dd2e12150db4fd296ccac5c61cdb57d58ce7e6b8",
+      "mixamoLook": "Mutant Breathing Idle (trimmed to 112 frames, 30 fps, without skin)"
+    },
+    {
+      "role": "walk",
+      "file": "assets/creep/anims/walk.fbx",
+      "seconds": { "min": 0.8, "max": 2.2 },
+      "standinSha256": "fdfed905b7eda7dc5204fb3b9b7e6bcd3d4b00805f9fa4a6f610a3e6373edf18",
+      "mixamoLook": "Mutant Walking, In Place (44 frames, 30 fps, without skin)"
+    },
+    {
+      "role": "attack",
+      "file": "assets/creep/anims/attack.fbx",
+      "seconds": { "min": 0.8, "max": 2.6 },
+      "standinSha256": "d9b7d3e81704d2d238cffe34d8c43922f31275028830a52d7cf33084a981ba03",
+      "mixamoLook": "Mutant Swiping (trimmed to 76 frames, 30 fps, without skin)"
+    },
+    {
+      "role": "hit",
+      "file": "assets/creep/anims/hit.fbx",
+      "seconds": { "min": 0.4, "max": 2.0 },
+      "standinSha256": "e72737deac7595e05e6ccf46d7725bf3190c8feb631c3a2fcba4dd426adbeffd",
+      "mixamoLook": "Zombie Reaction Hit, the flinch (trimmed to 53 frames, 30 fps, without skin)"
+    },
+    {
+      "role": "death",
+      "file": "assets/creep/anims/death.fbx",
+      "seconds": { "min": 1.0, "max": 4.0 },
+      "standinSha256": "94871580f260030242cec8b78042ddf47e2c697831c439f1458975e425d22444",
+      "mixamoLook": "Mutant Dying, falling onto its back (trimmed to 117 frames, 30 fps, without skin)"
+    }
+  ],
+  "clipContract": {
+    "skin": "downloaded from Mixamo WITHOUT skin (the body is the model above)",
+    "names": "keyed on the bone names in model.allBones; a clip whose curves miss them animates nothing",
+    "units": "the hips' Lcl Translation in metres. A Mixamo file carries it in centimetres (about 100 at the hips): if the check reports centimetres, the game must scale that track to the model or the body jumps"
+  }
+}

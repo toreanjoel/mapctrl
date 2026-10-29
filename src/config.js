@@ -143,9 +143,8 @@ export const CFG = {
   combat: {
     fps: 60,
     attacksEnabled: true,
-    // Holding the attack key this long turns it into the heavy lunge; a press inside `comboWindow` seconds
-    // of the last light carries the chain on to the next one.
-    heavyHold: 0.28,
+    // A press inside `comboWindow` seconds of the last light carries the chain on to the next one. The attack
+    // key is a click and nothing more: holding it does not become anything heavier.
     comboWindow: 0.3,
     // Seconds the body waits after a swing has finished before an attack pressed during it starts: the
     // breath between cuts. The combo window is counted from the end of this pause.
@@ -198,9 +197,10 @@ export const CFG = {
   },
 
   // The Vagrant's blade. Attack chains three lights — a cut, a backhand and an overhead that knocks back —
-  // and held past `combat.heavyHold` it becomes the heavy lunge. The special is a spin through everything
-  // round the body, on its own cooldown. `frames` run at `combat.fps`; `hitbox` is the arc in front of the
-  // body that a target has to stand in, `move` the step the body takes into the cut.
+  // on clicks of the left button. The heavy cuts are the right button's spin through everything round the
+  // body, and the chain's finisher. `heavy` is the lunge the moveset still carries for the model; nothing
+  // binds it since the hold was taken off the attack key. `frames` run at `combat.fps`; `hitbox` is the arc
+  // in front of the body that a target has to stand in, `move` the step the body takes into the cut.
   //
   // It is a fast game: every cut is out in three to five frames and the body can act again as soon as
   // the active frames end, so the recovery is only what an idle body waits through — the next press
@@ -279,10 +279,44 @@ export const CFG = {
     height: 1.7,
     armoredDamage: 0.5,
     dpsWindow: 3,
+    // Down the west lawn: the open turf south of the forecourt, where the blades are thickest and nothing
+    // stands within 3 m of the row (hub/placement.js keeps that ground clear of bushes and stones).
     spots: [
-      { x: -8.6, z: -3, armored: false },
-      { x: -8.6, z: 0, armored: false },
-      { x: -8.6, z: 3, armored: true },
+      { x: -12, z: 4, armored: false },
+      { x: -12, z: 7, armored: false },
+      { x: -12, z: 10, armored: true },
+    ],
+  },
+
+  // The Creep (combat/creeps.js, characters/creepModel.js): assets/creep/creep.glb and its five clips in
+  // assets/creep/anims/ (assets/creep/manifest.json says what they must be). It stands at its spot until a
+  // hero comes within `aggro` metres, walks at them at `speed`, swings when inside `reach`, flinches on a
+  // hit and dies after `health`. `scale` multiplies the file's own size (1.2–1.8 m at scale 1). A dead one
+  // sinks `sink` metres over its last second and stands up again at its spot after `respawn` seconds.
+  //
+  // `stagger` is how many seconds a hit may take the body out of its swing again: a heavy cut flinches it at
+  // most once in that window, and a hit whatever its size takes it out of a swing it has already started —
+  // the arm is up, so that arm is open. Light cuts into an idle or a flinch only flash and count, so the
+  // body can be hacked at without being frozen in a hit clip that restarts on every cut. `body` is the grass
+  // round it: the radius the blades are held down over, and how hard it leans them as it walks.
+  //
+  // One Creep, and a big one: scale 3 puts the rigged model at 4.5 m, three times the Vagrant.
+  creep: {
+    scale: 3.0,
+    health: 120,
+    radius: 0.9,
+    speed: 2.2,
+    turn: 7,
+    aggro: 7,
+    leash: 16,
+    reach: 3.0,
+    cooldown: 1.6,
+    stagger: 1.4,
+    body: { radius: 2.0, push: 1.5 },
+    respawn: 6,
+    sink: 1.2,
+    spots: [
+      { x: 6, z: -4 },
     ],
   },
 
@@ -583,6 +617,9 @@ export const CFG = {
       refill: 0.1,
       blur: 2.5,
       walk: 1,
+      // An enemy walking through it shoves it as a hero does. A Creep is heavier and wider than the
+      // Vagrant, so its own step is `enemy` times the hero's.
+      enemy: 1.6,
       // A cut blows the smoke out of its arc.
       slash: 1,
     },

@@ -400,9 +400,8 @@ const CFG = {
   combat: {
     fps: 60,
     attacksEnabled: true,
-    // Holding the attack key this long turns it into the heavy lunge; a press inside `comboWindow` seconds
-    // of the last light carries the chain on to the next one.
-    heavyHold: 0.28,
+    // A press inside `comboWindow` seconds of the last light carries the chain on to the next one. The attack
+    // key is a click and nothing more: holding it does not become anything heavier.
     comboWindow: 0.3,
     // Seconds the body waits after a swing has finished before an attack pressed during it starts: the
     // breath between cuts. The combo window is counted from the end of this pause.
@@ -455,9 +454,10 @@ const CFG = {
   },
 
   // The Vagrant's blade. Attack chains three lights — a cut, a backhand and an overhead that knocks back —
-  // and held past `combat.heavyHold` it becomes the heavy lunge. The special is a spin through everything
-  // round the body, on its own cooldown. `frames` run at `combat.fps`; `hitbox` is the arc in front of the
-  // body that a target has to stand in, `move` the step the body takes into the cut.
+  // on clicks of the left button. The heavy cuts are the right button's spin through everything round the
+  // body, and the chain's finisher. `heavy` is the lunge the moveset still carries for the model; nothing
+  // binds it since the hold was taken off the attack key. `frames` run at `combat.fps`; `hitbox` is the arc
+  // in front of the body that a target has to stand in, `move` the step the body takes into the cut.
   //
   // It is a fast game: every cut is out in three to five frames and the body can act again as soon as
   // the active frames end, so the recovery is only what an idle body waits through — the next press
@@ -536,10 +536,44 @@ const CFG = {
     height: 1.7,
     armoredDamage: 0.5,
     dpsWindow: 3,
+    // Down the west lawn: the open turf south of the forecourt, where the blades are thickest and nothing
+    // stands within 3 m of the row (hub/placement.js keeps that ground clear of bushes and stones).
     spots: [
-      { x: -8.6, z: -3, armored: false },
-      { x: -8.6, z: 0, armored: false },
-      { x: -8.6, z: 3, armored: true },
+      { x: -12, z: 4, armored: false },
+      { x: -12, z: 7, armored: false },
+      { x: -12, z: 10, armored: true },
+    ],
+  },
+
+  // The Creep (combat/creeps.js, characters/creepModel.js): assets/creep/creep.glb and its five clips in
+  // assets/creep/anims/ (assets/creep/manifest.json says what they must be). It stands at its spot until a
+  // hero comes within `aggro` metres, walks at them at `speed`, swings when inside `reach`, flinches on a
+  // hit and dies after `health`. `scale` multiplies the file's own size (1.2–1.8 m at scale 1). A dead one
+  // sinks `sink` metres over its last second and stands up again at its spot after `respawn` seconds.
+  //
+  // `stagger` is how many seconds a hit may take the body out of its swing again: a heavy cut flinches it at
+  // most once in that window, and a hit whatever its size takes it out of a swing it has already started —
+  // the arm is up, so that arm is open. Light cuts into an idle or a flinch only flash and count, so the
+  // body can be hacked at without being frozen in a hit clip that restarts on every cut. `body` is the grass
+  // round it: the radius the blades are held down over, and how hard it leans them as it walks.
+  //
+  // One Creep, and a big one: scale 3 puts the rigged model at 4.5 m, three times the Vagrant.
+  creep: {
+    scale: 3.0,
+    health: 120,
+    radius: 0.9,
+    speed: 2.2,
+    turn: 7,
+    aggro: 7,
+    leash: 16,
+    reach: 3.0,
+    cooldown: 1.6,
+    stagger: 1.4,
+    body: { radius: 2.0, push: 1.5 },
+    respawn: 6,
+    sink: 1.2,
+    spots: [
+      { x: 6, z: -4 },
     ],
   },
 
@@ -839,6 +873,9 @@ const CFG = {
       refill: 0.1,
       blur: 2.5,
       walk: 1,
+      // An enemy walking through it shoves it as a hero does. A Creep is heavier and wider than the
+      // Vagrant, so its own step is `enemy` times the hero's.
+      enemy: 1.6,
       // A cut blows the smoke out of its arc.
       slash: 1,
     },
@@ -2727,6 +2764,15 @@ function characterModel(name) {
 // The environment kit GLB, fetched from the served project root alongside the character files.
 function kitModel() {
   return `${CFG.assets.root}/${CFG.assets.kit}`;
+}
+
+// The Creep's clips: one file per role, named by the role, in assets/creep/anims/. The model itself comes
+// from characterModel('creep'). What each file has to be is written down in assets/creep/manifest.json and
+// checked by .nullrouter/tools/creep-assets-check.py.
+const CREEP_CLIP_ROLES = ['idle', 'walk', 'attack', 'hit', 'death'];
+
+function creepClip(role) {
+  return `${CFG.assets.root}/creep/anims/${role}.fbx`;
 }
 
 function weaponModel(name, weapon) {
@@ -11837,6 +11883,9 @@ const BLADE_SEGMENTS = 3;
 // How many gusts the shader is told about at once. Set in config and read here and in gusts.js, so the
 // ring buffer and the uniform array cannot disagree about their length.
 const GUST_MAX = CFG.gust.max;
+// How many bodies besides the player lean the blades: the enemies walking the field (combat/creeps.js
+// hands them over through bodies()). Four is a Creep pack; a fifth waits for a free slot.
+const BODY_MAX = 4;
 // A rebuild while the count slider is being dragged would reallocate the buffer every frame, so a
 // change is only taken up once the slider has been still for this long.
 const REBUILD_MS = 120;
@@ -11921,6 +11970,18 @@ float bladeNear = length( bladeAway );
 float bladePush = 1.0 - smoothstep( 0.0, 1.1, bladeNear );
 bladeLean += bladeAway / ( bladeNear + 0.001 ) * bladePush * bladeHH * 0.55;
 bladeSink += bladePush * bladeH * 0.25;
+// The other bodies walking the field, an enemy as much as a hero: each is x, z, the radius it holds the
+// blades down over, and how hard it shoves — the same bend as the player's push, so a Creep crossing the
+// apron parts the grass the way the Vagrant does, at its own size. An empty slot is w = 0.
+for ( int i = 0; i < ${BODY_MAX}; i++ ) {
+  vec4 body = uBodies[ i ];
+  if ( body.w <= 0.0 ) continue;
+  vec2 bodyAway = bladeBase.xz - body.xy;
+  float bodyNear = length( bodyAway );
+  float bodyPush = ( 1.0 - smoothstep( 0.0, body.z, bodyNear ) ) * body.w;
+  bladeLean += bodyAway / ( bodyNear + 0.001 ) * bodyPush * bladeHH * 0.55;
+  bladeSink += bodyPush * bladeH * 0.25;
+}
 // A gust: something happened at a point — a slash, a dash — and the blades inside its wedge lean with
 // the swing and sink a little. The wedge is aimed along the body's facing and is as wide as the move's
 // own hitbox arc, so grass behind the character is left standing. The reach, the aim and the push are
@@ -11983,6 +12044,8 @@ function createGrassField(scene) {
   const gustUniform = Array.from({ length: GUST_MAX }, () => new THREE.Vector4());
   // The aim half of a gust: direction, the cosine of half its arc, and how soft the wedge's edge is.
   const gustArcUniform = Array.from({ length: GUST_MAX }, () => new THREE.Vector4());
+  // The enemy bodies pressing the field: x, z, the radius each holds the blades down over, and its push.
+  const bodiesUniform = Array.from({ length: BODY_MAX }, () => new THREE.Vector4(0, 0, 1, 0));
 
   const uniforms = {
     uTime: { value: 0 },
@@ -11995,6 +12058,7 @@ function createGrassField(scene) {
     uWidth: { value: CFG.grass.width },
     uFade: { value: CFG.grass.fade },
     uPlayer: { value: new THREE.Vector3(0, 0, 0) },
+    uBodies: { value: bodiesUniform },
     uGust: { value: gustUniform },
     uGustArc: { value: gustArcUniform },
     // The field's own edge: centre x/z, half-extent in metres, and 1 when there is an edge at all.
@@ -12026,6 +12090,7 @@ function createGrassField(scene) {
     shader.uniforms.uWidth = uniforms.uWidth;
     shader.uniforms.uFade = uniforms.uFade;
     shader.uniforms.uPlayer = uniforms.uPlayer;
+    shader.uniforms.uBodies = uniforms.uBodies;
     shader.uniforms.uGust = uniforms.uGust;
     shader.uniforms.uGustArc = uniforms.uGustArc;
     shader.uniforms.uField = uniforms.uField;
@@ -12068,6 +12133,7 @@ function createGrassField(scene) {
         uniform float uWidth;
         uniform float uFade;
         uniform vec3 uPlayer;
+        uniform vec4 uBodies[ ${BODY_MAX} ];
         uniform vec4 uGust[ ${GUST_MAX} ];
         uniform vec4 uGustArc[ ${GUST_MAX} ];
         uniform vec4 uField;
@@ -12320,6 +12386,12 @@ function createGrassField(scene) {
     get world() {
       return region?.name ?? null;
     },
+    // The enemy bodies the blades are leaning to right now, as the shader has them — { x, z, radius,
+    // strength }, with strength 0 for an empty slot. For the checks, and for the panel if it ever wants to
+    // draw what the field is answering.
+    get bodiesInField() {
+      return bodiesUniform.map((v) => ({ x: v.x, z: v.y, radius: v.z, strength: v.w }));
+    },
     // Which ground the blades grow on. One region is live at a time, so switching clears the old set and
     // samples the new one instead of holding two fields in memory. There is one region now — the room and
     // its apron — but the seam is kept, because a second ground is the obvious next thing to want.
@@ -12341,6 +12413,17 @@ function createGrassField(scene) {
     // A held wind under `key`, steered every frame: a charge winding up holds one round the body.
     holdGust(key, options) {
       return gusts.hold(key, options);
+    },
+    // The enemy bodies standing in the field, as { x, z, radius, strength }, refreshed once a frame. The
+    // blades lean away from each of them exactly as they do from the player, so anything that walks the
+    // apron — a Creep now, whatever comes after — parts the grass it walks through. The last BODY_MAX are
+    // taken and the rest ignored; an empty list leaves the field to the wind and the player alone.
+    bodies(list = []) {
+      for (let i = 0; i < BODY_MAX; i += 1) {
+        const body = list[i];
+        if (body) bodiesUniform[i].set(body.x, body.z, Number(body.radius) || 1, Number(body.strength) || 0);
+        else bodiesUniform[i].set(0, 0, 1, 0);
+      }
     },
     get gusts() {
       return gusts;
@@ -13037,6 +13120,455 @@ function createDummies(scene) {
   };
 }
 
+// src/characters/creepModel.js
+// The Creep as the rigged model (assets/creep/creep.glb on the Mixamo skeleton) and its five clips
+// (assets/creep/anims/<role>.fbx, Mixamo's, downloaded without the skin). What each file must be is written
+// down in assets/creep/manifest.json and checked by .nullrouter/tools/creep-assets-check.py.
+//
+// The files are fetched once and every Creep is a clone of them, with its own skeleton, its own materials
+// (so one flashes on a hit and the others do not) and its own mixer. A missing file leaves whoever asked
+// with the stand-in they already have: loadCreep() resolves to null rather than failing.
+//
+// The idle and the walk loop and cross-fade; the attack, the hit and the death play once and say when they
+// end. The hips carry the clip's height only: the game moves the body, so a clip's drift along the ground is
+// taken out of the loops.
+
+const CREEP_GLTF_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
+const CREEP_FBX_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/FBXLoader.js';
+const SKELETON_UTILS = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/SkeletonUtils.js';
+
+const CREEP_LOOPS = new Set(['idle', 'walk']);
+
+let creepLoading = null;
+
+// The hips' steady drift along the ground taken out of a loop, as a straight line from the first key to the
+// last, so the clip still loops and the sway is kept.
+function pinCreepRoot(clip) {
+  for (const track of clip.tracks) {
+    if (!/Hips\.position$/.test(track.name)) continue;
+    const v = track.values;
+    const times = track.times;
+    const n = times.length;
+    if (n < 2) continue;
+    const span = Math.max(1e-6, times[n - 1] - times[0]);
+    const dx = v[(n - 1) * 3] - v[0];
+    const dz = v[(n - 1) * 3 + 2] - v[2];
+    for (let i = 0; i < n; i += 1) {
+      const t = (times[i] - times[0]) / span;
+      v[i * 3] -= dx * t;
+      v[i * 3 + 2] -= dz * t;
+    }
+  }
+}
+
+// A Mixamo FBX keys the hips in centimetres and the stand-ins in metres; either is brought onto the model's
+// own hips by the ratio of the two rest heights: the model's hips over the clip file's own hips at rest
+// (`restY`). A clip does not start at rest — Mixamo's mutant idle opens crouched at 37 cm on a 49.8 cm rig —
+// so its first key is only the measure when the file carries no rest pose.
+function fitCreepHips(clip, hips, restY) {
+  const track = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
+  if (!track || !hips) return;
+  const measure = Math.abs(restY ?? 0) > 1e-6 ? restY : track.values[1];
+  if (Math.abs(measure) < 1e-6) return;
+  const ratio = hips.position.y / measure;
+  if (Math.abs(ratio - 1) < 0.05) return;
+  for (let i = 0; i < track.values.length; i += 1) track.values[i] *= ratio;
+}
+
+// The model and the clips, fetched once for every Creep. Null when the model is not there; a clip that is
+// not there is left out, and the role it would have played is skipped.
+function loadCreep() {
+  if (creepLoading) return creepLoading;
+  creepLoading = Promise.all([import(CREEP_GLTF_LOADER), import(CREEP_FBX_LOADER), import(SKELETON_UTILS)])
+    .then(([{ GLTFLoader }, { FBXLoader }, SkeletonUtils]) => {
+      const fbx = new FBXLoader();
+      return Promise.all([
+        new GLTFLoader().loadAsync(characterModel('creep')),
+        Promise.all(CREEP_CLIP_ROLES.map((role) => fbx.loadAsync(creepClip(role))
+          .then((file) => {
+            const clip = file.animations[0] ?? null;
+            let rest = null;
+            file.traverse((node) => {
+              if (!rest && /Hips$/.test(node.name)) rest = node;
+            });
+            if (clip) clip.userData = { restY: rest?.position.y };
+            return clip;
+          })
+          .catch(() => {
+            console.info(`creep · ${creepClip(role)} not loaded`);
+            return null;
+          }))),
+        SkeletonUtils,
+      ]);
+    })
+    .then(([gltf, files, SkeletonUtils]) => {
+      const template = gltf.scene;
+      toonifyKit(template);
+      let hips = null;
+      template.traverse((node) => {
+        if (!hips && node.isBone && /Hips$/.test(node.name)) hips = node;
+      });
+      const clips = {};
+      CREEP_CLIP_ROLES.forEach((role, i) => {
+        const clip = files[i];
+        if (!clip) return;
+        clip.name = role;
+        fitCreepHips(clip, hips, clip.userData?.restY);
+        if (CREEP_LOOPS.has(role)) pinCreepRoot(clip);
+        clips[role] = clip;
+      });
+      template.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(template);
+      console.info(`creep · model in, clips: ${Object.keys(clips).join(', ') || 'none'}`);
+      return { template, clips, box, clone: SkeletonUtils.clone };
+    })
+    .catch((error) => {
+      console.info('creep · assets/creep/creep.glb not loaded, keeping the stand-in', error);
+      return null;
+    });
+  return creepLoading;
+}
+
+// One Creep's body from the loaded files: a holder standing on y 0 and facing +z at CFG.creep.scale, and
+// play(role) to change what it does. `onEnd(role)` is called when a one-shot clip finishes.
+function mountCreep(asset, { onEnd } = {}) {
+  const root = asset.clone(asset.template);
+  const skinned = [];
+  root.traverse((node) => {
+    if (!node.isMesh) return;
+    node.material = Array.isArray(node.material) ? node.material.map((m) => m.clone()) : node.material.clone();
+    node.castShadow = true;
+    node.receiveShadow = true;
+    // A skinned body's bounds are its bind pose; a swing reaches out of them, so it is never culled.
+    node.frustumCulled = false;
+    if (node.isSkinnedMesh) skinned.push(node);
+  });
+
+  const scale = Number(CFG.creep.scale ?? 1);
+  const holder = new THREE.Group();
+  holder.name = 'creep-model';
+  holder.scale.setScalar(scale);
+  holder.position.y = -asset.box.min.y * scale;
+  holder.add(root);
+
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = {};
+  for (const [role, clip] of Object.entries(asset.clips)) {
+    const action = mixer.clipAction(clip);
+    if (!CREEP_LOOPS.has(role)) {
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+    }
+    actions[role] = action;
+  }
+  mixer.addEventListener('finished', (event) => onEnd?.(event.action.getClip().name));
+
+  let current = null;
+  // A fade of 0 is a cut: the last clip stops and this one is running from its first frame on this very
+  // frame, with no weight to blend up from. A zero-length fadeIn is not that — three divides by the fade's
+  // length — so it is written out here rather than passed through.
+  function play(role, fade = 0.15) {
+    const next = actions[role];
+    if (!next) return false;
+    if (next === current && CREEP_LOOPS.has(role)) return true;
+    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1);
+    if (fade > 0) next.fadeIn(fade);
+    next.play();
+    if (current && current !== next) {
+      if (fade > 0) current.fadeOut(fade);
+      else current.stop();
+    }
+    current = next;
+    return true;
+  }
+
+  return {
+    holder,
+    // The materials as they are before the outline is added, so the hit flash takes the body only; the
+    // outline hull goes on with outline() once the flash has read them.
+    outline() {
+      for (const node of skinned) addSkinnedOutline(node);
+    },
+    play,
+    has: (role) => Boolean(actions[role]),
+    duration: (role) => asset.clips[role]?.duration ?? 0,
+    // What the mixer is running, and how far into it: the role's name and its time in seconds. Read by the
+    // checks, which want to see a clip at its first frame on the frame its state changed.
+    playing: () => current?.getClip().name ?? null,
+    time: () => current?.time ?? 0,
+    update(dt) {
+      mixer.update(dt);
+    },
+  };
+}
+
+// src/combat/creeps.js
+// The Creeps: the first enemy. Each stands at its spot (CFG.creep.spots) idling until a hero comes within
+// `aggro`, walks at the nearest one, swings when it is inside `reach`, flinches when struck, and dies when
+// its health runs out — then sinks, and stands up again at its spot after `respawn` seconds. A Creep that
+// wanders `leash` metres from its spot gives up and walks home.
+//
+// A flinch is a punctuation, not a stutter: a hit always flashes, numbers and shoves, but it only takes the
+// body out of what it is doing when the cut is a heavy one, or when the body is already mid-swing and the
+// arm is open. A light combo laid on inside the window is a flash and nothing else, so the swing the Creep
+// was in finishes.
+//
+// It is a target as the dummies are (position, radius, height, takeHit), so the moveset, the aim and the
+// resolver need nothing new. Its swing hurts nobody yet: the heroes have no health to take.
+//
+// bodies() hands each one over as a body moving through the world — where it stands, how fast it is going —
+// so the grass and the smoke answer an enemy walking exactly as they answer a hero (main.js feeds both).
+//
+// The body is the rigged model once characters/creepModel.js has it, and a plain stand-in until then (or
+// for good, if the file is not there). Every state is timed by its clip's own length, so a longer download
+// is a longer swing without a change here.
+
+// How long each one-shot lasts when there is no clip to time it.
+const CREEP_FALLBACK = { attack: 1.0, hit: 0.4, death: 1.2 };
+
+function buildCreepStandIn() {
+  const body = group();
+  body.add(cylinder(0.42, 0.5, 1.5, '#5b4a66', { position: [0, 0.75, 0] }));
+  body.add(sphere(0.34, '#6e5a7c', { position: [0, 1.7, 0.08] }));
+  return body;
+}
+
+const creepAngleTo = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+const creepTurnToward = (angle, goal, step) => {
+  const delta = Math.atan2(Math.sin(goal - angle), Math.cos(goal - angle));
+  return angle + THREE.MathUtils.clamp(delta, -step, step);
+};
+
+function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) {
+  const config = CFG.creep;
+  const list = [];
+  const colliders = [];
+
+  for (const spot of config.spots) {
+    const group = new THREE.Group();
+    group.position.set(spot.x, groundAt(spot.x, spot.z), spot.z);
+    scene.add(group);
+    const standIn = buildCreepStandIn();
+    group.add(standIn);
+
+    const collider = { x: spot.x, z: spot.z, r: config.radius };
+    colliders.push(collider);
+
+    const creep = {
+      position: group.position,
+      radius: config.radius,
+      height: 1.8 * Number(config.scale ?? 1),
+      armored: false,
+      alive: true,
+      health: config.health,
+      group,
+      body: null,
+      flash: createFlash(standIn),
+      state: 'idle',
+      timer: 0,
+      cooldown: 0,
+      // Seconds left before a hit may take the body out of its swing again, and how far it went last frame.
+      stagger: 0,
+      vx: 0,
+      vz: 0,
+      facing: Math.PI,
+      sunk: 0,
+
+      takeHit({ damage, flash: seconds, hit }) {
+        if (!creep.alive) return { killed: false };
+        creep.health = Math.max(0, creep.health - damage);
+        creep.flash.flash(CFG.combat.hitFlash ?? '#FF5FA8', seconds);
+        if (creep.health <= 0) {
+          enter(creep, 'death');
+          return { killed: true };
+        }
+        // What takes the body out of what it is doing: a heavy cut — the right button's spin, or the chain's
+        // finisher — and any cut at all while it is mid-swing, because the arm is committed and so the arm is
+        // open. A light cut into a standing or a flinching body only flashes and counts, so hacking at it
+        // does not freeze it in a hit clip that restarts on every cut. The flash, the numbers and the shake
+        // above are every hit, whatever this decides.
+        const swinging = creep.state === 'attack';
+        if ((hit === 'heavy' || swinging) && creep.stagger <= 0 && creep.state !== 'hit') {
+          enter(creep, 'hit');
+          creep.stagger = Number(CFG.creep.stagger ?? 1.4);
+        }
+        return { killed: false };
+      },
+    };
+    creep.facing = creepAngleTo(group.position, { x: 0, z: 0 });
+    group.rotation.y = creep.facing;
+    creep.standIn = standIn;
+    creep.spot = spot;
+    creep.collider = collider;
+    list.push(creep);
+  }
+
+  // The rigged model in place of each stand-in, once it has loaded.
+  loadCreep().then((asset) => {
+    if (!asset) return;
+    for (const creep of list) {
+      const body = mountCreep(asset);
+      creep.group.add(body.holder);
+      creep.group.remove(creep.standIn);
+      creep.flash = createFlash(body.holder);
+      body.outline();
+      creep.body = body;
+      creep.height = (asset.box.max.y - asset.box.min.y) * Number(config.scale ?? 1);
+      body.play(creep.state === 'dead' ? 'death' : creep.state === 'chase' ? 'walk' : 'idle', 0);
+    }
+  });
+
+  // Every state change starts its clip on that frame. The one-shots — the swing, the flinch, the death — cut
+  // straight from whatever was playing, so a hit lands and the arm drops at once, or the body is dying the
+  // frame its health runs out rather than easing in from the middle of an idle. Only the loops crossfade,
+  // and only briefly, so a walk that starts and stops does not snap.
+  function enter(creep, state) {
+    creep.state = state;
+    if (state === 'death') {
+      creep.alive = false;
+      creep.collider.r = 0;
+      creep.timer = creep.body?.duration('death') || CREEP_FALLBACK.death;
+      creep.body?.play('death', 0);
+    } else if (state === 'hit' || state === 'attack') {
+      creep.timer = creep.body?.duration(state) || CREEP_FALLBACK[state];
+      creep.body?.play(state, 0);
+    } else if (state === 'chase' || state === 'home') {
+      creep.body?.play('walk', 0.1);
+    } else if (state === 'idle') {
+      creep.body?.play('idle', 0.15);
+    }
+  }
+
+  function respawn(creep) {
+    const { spot } = creep;
+    creep.position.set(spot.x, groundAt(spot.x, spot.z), spot.z);
+    creep.health = config.health;
+    creep.alive = true;
+    creep.collider.r = config.radius;
+    creep.sunk = 0;
+    creep.cooldown = 0;
+    creep.group.visible = true;
+    enter(creep, 'idle');
+  }
+
+  // The nearest hero, and how far.
+  function nearest(creep, heroes) {
+    let best = null;
+    let distance = Infinity;
+    for (const hero of heroes) {
+      const d = Math.hypot(hero.x - creep.position.x, hero.z - creep.position.z);
+      if (d < distance) {
+        distance = d;
+        best = hero;
+      }
+    }
+    return { hero: best, distance };
+  }
+
+  function step(creep, goal, dt) {
+    const turn = Number(config.turn ?? 6) * dt;
+    creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, goal), turn);
+    const speed = Number(config.speed ?? 1.6) * dt;
+    creep.position.x += Math.sin(creep.facing) * speed;
+    creep.position.z += Math.cos(creep.facing) * speed;
+    // Held by the room's walls and edge as a hero is, and kept off the other bodies (not itself).
+    const others = [...obstacles(), ...colliders].filter((c) => c !== creep.collider && c.r > 0);
+    resolveCollision(creep.position, config.radius, others);
+    creep.position.y = groundAt(creep.position.x, creep.position.z);
+  }
+
+  // `heroes` are the positions of the bodies a Creep can go after.
+  function update(dt, heroes = []) {
+    for (const creep of list) {
+      creep.flash.update(dt);
+      const wasX = creep.position.x;
+      const wasZ = creep.position.z;
+      creep.cooldown = Math.max(0, creep.cooldown - dt);
+      creep.stagger = Math.max(0, creep.stagger - dt);
+      creep.timer -= dt;
+      const { hero, distance } = nearest(creep, heroes);
+      const home = Math.hypot(creep.position.x - creep.spot.x, creep.position.z - creep.spot.z);
+
+      switch (creep.state) {
+        case 'death':
+          if (creep.timer <= 0) creep.state = 'dead';
+          break;
+        case 'dead':
+          // Sinks through the floor over a second, then waits out the rest of the respawn hidden.
+          creep.sunk += dt;
+          creep.position.y = groundAt(creep.position.x, creep.position.z) - Math.min(1, creep.sunk) * Number(config.sink ?? 1.2);
+          if (creep.sunk > 1) creep.group.visible = false;
+          if (creep.sunk > Number(config.respawn ?? 6)) respawn(creep);
+          break;
+        case 'hit':
+          if (creep.timer <= 0) enter(creep, hero && distance < config.aggro ? 'chase' : 'idle');
+          break;
+        case 'attack':
+          if (hero) creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt * 0.3);
+          if (creep.timer <= 0) {
+            creep.cooldown = Number(config.cooldown ?? 1.6);
+            enter(creep, 'chase');
+          }
+          break;
+        case 'home':
+          if (hero && distance < config.aggro && home < config.leash * 0.5) enter(creep, 'chase');
+          else if (home < 0.3) enter(creep, 'idle');
+          else step(creep, creep.spot, dt);
+          break;
+        case 'chase':
+          if (!hero || distance > config.aggro * 1.5 || home > config.leash) {
+            enter(creep, 'home');
+          } else if (distance <= config.reach) {
+            creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt);
+            if (creep.cooldown <= 0) enter(creep, 'attack');
+            else creep.body?.play('idle', 0.2);
+          } else {
+            creep.body?.play('walk');
+            step(creep, hero, dt);
+          }
+          break;
+        default:
+          if (hero && distance < config.aggro) enter(creep, 'chase');
+      }
+
+      creep.group.rotation.y = creep.facing;
+      creep.collider.x = creep.position.x;
+      creep.collider.z = creep.position.z;
+      // How fast it covered the ground this frame, for the smoke it walks through. Read from the distance
+      // moved, not a stored velocity, so a Creep shoved home by collision still stirs what it crosses.
+      creep.vx = dt > 0 ? (creep.position.x - wasX) / dt : 0;
+      creep.vz = dt > 0 ? (creep.position.z - wasZ) / dt : 0;
+      creep.body?.update(dt);
+    }
+  }
+
+  return {
+    list,
+    colliders,
+    update,
+    // The ones that can be struck now.
+    targets() {
+      return list.filter((creep) => creep.alive);
+    },
+    // The living ones as bodies in the world, for whatever has to answer them: the grass they walk through
+    // leans at `radius` for `push` strength, and the smoke is shoved at their vx/vz. A dead or a sinking one
+    // is not standing in anything, so it is left out.
+    bodies() {
+      const body = config.body ?? {};
+      return list
+        .filter((creep) => creep.alive)
+        .map((creep) => ({
+          x: creep.position.x,
+          z: creep.position.z,
+          vx: creep.vx,
+          vz: creep.vz,
+          radius: Number(body.radius ?? 1.3),
+          strength: Number(body.push ?? 1.2),
+        }));
+    },
+  };
+}
+
 // src/combat/resolve.js
 // Turns one hitbox contact into damage, hit feel and feedback.
 
@@ -13058,6 +13590,9 @@ function createResolver({ hitstop, shake, numbers }) {
       knockback,
       dirX: dx / length,
       dirZ: dz / length,
+      // The class the move hits in ('light' or 'heavy'), so a target that cares can tell a heavy cut from
+      // a light one: the Creep only flinches to a heavy unless it is caught mid-swing.
+      hit: def.hit,
       flash: kind.flash / combat.fps,
     });
 
@@ -16614,10 +17149,10 @@ function createMoveRunner({ get, hit, activate }) {
 //
 // The Vagrant fights with a curved blade and nothing else. The attack key chains three light cuts — each
 // press inside CFG.combat.comboWindow of the last carries the chain on, and a pause starts it again from
-// the first — and held past CFG.combat.heavyHold it becomes the heavy lunge, once per hold. The special
-// (the right button, K or E) is a spin through everything round the body, on its own cooldown. Space rolls.
-// Every move is data (CFG.moves.vagrant, combat/moveset.js) run by combat/moves.js, and the body keeps
-// steering while a cut plays out, at CFG.combat.attackMove of its pace.
+// the first. A click is all it is: holding does nothing more. The heavy cuts come off the other buttons —
+// the spin on the right button (K or E), which goes through everything round the body on its own cooldown,
+// and the chain's finisher. Space rolls. Every move is data (CFG.moves.vagrant, combat/moveset.js) run by
+// combat/moves.js, and the body keeps steering while a cut plays out, at CFG.combat.attackMove of its pace.
 
 const LIGHTS = new Set(['light1', 'light2', 'light3', 'light4']);
 
@@ -16671,8 +17206,6 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
   // The light the next press starts, and how long the chain stays open for it.
   let chain = 'light1';
   let chainTimer = 0;
-  // Set when a hold has become the heavy lunge, so one long press is one lunge and not a string of them.
-  let heavyLatch = false;
   // Attacks pressed while a move is still playing wait for it: every swing plays to its end, and the
   // presses that came during it start the next ones in turn, up to QUEUE_MAX of them — four quick clicks
   // are the whole four-cut combo.
@@ -16704,7 +17237,8 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
     return true;
   }
 
-  // Roll, then the spin, then the next light in the chain, then a held attack becoming the heavy lunge.
+  // Roll, then the spin, then the next light in the chain. The attack key is a press only: nothing heavier
+  // hides behind holding it.
   function tryActions(input, aimAngle, wishAngle) {
     if (state.cooldowns.roll <= 0 && input.take('dash')) {
       queued = [];
@@ -16716,7 +17250,6 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
       input.take('special');
       input.take('alt');
       queued = [];
-      heavyLatch = input.held.attack;
       return false;
     }
 
@@ -16731,11 +17264,6 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive }) {
     if (press('special') && state.cooldowns.special <= 0) return startMove('special', aimAngle, wishAngle);
     if (press('alt')) return startMove('kick', aimAngle, wishAngle);
     if (press('attack')) return startMove(chain, aimAngle, wishAngle);
-    if (!input.held.attack) heavyLatch = false;
-    if (!heavyLatch && input.heldTime.attack >= CFG.combat.heavyHold) {
-      heavyLatch = true;
-      return startMove('heavy', aimAngle, wishAngle);
-    }
     return false;
   }
 
@@ -18311,9 +18839,6 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
     if (id === 'light1') {
       group.add(slider({ label: 'Combo window (s)', path: 'combat.comboWindow', min: 0.05, max: 1, step: 0.01, decimals: 2 }));
     }
-    if (id === 'heavy') {
-      group.add(slider({ label: 'Hold to lunge (s)', path: 'combat.heavyHold', min: 0.1, max: 1.5, step: 0.05, decimals: 2 }));
-    }
     if (id === 'special') {
       group.add(slider({ label: 'Cooldown (s)', path: 'moves.vagrant.special.cooldown', min: 0, max: 10, step: 0.1, decimals: 1 }));
     }
@@ -18629,6 +19154,14 @@ setTimeout(unveil, 20000);
 const grass = createGrassField(stage.scene);
 
 const dummies = createDummies(stage.scene);
+// Worlds is built below: it stands the portal in the arch. The hero reads its obstacles through
+// this binding, so before it is set the room's dummies answer, exactly as they always have. The Creeps
+// stand on the summit's ground through it too, and on the flat floor before.
+let worlds = null;
+const creeps = createCreeps(stage.scene, {
+  groundAt: (x, z) => (worlds ? worlds.groundAt(x, z) : 0),
+  obstacles: () => dummies.colliders,
+});
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);
 const dust = createDust(stage.scene);
@@ -18642,13 +19175,10 @@ const resolver = createResolver({ hitstop, shake, numbers });
 const clock = createClock();
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 const follow = createFollowCamera(cameras);
-// Worlds is built below: it stands the portal in the arch. The hero reads its obstacles through
-// this binding, so before it is set the room's dummies answer, exactly as they always have.
-let worlds = null;
-const targetsNow = () => dummies.list;
+const targetsNow = () => [...dummies.list, ...creeps.targets()];
 const lab = createLab({ cameras, freefly, dummies, post, rooms, stage });
 // Console handle for checks and scripted views: `mapctrl.freefly.place({ x, y, z }, yaw, pitch)`.
-window.mapctrl = { CFG, freefly, stage, cameras, post };
+window.mapctrl = { CFG, freefly, stage, cameras, post, creeps, grass, smoke: smokeStir() };
 const hud = createHud({ capture: () => post.capture() });
 const fpsMeter = createFpsMeter();
 
@@ -18674,7 +19204,7 @@ const players = CFG.players.map((entry, index) => {
   // The bodies a player is pushed out of. A getter, so the hero reads it at the moment it moves.
   const world = {
     get obstacles() {
-      return worlds ? worlds.obstacles() : dummies.colliders;
+      return [...(worlds ? worlds.obstacles() : dummies.colliders), ...creeps.colliders.filter((c) => c.r > 0)];
     },
     targets: targetsNow,
   };
@@ -18757,6 +19287,17 @@ function stirSmoke(player, dt) {
   stirWalk(smokeStir(), { x: state.position.x, z: state.position.z, vx, vz, dt, scale: walk });
 }
 
+// Every enemy walking the world moves the two things that are alive around it: the grass leans away from the
+// body it passes (grass.bodies, set each frame below), and the ground smoke is shoved out of its footprint
+// into a wake. The Creeps hand themselves over as bodies (combat/creeps.js bodies()), so a second kind of
+// enemy is answered here too rather than the effect having to know what a Creep is.
+function stirEnemies(bodies, dt) {
+  const scale = Math.max(0, Number(CFG.smoke?.stir?.walk ?? 1) * Number(CFG.smoke?.stir?.enemy ?? 1));
+  for (const body of bodies) {
+    stirWalk(smokeStir(), { x: body.x, z: body.z, vx: body.vx, vz: body.vz, dt, scale });
+  }
+}
+
 function suspend() {
   for (const player of players) player.control.suspended = freefly.active;
 }
@@ -18795,6 +19336,12 @@ stage.start(() => {
   }
 
   dummies.update(dt);
+  if (!frozen) creeps.update(dt, players.map((player) => player.hero.state.position));
+  // After they have moved, so the field and the smoke answer where the Creeps are now. The blades lean
+  // whether or not the fight is frozen; the smoke is only shoved when the world is running.
+  const enemyBodies = creeps.bodies();
+  grass.bodies(enemyBodies);
+  if (!frozen) stirEnemies(enemyBodies, dt);
   numbers.update(dt, cameras.active());
   slashes.update(dt);
   dust.update(dt);

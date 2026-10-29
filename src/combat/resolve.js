@@ -20,6 +20,9 @@ export function createResolver({ hitstop, shake, numbers }) {
       knockback,
       dirX: dx / length,
       dirZ: dz / length,
+      // The class the move hits in ('light' or 'heavy'), so a target that cares can tell a heavy cut from
+      // a light one: the Creep only flinches to a heavy unless it is caught mid-swing.
+      hit: def.hit,
       flash: kind.flash / combat.fps,
     });
 

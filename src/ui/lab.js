@@ -350,9 +350,6 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     if (id === 'light1') {
       group.add(slider({ label: 'Combo window (s)', path: 'combat.comboWindow', min: 0.05, max: 1, step: 0.01, decimals: 2 }));
     }
-    if (id === 'heavy') {
-      group.add(slider({ label: 'Hold to lunge (s)', path: 'combat.heavyHold', min: 0.1, max: 1.5, step: 0.05, decimals: 2 }));
-    }
     if (id === 'special') {
       group.add(slider({ label: 'Cooldown (s)', path: 'moves.vagrant.special.cooldown', min: 0, max: 10, step: 0.1, decimals: 1 }));
     }

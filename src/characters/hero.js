@@ -2,10 +2,10 @@
 //
 // The Vagrant fights with a curved blade and nothing else. The attack key chains three light cuts — each
 // press inside CFG.combat.comboWindow of the last carries the chain on, and a pause starts it again from
-// the first — and held past CFG.combat.heavyHold it becomes the heavy lunge, once per hold. The special
-// (the right button, K or E) is a spin through everything round the body, on its own cooldown. Space rolls.
-// Every move is data (CFG.moves.vagrant, combat/moveset.js) run by combat/moves.js, and the body keeps
-// steering while a cut plays out, at CFG.combat.attackMove of its pace.
+// the first. A click is all it is: holding does nothing more. The heavy cuts come off the other buttons —
+// the spin on the right button (K or E), which goes through everything round the body on its own cooldown,
+// and the chain's finisher. Space rolls. Every move is data (CFG.moves.vagrant, combat/moveset.js) run by
+// combat/moves.js, and the body keeps steering while a cut plays out, at CFG.combat.attackMove of its pace.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
@@ -65,8 +65,6 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
   // The light the next press starts, and how long the chain stays open for it.
   let chain = 'light1';
   let chainTimer = 0;
-  // Set when a hold has become the heavy lunge, so one long press is one lunge and not a string of them.
-  let heavyLatch = false;
   // Attacks pressed while a move is still playing wait for it: every swing plays to its end, and the
   // presses that came during it start the next ones in turn, up to QUEUE_MAX of them — four quick clicks
   // are the whole four-cut combo.
@@ -98,7 +96,8 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     return true;
   }
 
-  // Roll, then the spin, then the next light in the chain, then a held attack becoming the heavy lunge.
+  // Roll, then the spin, then the next light in the chain. The attack key is a press only: nothing heavier
+  // hides behind holding it.
   function tryActions(input, aimAngle, wishAngle) {
     if (state.cooldowns.roll <= 0 && input.take('dash')) {
       queued = [];
@@ -110,7 +109,6 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
       input.take('special');
       input.take('alt');
       queued = [];
-      heavyLatch = input.held.attack;
       return false;
     }
 
@@ -125,11 +123,6 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive 
     if (press('special') && state.cooldowns.special <= 0) return startMove('special', aimAngle, wishAngle);
     if (press('alt')) return startMove('kick', aimAngle, wishAngle);
     if (press('attack')) return startMove(chain, aimAngle, wishAngle);
-    if (!input.held.attack) heavyLatch = false;
-    if (!heavyLatch && input.heldTime.attack >= CFG.combat.heavyHold) {
-      heavyLatch = true;
-      return startMove('heavy', aimAngle, wishAngle);
-    }
     return false;
   }
 

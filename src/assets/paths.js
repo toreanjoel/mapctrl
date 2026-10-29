@@ -11,6 +11,15 @@ export function kitModel() {
   return `${CFG.assets.root}/${CFG.assets.kit}`;
 }
 
+// The Creep's clips: one file per role, named by the role, in assets/creep/anims/. The model itself comes
+// from characterModel('creep'). What each file has to be is written down in assets/creep/manifest.json and
+// checked by .nullrouter/tools/creep-assets-check.py.
+export const CREEP_CLIP_ROLES = ['idle', 'walk', 'attack', 'hit', 'death'];
+
+export function creepClip(role) {
+  return `${CFG.assets.root}/creep/anims/${role}.fbx`;
+}
+
 export function weaponModel(name, weapon) {
   return `${CFG.assets.root}/${name}/${weapon}${CFG.assets.ext}`;
 }
