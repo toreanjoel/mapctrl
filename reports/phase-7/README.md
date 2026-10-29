@@ -193,8 +193,9 @@ new lawn, and the attack key no longer held. Carried: the five items under **Sti
   not built. The model is cached, so a rebuild would not re-fetch.
 - **The Creep in the panel.** `CFG.creep` has no rows in `src/ui/lab.js` and the settings version is still
   14; the spec wanted v15 with the clip list in `SKIP`. Every value above is edited in code today.
-- **The source downloads.** `assets/creep/stone+golem+3d+model.zip` and its `.fbx` are Tripo's raw export,
-  left untracked beside the game files; commit them as the source, or delete them.
+- **The source downloads.** Tripo's raw export, `stone+golem+3d+model.zip` and its `.fbx`, stood untracked
+  beside the game files and have since been deleted, the model itself being in `creep.glb`. If the golem is
+  ever re-exported, that export comes from the user's Tripo account again.
 - **The golem's colour.** In game it reads warmer and lighter than the dark brown of the reference sheet's
   `creep_front.png`, and the back spikes are not grey. That is Tripo's texture under the toon pass; whether
   to grade it is the user's call.
