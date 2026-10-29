@@ -8,9 +8,9 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 8 — The feel pass](./reports/phase-8/) · [video](./reports/phase-8/phase-8.mov) |
+| Latest phase | [Phase 9 — The shrine and the deck](./reports/phase-9/) · [video](./reports/phase-9/phase-9.mov) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 8 (the feel pass: fixed 60 Hz tick, per-body hitstop, a three-cut combo, the roll, a held-attack string, a right-button guard, a tuning lab and a verify suite) closed for report on 2026-10-29 — scored $26.87 over 421 turns, 16 delivered at $1.68, ledger `s08` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 started with the Creep. |
+| Status | Phase 9 (the shrine and the deck: the camera's lip clamp, turning by degrees, ground force on impacts, the 12.85 m robed shrine on the east lawn, four base cards and thirty pool cards, the deck and its 30 s clock, the stats line the body is built from, nameplates, the hand and deck as cards) closed for report on 2026-10-30 — scored $1.13 over 672 turns, 13 delivered at $0.087, ledger `s09` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 has one Creep. |
 
 ## Milestones
 
@@ -24,6 +24,8 @@ flowchart LR
   M6b --> M4["M4 enemies and hazards<br/>started: one Creep"]
   M4 --> M5["M5 heroes, co-op, moves"]
   M5 --> M7["M7 effects and final look"]
+  M4 -.-> K["Cards and the shrine<br/>phase 9, unplanned"]
+  K -.-> M7
 ```
 
 M3 was built before M2 so combat could be felt first, and M2 followed with the frame-rate /
@@ -31,7 +33,8 @@ draw-call readout and the screenshot button it had been parked with. After M2 th
 first: the environment for the main scene, then the characters. M4 opened in phase 7 with the
 Creep, the first enemy in the room; traps, hazards and the full attack telegraph are still to
 come. Per-milestone checks live in
-[the build plan](./SPEC.md#test-scene-build-plan).
+[the build plan](./SPEC.md#test-scene-build-plan). Phase 9 added something the milestone list did not have —
+the shrine and the cards a run is built from — because the room had a fight in it and no reason to have one.
 
 ## Run
 
@@ -56,12 +59,52 @@ otherwise each character uses its placeholder body.
 | String | hold left, or K | Numpad 2 | Y / Triangle |
 | Guard | hold right, or Q / U | Numpad 4 | LB |
 | Roll | Space | Numpad 0 | A / Cross |
+| The shrine | `E` at the shrine, `E` or `Esc` to leave | — | — |
+| Hold a card up | click a card in the hand | — | — |
+| Put a card back | the button on the held-up card | — | — |
 | A/B feel preset | B | | |
 | Hide panel | `` ` `` | | |
 
 Every number behind these binds is a slider in the panel, and the whole state saves to
 localStorage plus JSON export/import. A press starts a cut; holding the attack key 18 ticks throws the
-string after it, and the guard is up for as long as the right button is held.
+string after it, and the guard is up for as long as the right button is held. The shrine screen and a card
+being read both take your hands away: no swinging at a menu, and the game holds still while a card is up.
+
+## The cards
+
+A run is a **base card** plus a **deck of twenty**, chosen at the shrine, and what you draw mid-fight
+changes what the body is while the fight lasts. You leave the scene when the objectives on your cards
+are done (objectives are a separate card type, not built yet).
+
+**The base card is the character, and the hand is added to it.** Three lines are kept apart, in one place
+(`cards/stats.js`), and every screen prints from them:
+
+| Line | What it is |
+| --- | --- |
+| `from` | the base card's own absolute line — HP, ATK, SPD, DEF, ARM |
+| `add` | the sum of the cards **in the hand**, in the same units (`spd` is percent points on the base's pace) |
+| `total` | `from` + `add`, clamped — **this is the body the fight plays**: its two pools, its pace, and the damage behind every cut |
+
+So a drawn card is never a number in a list: it is a change to the base card, shown as one. The base card in
+the hand reads `HP 110 +2` — the body as it stands, with what the hand has done to it — and every drawn card
+reads `HP +12 → 110`, where holding it leaves the body. Putting a card back under the deck takes its line off
+again, in the same tick. The three readers of `total` are `game/vitals.js` (the HP and ARM pools), the hero's
+`paceScale()` and `attackScale()` (every cut's damage in `combat/resolve.js`).
+
+| Step | What happens | Where |
+| --- | --- | --- |
+| 1. Build | Walk to the shrine — the robed figure standing twelve metres tall in the open field at the bottom right of the summit — and press `E`. Pick one of four **base cards**, then twenty of the thirty pool cards. Twenty exactly, or the screen will not close. | `ui/shrineMenu.js` |
+| 2. Arm | The base card is your floor: absolute **HP**, **ATK**, **SPD** and **DEF**, and an **ARM** pool. Every pool card trades: it adds to some of those and takes from others, so a deck is a shape, not a ladder. Arming fills both pools to the base's line. | `cards/pool.js`, `cards/stats.js` |
+| 3. Wait | The deck sits face down at the bottom right and the clock is asleep. It only wakes when something turns on you — a Creep leaving its idle for the chase. | `game/battle.js` |
+| 4. Draw | From that moment the base card stands alone in your hand (bottom left) and one card comes up **every 30 s**, up to a full hand of **base + 3**. Every card in hand is live: the moment it is drawn its line is summed into the base card, and the pools, the pace and the damage move with it. | `cards/deck.js`, `game/battle.js` |
+| 5. Cut | With the hand full and cards left under the deck, you must put one back before another can come up. It goes to the **bottom** of the deck, so it is the last one you will see again, and the 30 s starts over — that is the whole decision: is this card worse than 30 s? | `cards/deck.js` |
+| 6. Read | Click any card in the hand to hold it up in the middle of the screen, leaning with the cursor, and the game stops while you read it. A drawn card shows its own mods against the body's line after it; the base card shows the line the fight is played from. The put-back is offered there. | `ui/cardView.js` |
+| 7. Take it | A blow that gets past the guard comes off **armour** first and only then **health**; **DEF** is taken off each blow before either pool. The hero's bars, their numbers and the base card's sigil float over their head (`ui/nameplates.js`); so does a Creep's health over the Creep. | `game/vitals.js` |
+
+The numbers are `CFG.cards` (`handSize: 3`, `drawSeconds: 30`, `deckSize: 20`, `seed`), the card shelf is
+`src/cards/pool.js` — plain data, so cards can be edited, added or loaded from a file without touching
+anything that plays — and the shrine's own spot, scale and reach are `CFG.altar`. The VFX hooks
+(`onDraw`, `onTick`, `onDiscard`, `vfx`) are named and empty on every card, waiting for the effects.
 
 ## Layout
 
@@ -74,10 +117,12 @@ src/                  ES modules, all tunables in config.js
   assets/             model paths and the GLB loader seam
   camera/             rig, follow, free-fly, punch and shake
   characters/         hero body, Vagrant stats, the Creep's model and clips
+  cards/              the base cards and the pool, the deck and its 30 s clock, the stats a hand adds up to
+  game/               the fight as the cards see it: the deck armed, the two pools, what a blow costs
   combat/             move runner, moveset, resolve, reactions; the dummies and the Creeps
   feel/               the Snappy and Original feel presets
   debug/              feel overlay, meters, time control (pause, step, slow-mo)
-  core/               devices, input, aim, fixed tick, body clocks, hitstop, settings, patch, fps
+  core/               devices, input, aim, fixed tick, body clocks, hitstop, settings, patch, fps, turning
   lights/             key, fill and brazier from the panel; day/night and its sky curve
   render/             toon and outline materials, primitives, stage, xray
     passes/           post chain: atmosphere (fog and the smoke volume), bloom, tilt-shift, grade
@@ -85,9 +130,10 @@ src/                  ES modules, all tunables in config.js
     smokePlan.js      the smoke field and its stride, in plain numbers
     smokeStir.js      the mass-and-velocity grid that makes smoke move
   shaders/            slash, dust, outline GLSL
-  ui/                 panel, fields, presets, lab, hud
-  vfx/                bolts, the charge wind, glow, dust, damage numbers, flash, blade trail
-  world/              kit loader, layout and room; ground, grass, wind, portal, collision
+  ui/                 panel, fields, presets, lab, hud; the shrine screen, the hand, one card held up, the
+                      bars over the bodies
+  vfx/                bolts, the charge wind, glow, dust, damage numbers, flash, blade trail, ground force
+  world/              kit loader, layout and room; the hub's shrine, ground, grass, wind, portal, collision
 assets/<character>/   reference views, then models; assets/room/ for props; assets/creep/ for the enemy
                       (manifest.json says what the files must be, creep-assets-check.py checks them)
 tests/feel/           verify (28 checks), playtest, measure, results/ (baseline, after), strips/
@@ -113,6 +159,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | 6 | The hub scene: generated from seeds, then matched to the reference sheet with a Tripo island kit; Vagrant melee-only with a rigged, Mixamo-animated model | [report](./reports/phase-6/) · [video](./reports/phase-6/phase-6.mov) | [commits](./reports/README.md#phase-6) |
 | 7 | One Creep: the Tripo stone golem, auto-rigged in Mixamo with five clips, fought in the hub — aggro, leash, heavy-only flinch, death and respawn; enemies part the grass and shove the smoke | [report](./reports/phase-7/) · [video](./reports/phase-7/phase-7.mov) | [commits](./reports/README.md#phase-7) |
 | 8 | The feel pass: fixed 60 Hz tick, per-body hitstop, moves as data, a three-cut combo that blends, roll through enemies, string on a held attack, a one-arm guard, tuning lab and verify suite | [report](./reports/phase-8/) · [video](./reports/phase-8/phase-8.mov) | [commits](./reports/README.md#phase-8) |
+| 9 | The shrine and the deck: the camera's lip clamp, turning by degrees, ground force per impact, the 12.85 m robed shrine, four base cards and thirty pool cards, the deck and its 30 s clock, the stats line that is the body, nameplates, the hand and deck as cards | [report](./reports/phase-9/) · [video](./reports/phase-9/phase-9.mov) | [commits](./reports/README.md#phase-9) |
 
 ## Notes
 
@@ -122,6 +169,12 @@ the index: one entry per phase, with its commits and the state the phase closed 
   is copied into that phase's folder under `reports/`.
 - Closing a phase means the score, the report, the session ledger in `sessions/` and these docs
   together; the checklist is in [`reports/README.md`](./reports/README.md#layout).
+- Phase 9 is scored: $1.13 over 672 turns, 44.3M tokens, 13 delivered at $0.087 each, ledger `s09`
+  `overrun` ([score](./reports/phase-9/score-5988fead.svg)). It is the cheapest delivered item in the series
+  by an order of magnitude: the work was cards and DOM rather than simulation, and it ran entirely on
+  `ollama/deepseek-v4.1-flash`. Two moves of the shrine were spent before anyone measured where it landed on
+  screen; `altar-frame.mjs` is the probe that should have come first. The phase [video](./reports/phase-9/phase-9.mov)
+  is in the report folder.
 - Phase 8 is scored: $26.87 over 421 turns, 62.2M tokens, 16 delivered at $1.68 each, ledger `s08`
   `overrun` ([score](./reports/phase-8/score-0939f263.svg)). It ran entirely on Opus, on the `feel-pass`
   branch, and cost the most of any phase: one long conversation where cache reads were 45% of the spend.
@@ -141,7 +194,8 @@ the index: one entry per phase, with its commits and the state the phase closed 
 - Models: phases 3 and 4 ran on `claude-opus-5-5` for its asset work. Phase 5 was the first try at
   moving technical execution to `deepseek-v4.1-flash`; it took 29% of the spend, and opus still
   carried 71%, part of that the user's own Opus pass on the look and effects.
-- `origin/main` now carries this history, phase 8 included (`feel-pass` fast-forwarded into `main`).
+- `origin/main` now carries this history, phase 8 included (`feel-pass` fast-forwarded into `main`), and
+  phase 9 is being landed on `main` directly.
   It was earlier fast-forwarded from `eef7a9a` to `f114475` (phase 7), so the
   original Phaser scaffold `7fa25f7` is no longer on the branch. `backup/phase3-coauthored` keeps the older
   local line.

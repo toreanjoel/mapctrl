@@ -47,6 +47,11 @@ reports/
                       string, guard, tuning lab, verify suite)
     score-0939f263.svg  raw score data the report quotes
     phase-8.mov       the feel pass in play
+  phase-9/
+    README.md         the phase report (the shrine and the deck: the lip clamp, turning, ground force,
+                      the robed shrine, the pool, the deck clock, the stats line, the card screens)
+    score-5988fead.svg  raw score data the report quotes
+    phase-9.mov       the shrine, the deck and the card screens (68 MB)
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -75,6 +80,52 @@ asked for, every item is done, not just the report:
 | [6](#phase-6) | [phase-6/](./phase-6/) | 3 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
 | [7](#phase-7) | [phase-7/](./phase-7/) | 3 | scored 2026-10-28 · $5.43, `s07` `hit` |
 | [8](#phase-8) | [phase-8/](./phase-8/) | 3 | scored 2026-10-29 · $26.87, `s08` `overrun` |
+| [9](#phase-9) | [phase-9/](./phase-9/) | pending | closed for report 2026-10-30 · $1.13, `s09` `overrun` |
+
+---
+
+<a id="phase-9"></a>
+## Phase 9
+
+**The shrine and the deck**
+Closed for report 2026-10-30 · [report](./phase-9/) · [video](./phase-9/phase-9.mov) · ledger
+[`s09`](../sessions/data/s09.json) · [back to top](#phase-index)
+
+The room had a fight in it and nothing to make one out of. Phase 9 added the thing you build a body at: the
+summit's robed figure grown to 12.85 m on the court's east lawn, a screen where you choose one of four base
+cards and twenty of thirty pool cards, and a deck that sits face down until something turns on you, then hands
+you a card every 30 s up to base + 3. The cards are not a list of numbers: the base card is the body, the hand
+is summed onto it every draw and taken off every put-back, and the pools, the pace and every cut's damage read
+that sum. Hand and deck are drawn as cards now, half off screen, and holding one up stops the game while you
+read it. Two feel repairs came with it: the camera's focus is clamped so the world's lip can't enter the frame,
+and the body turns to the cursor through a deadzone, a delay and a cone instead of snapping. An earlier idea
+in the phase — drawing every second frame for a stutter — was built and then removed at the user's word, since
+the pauses it swallowed were the point.
+
+### Phase 9 state
+
+- **Shrine** — `statue.glb` at 4.6× (12.85 m) on a 4.4 m plinth at (7, 3), two braziers, a hem light; held to
+  ndc 0.69 / −0.39 at the play camera and to an open 6.61 m ring with grass to the stone.
+- **Cards** — four bases, thirty pool cards in four suits, `from` + `add` = `total` in `cards/stats.js`; the two
+  pools, `paceScale()` and `attackScale()` all read the total.
+- **Deck** — `handSize 3`, `drawSeconds 30`, `deckSize 20`; asleep until aggro; a put-back goes under the deck
+  and restarts the 30 s.
+- **Screens** — shrine screen (twenty exactly or it will not close), hand bottom left, pile bottom right,
+  hover lift, one card held up and leaned with the game paused.
+- **Bodies** — bars and the base sigil over the hero (162 × 44 px), health over each Creep (146 × 35).
+- **Feel** — camera focus clamped to 16.54 m; turning at 900 °/s with a 6° deadzone, 50 ms hold, 150° cone;
+  one ground ring per impact (hit 1.96 m, block 2.91 m, hurt 2.60 m, fall 5.24 m).
+- **Checks** — `build` 132 modules, `verify` 28/28, `panel-check` 245/245, `cards-check` 62/62,
+  `deck-check` 36/36, `creep-check` 0 errors, `hub-smoke` ok.
+- **Open** — rounds, enemy card drops, objectives as a card type, card VFX and art, the Creep standing in the
+  shrine's reach, frame rate on a real screen.
+
+<a id="phase-9-commits"></a>
+### Phase 9 commits
+
+| Commit | Subject |
+| --- | --- |
+| — | pending: the phase lands as one code commit, one docs commit and a settings chore |
 
 ---
 

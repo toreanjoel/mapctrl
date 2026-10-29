@@ -15,9 +15,10 @@ worth beating, and it moves independently of `$/turn`.
 | `s06` | phase 6: the hub scene matched to the reference sheet · the island kit in Tripo · Vagrant melee with a rigged Mixamo-animated model | unmeasured | — | — | 20 | — | 6 | unmeasured | closed |
 | `s07` | phase 7: one Creep in the hub — Tripo model, Mixamo clips, brain, hit feedback, grass and smoke | $5.43 / $1.00 | 416 | 0.013 | 11 | $0.49 | 5 | hit | closed |
 | `s08` | phase 8: the feel pass — fixed tick, per-body hitstop, data moves, three-cut combo, roll, string, guard, tuning lab, verify suite | $26.87 / $1.00 | 421 | 0.064 | 16 | $1.68 | 8 | overrun | closed |
-| **Total** | | **$60.98** | **4297** | | **75** | **$0.81** | **46** | | |
+| `s09` | phase 9: the shrine and the deck — the lip clamp, turning by degrees, ground force, the robed shrine, the 30-card pool, the deck clock, the stats line, nameplates and the card screens | $1.13 / $1.00 | 672 | 0.002 | 13 | $0.087 | 7 | overrun | closed |
+| **Total** | | **$62.11** | **4969** | | **88** | **$0.71** | **53** | | |
 
 Baseline — `s01`: $0.93 over 366 turns, $0.003/turn.
-Cost vs outcome — $60.98 over 7 sessions bought 75 delivered items at $0.81 each, with 46 carried forward.
+Cost vs outcome — $62.11 over 8 sessions bought 88 delivered items at $0.71 each, with 53 carried forward.
 
 Unmeasured — `s06` (Claude Code + Opus on the user's subscription, outside nullrouter): 20 delivered, 6 carried. Listed, and kept out of the totals: there is no per-call record to put a cost beside them.

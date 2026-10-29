@@ -1,0 +1,70 @@
+{
+  "id": "s09",
+  "goal": "phase 9: the shrine and the deck — the lip clamp, turning by degrees, ground force, the robed shrine, the 30-card pool, the deck clock, the stats line, nameplates and the card screens",
+  "harness": "nullrouter",
+  "model": "ollama/deepseek-v4.1-flash",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "src/cards/*",
+    "src/game/*",
+    "src/ui/cardHud.js",
+    "src/ui/cardView.js",
+    "src/ui/nameplates.js",
+    "src/ui/shrineMenu.js",
+    "src/core/turn.js",
+    "src/camera/clamp.js",
+    "src/vfx/groundForce.js",
+    "src/world/hub/altar.js",
+    "src/main.js",
+    "src/config.js",
+    "reports/phase-9/*"
+  ],
+  "stop": [
+    "cap reached",
+    "decision needs the user",
+    "browser-only check"
+  ],
+  "state": "closed",
+  "started": "2026-10-29",
+  "closed": "2026-10-29",
+  "entries": [
+    {
+      "t": "2026-10-29T23:31:40.866Z",
+      "cost": 1.13,
+      "turns": 672,
+      "model": "ollama/deepseek-v4.1-flash",
+      "note": "score N° 5988FEAD: 44.3M tokens, 123:1 read per written, output $0.43 + cache reads $0.43 + uncached input $0.28"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "the camera clamp at the lip",
+      "turning by degrees with five settings",
+      "ground force rings per impact",
+      "the shrine at 4.6x on the east lawn",
+      "the shrine screen (base + 20 of 30)",
+      "four bases and thirty pool cards as data",
+      "the stats line driving pools pace and damage",
+      "the deck and its 30 s clock",
+      "the hand and pile as cards",
+      "a card held up with the game paused",
+      "larger bars and sigil over the bodies",
+      "the mechanic in the README and both guides",
+      "the card and deck check suites"
+    ],
+    "left": [
+      "rounds — start and end",
+      "enemy card drops",
+      "objectives as a card type",
+      "card VFX hooks still empty",
+      "card art",
+      "the Creep at the shrine doorstep",
+      "frame rate on a real screen unchecked"
+    ],
+    "flag": "The Creep at (6 -4) stands inside the shrine's reach: building a deck aggros it",
+    "spent": 1.13,
+    "turns": 672
+  }
+}
