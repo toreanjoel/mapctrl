@@ -214,15 +214,18 @@ new lawn, and the attack key no longer held. Carried: the five items under **Sti
 - [x] `assets/creep/README.md` and `manifest.json` describe the real files, not the stand-ins.
 - [x] Video in this folder.
 - [x] Checks run: `build`, `hub-smoke`, `creep-check`, `panel-check`, `creep-assets-check`.
-- [ ] Commit and push.
-- [ ] Commit table filled.
+- [x] Committed and pushed.
+- [x] Commit table filled.
 
 ## Commits
 
-| Commit | Subject | Files |
-| --- | --- | --- |
-| — | feat: one Creep in the hub — Tripo golem, Mixamo clips, brain, hit feedback, grass and smoke | — |
-| — | docs: add the phase 7 report, book `s07`, update the docs | — |
+| Commit | Subject |
+| --- | --- |
+| `bee90eb` | feat: one Creep in the hub — Tripo golem, Mixamo clips, brain, hit feedback, grass and smoke |
+| `e2d06e6` | chore: update the system settings |
+| `d64dd27` | docs: add the phase 7 report, the video, book `s07`, update the docs |
 
-The first commit carries the enemy and its assets since the phase 6 report; the second this report, the
-ledger and the phase rows. Their hashes exist once they land, so the table is filled by hand after the push.
+`bee90eb` carries the enemy and its assets since the phase 6 report: `src/characters/creepModel.js`,
+`src/combat/creeps.js`, the grass body field, the smoke hand-off, the dummies' move, the removed hold and the
+five clips. `d64dd27` carries this report, the video, the ledger row and the phase rows. The commit that fills
+this table cannot name itself, since its hash only exists once it lands.

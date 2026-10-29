@@ -68,7 +68,7 @@ asked for, every item is done, not just the report:
 | [4](#phase-4) | [phase-4/](./phase-4/) | 4 | scored 2026-10-24 |
 | [5](#phase-5) | [phase-5/](./phase-5/) | 4 | scored 2026-10-24 |
 | [6](#phase-6) | [phase-6/](./phase-6/) | 3 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
-| [7](#phase-7) | [phase-7/](./phase-7/) | 2 | scored 2026-10-28 · $5.43, `s07` `hit` |
+| [7](#phase-7) | [phase-7/](./phase-7/) | 3 | scored 2026-10-28 · $5.43, `s07` `hit` |
 
 ---
 
@@ -108,10 +108,9 @@ the next enemy gets both for free.
 
 | Commit | Subject |
 | --- | --- |
-| — | feat: one Creep in the hub — Tripo golem, Mixamo clips, brain, hit feedback, grass and smoke |
-| — | docs: add the phase 7 report, book `s07`, update the docs |
-
-Their hashes exist once they land, so the table is filled after the push.
+| `bee90eb` | feat: one Creep in the hub — Tripo golem, Mixamo clips, brain, hit feedback, grass and smoke |
+| `e2d06e6` | chore: update the system settings |
+| `d64dd27` | docs: add the phase 7 report, the video, book `s07`, update the docs |
 
 ---
 
