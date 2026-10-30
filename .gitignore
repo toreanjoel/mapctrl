@@ -1,5 +1,6 @@
 .DS_Store
 .nullrouter/
+/.share/
 /node_modules
 /island-kit/tools/node_modules
 /tests/feel/strips/*.png
