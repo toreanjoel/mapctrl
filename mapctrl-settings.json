@@ -424,9 +424,9 @@
       },
       "light3": {
         "frames": {
-          "startup": 6,
-          "active": 3,
-          "recovery": 17,
+          "startup": 12,
+          "active": 6,
+          "recovery": 7,
           "follow": 7
         },
         "damage": 12,
@@ -563,11 +563,11 @@
           "recovery": 24,
           "follow": 14
         },
-        "damage": 27,
+        "damage": 14,
         "hit": "heavy",
         "falloff": 0.85,
         "move": {
-          "distance": 0.3,
+          "distance": 2.1,
           "ease": "out",
           "phasing": "enemies",
           "during": "active"
@@ -587,22 +587,22 @@
           "max": 5.1
         },
         "hitbox": {
-          "radius": 4.4,
-          "arc": 230
+          "radius": 3.5,
+          "arc": 355
         },
         "hits": [
           {
-            "at": 0,
+            "at": 1,
             "hitstop": 2,
-            "knockback": 0.3,
+            "knockback": 1.6,
             "reaction": "stagger",
-            "shake": 0.28,
-            "shakeTicks": 5,
-            "zoom": 0.045,
+            "shake": 0.4,
+            "shakeTicks": 20,
+            "zoom": 0.12,
             "flash": 2,
             "vibrate": 0.105,
             "slowmo": [
-              0.8,
+              1,
               0
             ],
             "poise": 34
@@ -613,7 +613,7 @@
             "knockback": 0.3,
             "reaction": "flinch",
             "shake": 0.05,
-            "shakeTicks": 4,
+            "shakeTicks": 14,
             "zoom": 0.095,
             "flash": 2,
             "vibrate": 0.04,
@@ -629,8 +629,8 @@
             "knockback": 1.2,
             "reaction": "stagger",
             "shake": 0.09,
-            "shakeTicks": 6,
-            "zoom": 0.02,
+            "shakeTicks": 17,
+            "zoom": 0.065,
             "flash": 2,
             "vibrate": 0.05,
             "slowmo": [
@@ -760,6 +760,7 @@
     "x": -15.5,
     "z": 5.5,
     "yaw": 1.911775280291246,
+    "clearance": 2.8,
     "scale": 1,
     "seed": 4409,
     "stationDistance": 15,
@@ -792,7 +793,7 @@
     }
   },
   "render": {
-    "scale": 0.75,
+    "scale": 0.6,
     "ratioCap": 0.85,
     "samples": 2,
     "shaftsHalf": false
@@ -835,7 +836,7 @@
     "mid": "#405e5e",
     "tip": "#083e04",
     "accent": "#1f4745",
-    "accentRatio": 0.35
+    "accentRatio": 0.46
   },
   "hub": {
     "enabled": true,
@@ -1145,7 +1146,7 @@
     "held": 2,
     "ease": 0.18,
     "scale": 0.2,
-    "life": 0.39,
+    "life": 1.12,
     "reach": 1.6,
     "spread": 0.6,
     "pathStep": 2,
