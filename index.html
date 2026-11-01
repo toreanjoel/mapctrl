@@ -1530,6 +1530,20 @@ const CFG = {
       every: 0.05,
       streak: { life: 0.14, width: 0.26, length: 1.2, color: '#E8DCC4', opacity: 0.28 },
     },
+    // The aura a body wears for the heaviest card it carries (vfx/aura.js, shapes in vfx/auraShapes.js). The
+    // shape is the card's; the colour is always the body's own blend, so `scale` and `opacity` are the only
+    // knobs that belong to the effect rather than to the build.
+    aura: {
+      enabled: true,
+      scale: 1,
+      opacity: 0.7,
+      fade: 0.25,
+      // How far the bright core is pushed towards white, for slashes and flame tips (vfx/look.js).
+      glow: 0.4,
+      // How much of an effect keeps the body's colour when the effect belongs to whoever dealt it. `owner` gives
+      // a burn on the Creep the striker's colour; `body` leaves every effect in the colour of the body drawing it.
+      owner: true,
+    },
   },
 
   // The Vagrant's blade, every move as data (combat/moves.js runs it, combat/moveset.js builds it). The left
@@ -16239,6 +16253,28 @@ function colourOf(cards = [], { weights = KIND_WEIGHT, none = NO_CARD_COLOUR } =
   return { primary: hexOf(rgbOfLab(mixed)), accent, weight: total, cards: entries.length };
 }
 
+// The card the body leans on hardest — ties go to the most recently attached. Its shape is the aura the body
+// wears (the VFX draws it) and its raw hex is the accent, so the two always agree about which card is loudest.
+function heaviestCard(cards = [], weights = KIND_WEIGHT) {
+  let best = null;
+  let weight = -1;
+  for (const card of cards ?? []) {
+    if (!card) continue;
+    const w = blendWeight(card, weights);
+    if (w >= weight) {
+      best = card;
+      weight = w;
+    }
+  }
+  return best;
+}
+
+// The aura's name for a hand of cards: '' for a body carrying nothing, so nothing is drawn.
+function auraNameOf(cards = [], weights = KIND_WEIGHT) {
+  const card = heaviestCard(cards, weights);
+  return String(card?.aura ?? '').trim();
+}
+
 // Straight from a hex to a slightly shifted one, for a body that has no cards yet.
 function primaryOf(cards, options) {
   return colourOf(cards, options).primary;
@@ -21128,6 +21164,16 @@ function buildVagrant(teamColor) {
   ring.position.y = 0.02;
   rig.add(ring);
 
+  // The body's colour is its build (cards/colour.js): the band at the chest and the ring on the ground take the
+  // blend, so two bodies carrying different cards read apart at a glance and shift as cards come and go.
+  rig.userData.recolour = (hex) => {
+    if (!hex) return;
+    team.color.set(hex);
+    team.emissive?.set(hex);
+    ring.material.color.set(hex);
+  };
+  rig.userData.colour = () => `#${team.color.getHexString()}`;
+
   let phase = 0;
   let swing = 0;
   let armX = 0;
@@ -22635,10 +22681,11 @@ function createDust(scene) {
     scene.add(entry.mesh);
   }
 
-  // One puff: a flat soft disc on the floor that spreads, lifts a little and fades.
-  function puff({ x, y = 0, z, dirX, dirZ, size = 1, speed = 1 }) {
+  // One puff: a flat soft disc on the floor that spreads, lifts a little and fades. `color` overrides the dust's
+  // own grey with a body's colour, so the smoke behind a roll is tinted by the cards the body carries.
+  function puff({ x, y = 0, z, dirX, dirZ, size = 1, speed = 1, color = null }) {
     const cfg = CFG.vfx.dust;
-    const material = dustMaterial(cfg.color, cfg.opacity);
+    const material = dustMaterial(color ?? cfg.color, cfg.opacity);
     const mesh = new THREE.Mesh(puffGeometry, material);
     const spread = cfg.spread;
     mesh.position.set(
@@ -22663,11 +22710,12 @@ function createDust(scene) {
     });
   }
 
-  // A flat ground streak laid along the dash, sold as light rather than smoke.
-  function streak({ x, y = 0, z, dirX, dirZ }) {
+  // A flat ground streak laid along the dash, sold as light rather than smoke. `color` is the body's own, so the
+  // light off a roll is the colour of the build rather than a fixed cream.
+  function streak({ x, y = 0, z, dirX, dirZ, color = null }) {
     const cfg = CFG.vfx.dust.streak;
     const material = new THREE.MeshBasicMaterial({
-      color: cfg.color,
+      color: color ?? cfg.color,
       transparent: true,
       opacity: cfg.opacity,
       depthWrite: false,
@@ -22796,15 +22844,20 @@ function createGroundForce({ grass, dust, groundAt = () => 0 }) {
 }
 
 // src/vfx/dashTrail.js
-// Roll dust: a burst behind the hero as the roll starts, then puffs and streaks along the path.
+// Roll dust: a burst behind the hero as the roll starts, then puffs and streaks along the path. The smoke and the
+// streak take the body's own colour (`look`, vfx/look.js) so a roll reads as part of the build: ember smoke for
+// a fire body, cold mist for an ice one.
 
-function createDashTrail(dust) {
+function createDashTrail(dust, { look = null } = {}) {
   let dashing = false;
   let timer = 0;
   let last = { x: 0, y: 0, z: 0 };
 
+  const core = () => look?.core ?? null;
+  const glow = () => look?.glow ?? core();
+
   function emit(x, y, z, dirX, dirZ, size) {
-    dust.puff({ x, y, z, dirX, dirZ, size });
+    dust.puff({ x, y, z, dirX, dirZ, size, color: core() });
   }
 
   return {
@@ -22846,7 +22899,7 @@ function createDashTrail(dust) {
         dirZ,
         cfg.size * (0.8 + Math.random() * 0.4),
       );
-      dust.streak({ x: state.position.x, y: state.position.y, z: state.position.z, dirX, dirZ });
+      dust.streak({ x: state.position.x, y: state.position.y, z: state.position.z, dirX, dirZ, color: glow() });
     },
   };
 }
@@ -22898,6 +22951,12 @@ function bladeTrailMaterial(color, opacity = 1) {
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
+}
+
+// The trail's colour follows the body's build, so the tail of a cut is the heaviest card's own colour and shifts
+// with the blend when a card is attached (vfx/look.js).
+function setBladeTrailColor(material, color) {
+  material?.uniforms?.uColor?.value?.set(color);
 }
 
 // src/vfx/bladeTrail.js
@@ -22994,6 +23053,8 @@ function createBladeTrail(scene, rig, color) {
   }
 
   return {
+    // The ribbon's colour, so a caller can keep it on the body's build (shaders/bladeTrail.js setBladeTrailColor).
+    material,
     update(dt, state) {
       const cfg = CFG.vfx.bladeTrail ?? {};
       const life = Math.max(0.02, Number(cfg.life ?? 0.14));
@@ -23029,6 +23090,473 @@ function createBladeTrail(scene, rig, color) {
       last.ready = true;
       material.uniforms.uOpacity.value = Number(cfg.opacity ?? 0.9);
       draw(life);
+    },
+  };
+}
+
+// src/vfx/look.js
+// The look a body wears: the colour its cards blend to, and the accent of the heaviest one (cards/colour.js).
+//
+// An effect is built once and drawn in whatever colour this hands back, so the same slash, the same smoke and
+// the same aura read as fire on one body and ice on another without a second copy of the effect. Nothing here
+// draws: it answers three colours and hands them out.
+//
+//   core  the blend — the body of a slash, an aura's ring, the dust behind a roll
+//   edge  the heaviest card's own colour — trail tails, smoke edges, flame tips
+//   glow  the blend pushed towards white, for the bright core of an additive streak
+//
+// An effect that belongs to whoever dealt it asks for that body's look (`of(other)`): a burn on a Creep is the
+// striker's colour, not the Creep's, so you can read who set it alight.
+
+// How far the glow is pushed towards white. Enough to sit above the core in an additive pass, not so far that
+// every build's slash is white.
+const GLOW_SHARE = 0.4;
+
+function createLook({ colour = null, fallback = NO_CARD_COLOUR, glow = GLOW_SHARE, weights = null } = {}) {
+  const share = Math.max(0, Math.min(1, Number(glow) || 0));
+
+  // `colour` is a cards/colour.js build colour (or a plain object with `hex` / `accent`), or a function returning
+  // one — the fight's colour is created after the body that wears it, so a getter is the usual form.
+  function source() {
+    const found = typeof colour === 'function' ? colour() : colour;
+    return found ?? null;
+  }
+
+  const look = {
+    get core() {
+      return source()?.hex ?? fallback;
+    },
+    get edge() {
+      return source()?.accent ?? look.core;
+    },
+    get glow() {
+      return mixColour(look.core, '#ffffff', share);
+    },
+    // A body carrying nothing, for an effect with no owner to ask.
+    get bare() {
+      return !source()?.hex || look.core === fallback;
+    },
+    // Whose colour an effect takes: the dealer's, falling back to this body's own.
+    of(other) {
+      const found = typeof other === 'function' ? other() : other;
+      if (!found) return look;
+      if (found.core && found.edge) return found;
+      return createLook({ colour: found, fallback, glow: share });
+    },
+    // The weights the blend uses, so a check can read back what the body is blending with.
+    weights,
+  };
+
+  return look;
+}
+
+// src/vfx/auraShapes.js
+// The aura shapes, as data: each card names one, and the name is what the VFX builds. A shape is geometry only
+// — where it sits, how many pieces, how it moves — with no colour anywhere in it. The colour always comes from
+// the body wearing it (vfx/look.js), so the same shape reads as fire on one character and ice on another.
+//
+// One aura per body: the shape of the heaviest card it carries (cards/colour.js heaviestCard). It is a
+// silhouette, not a label — a bramble reads at a glance from across the room, and its tint says the rest.
+//
+//   at      where the whole shape hangs: feet, shin, waist, chest, head, weapon
+//   spin    degrees a second the pieces orbit at (0 stands still)
+//   pulse   period in seconds and how far it swells (0.3 is a third bigger at the peak)
+//   parts   what it is made of; `kind` is one of AURA_KINDS, `role` core (the blend) or edge (the accent)
+//   size    roughly metres; radius how far out the pieces sit
+
+const AURA_AT = { feet: 0.02, shin: 0.3, waist: 0.9, chest: 1.3, head: 1.72, weapon: 1.1 };
+
+const AURA_KINDS = ['ring', 'disc', 'halo', 'spike', 'chevron', 'mote', 'crystal', 'ribbon', 'pillar', 'shell'];
+
+const AURA_FALLBACK = 'plain-ring';
+
+const ring = (radius, size, role = 'core', extra = {}) => ({ kind: 'ring', radius, size, role, ...extra });
+
+const AURAS = {
+  // ---- stat cards ------------------------------------------------------------------------------
+  // Heavy Edge: a dust ring at the feet that thumps on each swing.
+  'dust-ring': {
+    at: 'feet',
+    pulse: { period: 0.42, amount: 0.28 },
+    parts: [ring(0.62, 0.05), { kind: 'mote', count: 6, radius: 0.62, size: 0.035, role: 'edge', rise: 0.25 }],
+  },
+  // Quickhand: faint afterimages trailing the arms.
+  'arm-trail': {
+    at: 'waist',
+    spin: 40,
+    parts: [
+      { kind: 'ribbon', count: 3, radius: 0.34, size: 0.05, height: 0.46, role: 'edge', tilt: 0.5 },
+      { kind: 'ribbon', count: 3, radius: 0.26, size: 0.04, height: 0.4, role: 'core', tilt: -0.5 },
+    ],
+  },
+  // Iron Hide: hexagon plating that shimmers over the body when hit.
+  'plate-hex': {
+    at: 'chest',
+    spin: 18,
+    parts: [{ kind: 'chevron', count: 6, radius: 0.42, size: 0.05, arc: 1.05, role: 'core', tilt: 1.0 }],
+  },
+  // Vigor: a slow heartbeat pulse of light from the chest.
+  'heart-pulse': {
+    at: 'chest',
+    pulse: { period: 1.15, amount: 0.22 },
+    parts: [
+      { kind: 'shell', radius: 0.34, size: 0.34, role: 'core' },
+      { kind: 'ring', radius: 0.2, size: 0.03, role: 'edge', tilt: 1.57 },
+    ],
+  },
+  // Fleetfoot: wisps trailing from the ankles.
+  'ankle-wisp': {
+    at: 'shin',
+    spin: 60,
+    parts: [{ kind: 'mote', count: 5, radius: 0.28, size: 0.04, role: 'edge', rise: 0.35 }],
+  },
+  // Keen Eye: a glint at the eyes.
+  'eye-glint': {
+    at: 'head',
+    pulse: { period: 0.7, amount: 0.35 },
+    parts: [{ kind: 'crystal', count: 2, radius: 0.08, size: 0.035, role: 'edge', tilt: 0.2 }],
+  },
+  // Glass Blade: small crystal shards orbiting the weapon.
+  'shard-orbit': {
+    at: 'weapon',
+    spin: 95,
+    parts: [{ kind: 'crystal', count: 5, radius: 0.3, size: 0.05, role: 'edge', tilt: 0.3 }],
+  },
+
+  // ---- effect cards ----------------------------------------------------------------------------
+  // Momentum: chevron rings at the feet, one per stack.
+  'chevron-rings': {
+    at: 'feet',
+    pulse: { period: 0.55, amount: 0.2 },
+    parts: [{ kind: 'chevron', count: 3, radius: 0.55, size: 0.06, arc: 4.0, role: 'core', spread: 0.09 }],
+  },
+  // Second Wind: a faint ring round the body that shatters when used.
+  'shatter-ring': {
+    at: 'waist',
+    pulse: { period: 1.6, amount: 0.12 },
+    parts: [{ kind: 'ring', radius: 0.52, size: 0.035, role: 'edge', tilt: 1.57 }],
+  },
+  // Thorns: bramble spikes that bristle outward when hit.
+  bramble: {
+    at: 'waist',
+    pulse: { period: 0.9, amount: 0.18 },
+    parts: [{ kind: 'spike', count: 9, radius: 0.46, size: 0.07, height: 0.2, role: 'edge', tilt: 0.15 }],
+  },
+  // Last Stand: a cracked, flickering outline that flares below 30%.
+  'cracked-outline': {
+    at: 'chest',
+    pulse: { period: 0.26, amount: 0.3 },
+    parts: [{ kind: 'shell', radius: 0.46, size: 0.46, role: 'edge' }],
+  },
+  // Riposte: a ghost silhouette left behind.
+  'ghost-shape': {
+    at: 'waist',
+    parts: [
+      { kind: 'shell', radius: 0.4, size: 0.4, role: 'edge', spread: 0.22 },
+      { kind: 'ring', radius: 0.34, size: 0.03, role: 'core' },
+    ],
+  },
+
+  // ---- element cards ---------------------------------------------------------------------------
+  // Ember: rising embers, heat shimmer.
+  'rising-embers': {
+    at: 'feet',
+    spin: 24,
+    parts: [
+      { kind: 'mote', count: 12, radius: 0.5, size: 0.045, role: 'core', rise: 0.85 },
+      { kind: 'disc', radius: 0.55, size: 0.55, role: 'edge', tilt: 0 },
+    ],
+  },
+  // Frost: cold mist around the feet.
+  'cold-mist': {
+    at: 'feet',
+    spin: 12,
+    parts: [
+      { kind: 'disc', count: 3, radius: 0.7, size: 0.7, role: 'core', spread: 0.16 },
+      { kind: 'mote', count: 6, radius: 0.45, size: 0.04, role: 'edge', rise: 0.18 },
+    ],
+  },
+  // Storm: arcing sparks, afterimages while moving.
+  'arc-sparks': {
+    at: 'waist',
+    spin: 210,
+    parts: [
+      { kind: 'crystal', count: 7, radius: 0.55, size: 0.05, role: 'edge', rise: 0.3 },
+      { kind: 'ring', radius: 0.4, size: 0.025, role: 'core', tilt: 1.57 },
+    ],
+  },
+  // Venom: drips from the weapon, low green vapour.
+  'green-vapour': {
+    at: 'waist',
+    pulse: { period: 1.35, amount: 0.16 },
+    parts: [
+      { kind: 'disc', count: 2, radius: 0.5, size: 0.5, role: 'core', spread: 0.2 },
+      { kind: 'mote', count: 5, radius: 0.3, size: 0.04, role: 'edge', rise: -0.2 },
+    ],
+  },
+  // Umbra: shadow wisps; life motes drift from targets into the body.
+  'life-motes': {
+    at: 'chest',
+    spin: 45,
+    parts: [{ kind: 'mote', count: 8, radius: 0.62, size: 0.035, role: 'edge', rise: 0.3 }],
+  },
+  // Radiance: a halo ring and faint sigils under the feet.
+  'halo-sigils': {
+    at: 'head',
+    spin: 30,
+    pulse: { period: 0.8, amount: 0.2 },
+    parts: [
+      { kind: 'halo', radius: 0.24, size: 0.02, role: 'core' },
+      { kind: 'ring', count: 4, radius: 0.6, size: 0.04, role: 'edge', height: -1.7, arc: 1.1 },
+    ],
+  },
+  // Dune: sand swirling at the feet.
+  'sand-swirl': {
+    at: 'feet',
+    spin: 75,
+    parts: [
+      { kind: 'mote', count: 10, radius: 0.62, size: 0.04, role: 'core', rise: 0.3 },
+      { kind: 'ring', radius: 0.5, size: 0.04, role: 'edge' },
+    ],
+  },
+  // Gale: wind ribbons spiralling round the body.
+  'wind-ribbons': {
+    at: 'waist',
+    spin: 130,
+    parts: [
+      { kind: 'ribbon', count: 4, radius: 0.4, size: 0.045, height: 0.62, role: 'edge', tilt: 0.9 },
+      { kind: 'ribbon', count: 2, radius: 0.3, size: 0.035, height: 0.5, role: 'core', tilt: -0.9 },
+    ],
+  },
+
+  // A card with a name no shape is built for: a quiet ring, so the colour still shows.
+  [AURA_FALLBACK]: {
+    at: 'feet',
+    pulse: { period: 0.9, amount: 0.14 },
+    parts: [ring(0.5, 0.035)],
+  },
+};
+
+function auraNames() {
+  return Object.keys(AURAS);
+}
+
+// The shape a name asks for, or null when nothing should be drawn. `plain-ring` catches any name the VFX has
+// not been taught yet, so a new card in the settings still reads as its colour.
+function auraSpec(name) {
+  const key = String(name ?? '').trim();
+  if (!key) return null;
+  return AURAS[key] ?? AURAS[AURA_FALLBACK];
+}
+
+function knowsAura(name) {
+  return Object.prototype.hasOwnProperty.call(AURAS, String(name ?? '').trim());
+}
+
+// src/vfx/aura.js
+// The aura a body wears: the shape its heaviest card names (vfx/auraShapes.js), drawn in the body's own colour
+// (vfx/look.js). One aura per body, never one per card — a body carrying five effect cards still shows the one
+// silhouette of the loudest, which is what makes a build readable at a glance and keeps the scene from filling.
+//
+// Nothing here has a colour of its own: every material is re-tinted from the look each frame, so the aura moves
+// with the 0.4 s colour fade when a card is attached or put back.
+//
+//   const aura = createAura({ look, cfg: CFG.vfx.aura });
+//   rig.add(aura.group);
+//   aura.setCard('rising-embers');     // whenever the hand changes; '' hides it
+//   aura.update(dt);                   // once a frame
+
+const TAU = Math.PI * 2;
+const AURA_DEG = Math.PI / 180;
+
+function geometryFor(part) {
+  const size = Math.max(0.004, Number(part.size ?? 0.05));
+  const radius = Math.max(0.02, Number(part.radius ?? 0.5));
+  switch (part.kind) {
+    case 'disc':
+      return new THREE.CircleGeometry(radius, 32);
+    case 'halo':
+      return new THREE.TorusGeometry(radius, size, 6, 40);
+    case 'spike':
+      return new THREE.ConeGeometry(size, Math.max(0.1, size * 3), 5);
+    case 'chevron':
+      return new THREE.TorusGeometry(radius, size, 4, 20, Number(part.arc ?? 1.2));
+    case 'mote':
+    case 'crystal':
+      return new THREE.OctahedronGeometry(size, 0);
+    case 'ribbon':
+      return new THREE.BoxGeometry(size, Math.max(0.1, Number(part.height ?? 0.4)), size);
+    case 'pillar':
+      return new THREE.CylinderGeometry(radius, radius, Math.max(0.2, Number(part.height ?? 1)), 18, 1, true);
+    case 'shell':
+      return new THREE.SphereGeometry(radius, 16, 12);
+    case 'ring':
+    default:
+      return new THREE.TorusGeometry(radius, size, 6, 40);
+  }
+}
+
+const FLAT = new Set(['ring', 'disc', 'halo', 'chevron']);
+
+function createAura({ name = '', look = null, cfg = null } = {}) {
+  const rules = cfg ?? CFG.vfx?.aura ?? {};
+  const scale = Math.max(0.05, Number(rules.scale ?? 1));
+  const fade = Math.max(0.01, Number(rules.fade ?? 0.25));
+
+  const group = new THREE.Group();
+  group.name = 'aura';
+  group.visible = false;
+
+  const pieces = [];
+  const materials = [];
+  let spec = null;
+  let card = '';
+  let time = 0;
+  let shown = 0;
+
+  function clear() {
+    for (const piece of pieces) {
+      group.remove(piece.holder);
+      piece.mesh.geometry.dispose();
+    }
+    pieces.length = 0;
+    for (const material of materials) material.dispose();
+    materials.length = 0;
+    spec = null;
+  }
+
+  function build(next) {
+    clear();
+    spec = next;
+    if (!next) {
+      group.visible = false;
+      return;
+    }
+    const base = (AURA_AT[next.at] ?? 0) * scale;
+    const whole = Math.max(0, Math.min(1, Number(rules.opacity ?? 1)));
+
+    for (const part of next.parts ?? []) {
+      const count = Math.max(1, Math.round(Number(part.count ?? 1)));
+      const role = part.role === 'edge' ? 'edge' : 'core';
+      const opacity = whole * Math.max(0, Math.min(1, Number(part.opacity ?? (role === 'edge' ? 0.8 : 0.55))));
+      for (let i = 0; i < count; i++) {
+        const material = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          toneMapped: false,
+          side: THREE.DoubleSide,
+        });
+        materials.push(material);
+        const mesh = new THREE.Mesh(geometryFor(part), material);
+        const holder = new THREE.Group();
+        holder.add(mesh);
+        group.add(holder);
+        pieces.push({
+          mesh,
+          holder,
+          part,
+          role,
+          opacity,
+          base,
+          angle: (i / count) * TAU + i * 0.7,
+          offset: i * 1.7,
+          // Whole shapes (a ring, a halo) stand in the middle; pieces (motes, spikes, crystals) orbit.
+          orbit: FLAT.has(part.kind) && count === 1 ? 0 : Number(part.radius ?? 0.5),
+          height: base + (Number(part.height ?? 0) + (Number(part.spread ?? 0) || 0) * (i - (count - 1) / 2)) * scale,
+        });
+        if (part.kind === 'spike') mesh.rotation.z = -Math.PI / 2;
+        else if (part.kind === 'ribbon') mesh.rotation.x = Number(part.tilt ?? 0);
+        else if (FLAT.has(part.kind)) mesh.rotation.x = -Math.PI / 2 + Number(part.tilt ?? 0);
+        else if (part.kind === 'shell' || part.kind === 'pillar') {
+          // A shell is seen from the inside, so the far side shows through the near.
+          material.side = part.kind === 'shell' ? THREE.BackSide : THREE.DoubleSide;
+        } else if (Number(part.tilt ?? 0)) mesh.rotation.x = Number(part.tilt);
+      }
+    }
+  }
+
+  // The colour each material draws with this frame: the blend for the body of the shape, the heaviest card's own
+  // for the edge of it. No look at all (a check, a body with no fight) leaves the aura hidden rather than white.
+  function paint() {
+    if (!look) {
+      group.visible = false;
+      return;
+    }
+    group.visible = true;
+    const core = new THREE.Color(look.core);
+    const edge = new THREE.Color(look.edge);
+    for (const piece of pieces) {
+      piece.mesh.material.color.copy(piece.role === 'edge' ? edge : core);
+    }
+  }
+
+  function setCard(next) {
+    const wanted = String(next ?? '').trim();
+    if (wanted === card) return false;
+    card = wanted;
+    shown = 0;
+    build(auraSpec(card));
+    return true;
+  }
+
+  function update(dt) {
+    if (!spec) {
+      group.visible = false;
+      return;
+    }
+    if (rules.enabled === false) {
+      group.visible = false;
+      return;
+    }
+    time += Math.max(0, Number(dt) || 0);
+    shown = Math.min(1, shown + Math.max(0, Number(dt) || 0) / fade);
+    const spin = Number(spec.spin ?? 0) * AURA_DEG;
+    const pulse = spec.pulse ?? null;
+    const beat = pulse && pulse.period > 0 ? 1 + Number(pulse.amount ?? 0) * Math.sin((time / pulse.period) * TAU) : 1;
+
+    for (const piece of pieces) {
+      const part = piece.part;
+      const a = piece.angle + spin * time;
+      const rise = Number(part.rise ?? 0) * scale;
+      const wobble = rise
+        ? Math.sin(time * 1.6 + piece.offset) * rise * 0.35 + rise * (0.5 + 0.5 * Math.sin(time * 0.9 + piece.offset))
+        : 0;
+      piece.holder.position.set(
+        Math.sin(a) * piece.orbit * scale,
+        piece.height + wobble,
+        Math.cos(a) * piece.orbit * scale,
+      );
+      piece.holder.rotation.y = a;
+      const swell = beat * (0.92 + 0.08 * Math.sin(time * 2.1 + piece.offset)) * shown;
+      piece.mesh.scale.setScalar(swell);
+      piece.mesh.material.opacity = piece.opacity * shown * (0.85 + 0.15 * Math.sin(time * 3.1 + piece.offset));
+    }
+    paint();
+  }
+
+  function dispose() {
+    clear();
+    group.parent?.remove(group);
+  }
+
+  setCard(name);
+
+  return {
+    group,
+    setCard,
+    update,
+    dispose,
+    get card() {
+      return card;
+    },
+    get spec() {
+      return spec;
+    },
+    get pieces() {
+      return pieces.length;
     },
   };
 }
@@ -27553,7 +28081,12 @@ const heroMods = {
 
 const players = CFG.players.map((entry, index) => {
   const color = index === 0 ? PALETTE.reserved.p1 : PALETTE.reserved.p2;
+  // The body's look: the colour its cards blend to, read live off the fight (vfx/look.js). Every effect it makes
+  // is tinted from it, and the aura it wears is the shape of its heaviest card in the same colour.
+  const look = createLook({ colour: () => battle?.colour ?? null, glow: CFG.vfx.aura?.glow });
   const rig = buildVagrant(color);
+  const aura = createAura({ look, cfg: CFG.vfx.aura });
+  rig.add(aura.group);
   // Each footstep of the rigged model puts a small round gust through the grass where the foot lands.
   rig.userData.onStep = (at) => {
     const step = CFG.vagrant.model?.step ?? {};
@@ -27620,7 +28153,7 @@ const players = CFG.players.map((entry, index) => {
         facing: state.facing,
         radius: def.hitbox.radius,
         arc: def.hitbox.arc,
-        color,
+        color: look.core,
         strength: def.hit === 'heavy' ? 1.4 : 1,
       });
       // The cut stirs the grass: a gust at the body's feet, as wide as the move reaches, aimed the way the
@@ -27656,8 +28189,10 @@ const players = CFG.players.map((entry, index) => {
     aim,
     control,
     rig,
-    trail: createDashTrail(dust),
-    blade: createBladeTrail(stage.scene, rig, color),
+    look,
+    aura,
+    trail: createDashTrail(dust, { look }),
+    blade: createBladeTrail(stage.scene, rig, look.edge),
   };
 });
 
@@ -27901,6 +28436,13 @@ function simulate(tickDt) {
   }
 
   for (const player of players) {
+    // The build's colour, on the body and on everything it draws (vfx/look.js). Read every frame, so a card
+    // attached mid-fight reaches the band at the chest, the trail tail, the roll smoke and the aura as the blend
+    // fades over its 0.4 s.
+    player.rig.userData.recolour?.(player.look.core);
+    setBladeTrailColor(player.blade.material, player.look.edge);
+    player.aura.setCard(auraNameOf(battle?.deck?.hand?.filter((card) => !card.base) ?? []));
+    player.aura.update(dt);
     const own = player.hero.time.take(dt);
     if (own > 0) {
       player.hero.update(own, player.control, player.aim);

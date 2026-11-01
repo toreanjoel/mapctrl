@@ -409,6 +409,20 @@ export const CFG = {
       every: 0.05,
       streak: { life: 0.14, width: 0.26, length: 1.2, color: '#E8DCC4', opacity: 0.28 },
     },
+    // The aura a body wears for the heaviest card it carries (vfx/aura.js, shapes in vfx/auraShapes.js). The
+    // shape is the card's; the colour is always the body's own blend, so `scale` and `opacity` are the only
+    // knobs that belong to the effect rather than to the build.
+    aura: {
+      enabled: true,
+      scale: 1,
+      opacity: 0.7,
+      fade: 0.25,
+      // How far the bright core is pushed towards white, for slashes and flame tips (vfx/look.js).
+      glow: 0.4,
+      // How much of an effect keeps the body's colour when the effect belongs to whoever dealt it. `owner` gives
+      // a burn on the Creep the striker's colour; `body` leaves every effect in the colour of the body drawing it.
+      owner: true,
+    },
   },
 
   // The Vagrant's blade, every move as data (combat/moves.js runs it, combat/moveset.js builds it). The left

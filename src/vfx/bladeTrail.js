@@ -95,6 +95,8 @@ export function createBladeTrail(scene, rig, color) {
   }
 
   return {
+    // The ribbon's colour, so a caller can keep it on the body's build (shaders/bladeTrail.js setBladeTrailColor).
+    material,
     update(dt, state) {
       const cfg = CFG.vfx.bladeTrail ?? {};
       const life = Math.max(0.02, Number(cfg.life ?? 0.14));

@@ -47,3 +47,9 @@ export function bladeTrailMaterial(color, opacity = 1) {
     toneMapped: false,
   });
 }
+
+// The trail's colour follows the body's build, so the tail of a cut is the heaviest card's own colour and shifts
+// with the blend when a card is attached (vfx/look.js).
+export function setBladeTrailColor(material, color) {
+  material?.uniforms?.uColor?.value?.set(color);
+}

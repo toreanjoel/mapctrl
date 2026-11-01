@@ -87,6 +87,16 @@ export function buildVagrant(teamColor) {
   ring.position.y = 0.02;
   rig.add(ring);
 
+  // The body's colour is its build (cards/colour.js): the band at the chest and the ring on the ground take the
+  // blend, so two bodies carrying different cards read apart at a glance and shift as cards come and go.
+  rig.userData.recolour = (hex) => {
+    if (!hex) return;
+    team.color.set(hex);
+    team.emissive?.set(hex);
+    ring.material.color.set(hex);
+  };
+  rig.userData.colour = () => `#${team.color.getHexString()}`;
+
   let phase = 0;
   let swing = 0;
   let armX = 0;

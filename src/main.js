@@ -38,6 +38,10 @@ import { createDust } from './vfx/dust.js';
 import { createGroundForce } from './vfx/groundForce.js';
 import { createDashTrail } from './vfx/dashTrail.js';
 import { createBladeTrail } from './vfx/bladeTrail.js';
+import { setBladeTrailColor } from './shaders/bladeTrail.js';
+import { createLook } from './vfx/look.js';
+import { createAura } from './vfx/aura.js';
+import { auraNameOf } from './cards/colour.js';
 import { smokeStir, stirWalk, stirSlash } from './render/smokeStir.js';
 import { createLab } from './ui/lab.js';
 import { createHud } from './ui/hud.js';
@@ -171,7 +175,12 @@ const heroMods = {
 
 const players = CFG.players.map((entry, index) => {
   const color = index === 0 ? PALETTE.reserved.p1 : PALETTE.reserved.p2;
+  // The body's look: the colour its cards blend to, read live off the fight (vfx/look.js). Every effect it makes
+  // is tinted from it, and the aura it wears is the shape of its heaviest card in the same colour.
+  const look = createLook({ colour: () => battle?.colour ?? null, glow: CFG.vfx.aura?.glow });
   const rig = buildVagrant(color);
+  const aura = createAura({ look, cfg: CFG.vfx.aura });
+  rig.add(aura.group);
   // Each footstep of the rigged model puts a small round gust through the grass where the foot lands.
   rig.userData.onStep = (at) => {
     const step = CFG.vagrant.model?.step ?? {};
@@ -238,7 +247,7 @@ const players = CFG.players.map((entry, index) => {
         facing: state.facing,
         radius: def.hitbox.radius,
         arc: def.hitbox.arc,
-        color,
+        color: look.core,
         strength: def.hit === 'heavy' ? 1.4 : 1,
       });
       // The cut stirs the grass: a gust at the body's feet, as wide as the move reaches, aimed the way the
@@ -274,8 +283,10 @@ const players = CFG.players.map((entry, index) => {
     aim,
     control,
     rig,
-    trail: createDashTrail(dust),
-    blade: createBladeTrail(stage.scene, rig, color),
+    look,
+    aura,
+    trail: createDashTrail(dust, { look }),
+    blade: createBladeTrail(stage.scene, rig, look.edge),
   };
 });
 
@@ -519,6 +530,13 @@ function simulate(tickDt) {
   }
 
   for (const player of players) {
+    // The build's colour, on the body and on everything it draws (vfx/look.js). Read every frame, so a card
+    // attached mid-fight reaches the band at the chest, the trail tail, the roll smoke and the aura as the blend
+    // fades over its 0.4 s.
+    player.rig.userData.recolour?.(player.look.core);
+    setBladeTrailColor(player.blade.material, player.look.edge);
+    player.aura.setCard(auraNameOf(battle?.deck?.hand?.filter((card) => !card.base) ?? []));
+    player.aura.update(dt);
     const own = player.hero.time.take(dt);
     if (own > 0) {
       player.hero.update(own, player.control, player.aim);

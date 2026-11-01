@@ -150,6 +150,28 @@ export function colourOf(cards = [], { weights = KIND_WEIGHT, none = NO_CARD_COL
   return { primary: hexOf(rgbOfLab(mixed)), accent, weight: total, cards: entries.length };
 }
 
+// The card the body leans on hardest — ties go to the most recently attached. Its shape is the aura the body
+// wears (the VFX draws it) and its raw hex is the accent, so the two always agree about which card is loudest.
+export function heaviestCard(cards = [], weights = KIND_WEIGHT) {
+  let best = null;
+  let weight = -1;
+  for (const card of cards ?? []) {
+    if (!card) continue;
+    const w = blendWeight(card, weights);
+    if (w >= weight) {
+      best = card;
+      weight = w;
+    }
+  }
+  return best;
+}
+
+// The aura's name for a hand of cards: '' for a body carrying nothing, so nothing is drawn.
+export function auraNameOf(cards = [], weights = KIND_WEIGHT) {
+  const card = heaviestCard(cards, weights);
+  return String(card?.aura ?? '').trim();
+}
+
 // Straight from a hex to a slightly shifted one, for a body that has no cards yet.
 export function primaryOf(cards, options) {
   return colourOf(cards, options).primary;

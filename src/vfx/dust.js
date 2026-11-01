@@ -14,10 +14,11 @@ export function createDust(scene) {
     scene.add(entry.mesh);
   }
 
-  // One puff: a flat soft disc on the floor that spreads, lifts a little and fades.
-  function puff({ x, y = 0, z, dirX, dirZ, size = 1, speed = 1 }) {
+  // One puff: a flat soft disc on the floor that spreads, lifts a little and fades. `color` overrides the dust's
+  // own grey with a body's colour, so the smoke behind a roll is tinted by the cards the body carries.
+  function puff({ x, y = 0, z, dirX, dirZ, size = 1, speed = 1, color = null }) {
     const cfg = CFG.vfx.dust;
-    const material = dustMaterial(cfg.color, cfg.opacity);
+    const material = dustMaterial(color ?? cfg.color, cfg.opacity);
     const mesh = new THREE.Mesh(puffGeometry, material);
     const spread = cfg.spread;
     mesh.position.set(
@@ -42,11 +43,12 @@ export function createDust(scene) {
     });
   }
 
-  // A flat ground streak laid along the dash, sold as light rather than smoke.
-  function streak({ x, y = 0, z, dirX, dirZ }) {
+  // A flat ground streak laid along the dash, sold as light rather than smoke. `color` is the body's own, so the
+  // light off a roll is the colour of the build rather than a fixed cream.
+  function streak({ x, y = 0, z, dirX, dirZ, color = null }) {
     const cfg = CFG.vfx.dust.streak;
     const material = new THREE.MeshBasicMaterial({
-      color: cfg.color,
+      color: color ?? cfg.color,
       transparent: true,
       opacity: cfg.opacity,
       depthWrite: false,

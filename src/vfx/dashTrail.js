@@ -1,14 +1,19 @@
-// Roll dust: a burst behind the hero as the roll starts, then puffs and streaks along the path.
+// Roll dust: a burst behind the hero as the roll starts, then puffs and streaks along the path. The smoke and the
+// streak take the body's own colour (`look`, vfx/look.js) so a roll reads as part of the build: ember smoke for
+// a fire body, cold mist for an ice one.
 
 import { CFG } from '../config.js';
 
-export function createDashTrail(dust) {
+export function createDashTrail(dust, { look = null } = {}) {
   let dashing = false;
   let timer = 0;
   let last = { x: 0, y: 0, z: 0 };
 
+  const core = () => look?.core ?? null;
+  const glow = () => look?.glow ?? core();
+
   function emit(x, y, z, dirX, dirZ, size) {
-    dust.puff({ x, y, z, dirX, dirZ, size });
+    dust.puff({ x, y, z, dirX, dirZ, size, color: core() });
   }
 
   return {
@@ -50,7 +55,7 @@ export function createDashTrail(dust) {
         dirZ,
         cfg.size * (0.8 + Math.random() * 0.4),
       );
-      dust.streak({ x: state.position.x, y: state.position.y, z: state.position.z, dirX, dirZ });
+      dust.streak({ x: state.position.x, y: state.position.y, z: state.position.z, dirX, dirZ, color: glow() });
     },
   };
 }
