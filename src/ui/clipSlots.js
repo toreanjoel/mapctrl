@@ -13,7 +13,7 @@ import { note } from './fields.js';
 
 // One row's wording, so a check can read it without a browser.
 export function clipSlotText(role, file = null, slot = null) {
-  const name = file ?? 'no file';
+  const name = file || 'no file';
   if (!slot) return `${role} · ${name} · waiting for the rig`;
   const clip = [slot.clip].flat().filter(Boolean).join(' / ');
   if (slot.fellBack) return `${role} · ${name} · not loaded, fell back to ${clip}`;

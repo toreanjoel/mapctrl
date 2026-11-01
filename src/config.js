@@ -135,6 +135,10 @@ export const CFG = {
     // It comes back `regenDelay` seconds after the last spend, at `regen` points a second, and at zero the
     // guard breaks: it drops, `breakStun` ticks of nothing, and cannot be raised again until the pool is back
     // to `recoverShare` of its ceiling. `max` is only the ceiling when no deck says one (a card's `stam`).
+    //
+    // A blow that lands is the heaviest thing that happens to the pool — a third of it from one Creep blow, and
+    // `hitRegenDelay` seconds before any of it comes back — because a body that just took one has had the wind
+    // knocked out of it, not merely paid for a guard it held.
     stamina: {
       max: 100,
       regen: 14,
@@ -143,11 +147,34 @@ export const CFG = {
       blockPerDamage: 0.55,
       deflectCost: 2,
       deflectPerDamage: 0.15,
-      hitCost: 6,
-      hitPerDamage: 0.5,
+      hitCost: 16,
+      hitPerDamage: 1,
+      hitRegenDelay: 1.5,
       heavyScale: 1.3,
       recoverShare: 0.35,
       breakStun: 20,
+    },
+    // The body taking a blow (characters/hero.js, characters/vagrantModel.js): the react clip plays over the
+    // whole body for as long as the blow holds it, and nothing the body was doing shows through. A light blow
+    // is a `flinchTicks` flinch — the clip's first doubling and back; a heavy one is a `staggerTicks` stagger,
+    // which is most of the gut reaction. The pose takes the body over in `blendIn` ticks and hands it back in
+    // `blendOut`, both eased. `stagger` is the slot the clip comes from (model.clipSlots).
+    //
+    // Death is the same body going down: the react clip held at `deathHold` seconds — doubled over — while the
+    // body tips forward `fall` degrees about its feet over `deathTicks`. It lies there for `downSeconds`, then
+    // gets up on its own over `riseTicks` with `reviveShare` of its health back, so a death costs the fight a
+    // few seconds rather than the run (main.js, game/battle.js revive).
+    react: {
+      flinchTicks: 14,
+      staggerTicks: 30,
+      blendIn: 3,
+      blendOut: 6,
+      deathTicks: 26,
+      deathHold: 0.47,
+      deathFall: 78,
+      downSeconds: 2.5,
+      reviveShare: 0.5,
+      riseTicks: 22,
     },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
@@ -173,6 +200,10 @@ export const CFG = {
         special: 'standing melee attack 360 high.fbx',
         roll: 'sprinting forward roll.fbx',
         stagger: 'standing react large gut.fbx',
+        // No death clip has been made for this body yet, so the slot is empty and the role falls back to the
+        // react clip (assets/paths.js HERO_CLIP_FALLBACK), held while the body goes down. A file dropped into
+        // assets/vagrant/anims/ and named here takes over with nothing else to change.
+        death: '',
       },
       // How fast the walking clips play, and the body with it: the run's rate also scales the speed the body
       // moves at, so a planted foot stays planted at any rate. The moves' clips are timed by their frame data

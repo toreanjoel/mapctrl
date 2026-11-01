@@ -243,9 +243,24 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Heavy blow ×', path: 'vagrant.stamina.heavyScale', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
     slider({ label: 'Comes back (per second)', path: 'vagrant.stamina.regen', min: 0, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'After a blow lands (s)', path: 'vagrant.stamina.hitRegenDelay', min: 0, max: 4, step: 0.05, decimals: 2 }),
     slider({ label: 'Guard back at (share)', path: 'vagrant.stamina.recoverShare', min: 0, max: 1, step: 0.05, decimals: 2 }),
     slider({ label: 'Break stun (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
-    note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
+    note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body — a third of the pool from one Creep blow, and nothing comes back for a beat after it. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
+  );
+
+  // ---- Taking a blow (the body's reaction) --------------------------------------------------------------------
+  panel.group('Feel · taking a blow', { top: true }).add(
+    slider({ label: 'Flinch (ticks, light)', path: 'vagrant.react.flinchTicks', min: 0, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'Stagger (ticks, heavy)', path: 'vagrant.react.staggerTicks', min: 0, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Takes the body in (ticks)', path: 'vagrant.react.blendIn', min: 1, max: 12, step: 1, decimals: 0 }),
+    slider({ label: 'Hands it back in (ticks)', path: 'vagrant.react.blendOut', min: 1, max: 20, step: 1, decimals: 0 }),
+    slider({ label: 'Going down in (ticks)', path: 'vagrant.react.deathTicks', min: 4, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Falls (degrees)', path: 'vagrant.react.deathFall', min: 0, max: 100, step: 1, decimals: 0 }),
+    slider({ label: 'Down for (seconds)', path: 'vagrant.react.downSeconds', min: 0.5, max: 8, step: 0.1, decimals: 1 }),
+    slider({ label: 'Gets up with (share)', path: 'vagrant.react.reviveShare', min: 0.05, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Gets up in (ticks)', path: 'vagrant.react.riseTicks', min: 4, max: 90, step: 1, decimals: 0 }),
+    note('A blow that lands plays the react clip over the whole body: a light one is a flinch, a heavy one a stagger, and the body cannot act until the pose lets go of it. On zero health it holds the pose doubled over while it tips forward about its feet and lies there for a beat, then gets up with part of its health back — the run goes on; the shrine is still what rebuilds the deck. The clip is the `stagger` slot (Feel · clips); there is no death clip yet, so the role falls back to it.'),
   );
 
   // ---- Turning to the cursor ---------------------------------------------------------------------------------

@@ -136,6 +136,8 @@ const fpsMeter = createFpsMeter();
 // clock when something turns on the hero; until then every one of these answers 1 and the fight is exactly
 // what it was before there were cards.
 let battle = null;
+// How long the hero has been down (game/battle.js `down`), so it can get up on its own.
+let downFor = 0;
 const heroMods = {
   attack: () => battle?.attackScale() ?? 1,
   pace: () => battle?.paceScale() ?? 1,
@@ -187,6 +189,9 @@ const players = CFG.players.map((entry, index) => {
     // The breath the guard is paid out of: the fight's own pool, so its ceiling is the deck's, and none at all
     // until a deck is armed (game/vitals.js, characters/hero.js).
     stamina: () => battle?.stamina ?? null,
+    // Whether the body is out of the fight (game/battle.js `down`): the hero goes down with the react clip held
+    // and lies there until the fight is put back together, then gets up (characters/hero.js).
+    downed: () => battle?.down === true,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;
       // Where the body lands: the move's step still to come, along its angle. A cut that carries the body
@@ -500,6 +505,17 @@ function simulate(tickDt) {
   // The deck's clock runs on the tick's own seconds, not the world's: a finisher's slow-down is the bodies
   // pausing, and a card coming up must not wait on it.
   battle?.tick(tickDt);
+  // A body that is down gets up on its own after `downSeconds`, with `reviveShare` of its health back: the lying
+  // there is what the death costs, and the run goes on. The shrine still rebuilds the deck.
+  if (battle?.down) {
+    downFor += tickDt;
+    if (downFor >= Number(CFG.vagrant.react?.downSeconds ?? 2.5)) {
+      downFor = 0;
+      battle.revive(Number(CFG.vagrant.react?.reviveShare ?? 0.5));
+    }
+  } else {
+    downFor = 0;
+  }
   numbers.update(dt, cameras.active());
   slashes.update(dt);
   dust.update(dt);

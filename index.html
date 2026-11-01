@@ -945,6 +945,10 @@ const CFG = {
     // It comes back `regenDelay` seconds after the last spend, at `regen` points a second, and at zero the
     // guard breaks: it drops, `breakStun` ticks of nothing, and cannot be raised again until the pool is back
     // to `recoverShare` of its ceiling. `max` is only the ceiling when no deck says one (a card's `stam`).
+    //
+    // A blow that lands is the heaviest thing that happens to the pool — a third of it from one Creep blow, and
+    // `hitRegenDelay` seconds before any of it comes back — because a body that just took one has had the wind
+    // knocked out of it, not merely paid for a guard it held.
     stamina: {
       max: 100,
       regen: 14,
@@ -953,11 +957,34 @@ const CFG = {
       blockPerDamage: 0.55,
       deflectCost: 2,
       deflectPerDamage: 0.15,
-      hitCost: 6,
-      hitPerDamage: 0.5,
+      hitCost: 16,
+      hitPerDamage: 1,
+      hitRegenDelay: 1.5,
       heavyScale: 1.3,
       recoverShare: 0.35,
       breakStun: 20,
+    },
+    // The body taking a blow (characters/hero.js, characters/vagrantModel.js): the react clip plays over the
+    // whole body for as long as the blow holds it, and nothing the body was doing shows through. A light blow
+    // is a `flinchTicks` flinch — the clip's first doubling and back; a heavy one is a `staggerTicks` stagger,
+    // which is most of the gut reaction. The pose takes the body over in `blendIn` ticks and hands it back in
+    // `blendOut`, both eased. `stagger` is the slot the clip comes from (model.clipSlots).
+    //
+    // Death is the same body going down: the react clip held at `deathHold` seconds — doubled over — while the
+    // body tips forward `fall` degrees about its feet over `deathTicks`. It lies there for `downSeconds`, then
+    // gets up on its own over `riseTicks` with `reviveShare` of its health back, so a death costs the fight a
+    // few seconds rather than the run (main.js, game/battle.js revive).
+    react: {
+      flinchTicks: 14,
+      staggerTicks: 30,
+      blendIn: 3,
+      blendOut: 6,
+      deathTicks: 26,
+      deathHold: 0.47,
+      deathFall: 78,
+      downSeconds: 2.5,
+      reviveShare: 0.5,
+      riseTicks: 22,
     },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
@@ -983,6 +1010,10 @@ const CFG = {
         special: 'standing melee attack 360 high.fbx',
         roll: 'sprinting forward roll.fbx',
         stagger: 'standing react large gut.fbx',
+        // No death clip has been made for this body yet, so the slot is empty and the role falls back to the
+        // react clip (assets/paths.js HERO_CLIP_FALLBACK), held while the body goes down. A file dropped into
+        // assets/vagrant/anims/ and named here takes over with nothing else to change.
+        death: '',
       },
       // How fast the walking clips play, and the body with it: the run's rate also scales the speed the body
       // moves at, so a planted foot stays planted at any rate. The moves' clips are timed by their frame data
@@ -3661,7 +3692,7 @@ function creepClip(role) {
 // A slot whose file is not there is not a hole: the role falls back to the clip it plays today
 // (HERO_CLIP_FALLBACK, which is also the list tried when a config says nothing about a role), so a missing
 // file never leaves the body in a T-pose. What resolved is kept as a report the panel and the HUD read.
-const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger'];
+const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger', 'death'];
 
 const HERO_CLIP_FALLBACK = {
   idle: 'standing_idle',
@@ -3674,6 +3705,8 @@ const HERO_CLIP_FALLBACK = {
   special: 'standing_melee_attack_360_high',
   roll: ['sprinting_forward_roll', 'roll'],
   stagger: 'standing_react_large_gut',
+  // No death clip exists yet: the body goes down on the react clip, held (CFG.vagrant.react.deathHold).
+  death: ['stand_death', 'death', 'standing_react_large_gut'],
 };
 
 // A clip file's name as the game knows it: what a role's own file is called once it is loaded.
@@ -18560,12 +18593,14 @@ function attachVagrantModel(rig, { standIn, hand, ring }) {
     })
     .then(([gltf, extra]) => {
       gltf.animations.push(...extra);
-      mount(rig, gltf, { standIn, hand, ring });
+      mountVagrantModel(rig, gltf, { standIn, hand, ring });
     })
     .catch((error) => console.info('vagrant · assets/vagrant/vagrant.glb not loaded, keeping the stand-in', error));
 }
 
-function mount(rig, gltf, { standIn, hand, ring }) {
+// Puts an already-loaded body and its clips onto the rig: exported so a check can mount it in node, with the
+// same code the page runs, rather than a second copy of the clip maths.
+function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring = null } = {}) {
   const cfg = CFG.vagrant.model ?? {};
   const root = gltf.scene;
   toonifyKit(root);
@@ -18721,6 +18756,22 @@ function mount(rig, gltf, { standIn, hand, ring }) {
   }
   const moveEntries = Object.values(moves).flatMap((entry) => [entry, entry.twin]);
   rig.userData.clipMarks = (id, anim) => (moves[id] ? retimeMarks(moves[id], anim) : null);
+
+  // The body taking a blow: the react clips by role (`stagger`, `death`), played over the whole body. The clip
+  // is the model's own from the slots (assets/paths.js), one action each at weight 0, and hero.js says where in
+  // it the blow has the body and how much of the body it has — so a flinch cut short, a stagger played through
+  // and a body held doubled over while it goes down are the same clip at different times and weights.
+  const reacts = {};
+  for (const role of ['stagger', 'death']) {
+    const clip = findClip(gltf.animations, names[role]);
+    if (!clip) continue;
+    // `death` falls back to the same file as `stagger` (HERO_CLIP_FALLBACK), so each role gets its own action
+    // on the same clip: one may be fading out while the other holds.
+    const action = actionOf(clip.clone());
+    action.timeScale = 0;
+    reacts[role] = { role, clip, action };
+  }
+  rig.userData.reactSeconds = Object.fromEntries(Object.entries(reacts).map(([role, entry]) => [role, entry.clip.duration]));
 
   // The fist takes the blade: the stand-in's hand group moves onto the bone, set in the grip frame the
   // fingers give (gripFrame) and counter-scaled so the blade keeps its size in metres. The fingers are curled
@@ -18941,7 +18992,7 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     handBone.quaternion.premultiply(boneParent.clone().invert().multiply(bladeShare).multiply(boneParent));
   };
 
-  rig.userData.animate = ({ dt, speed, move, runAngle = 0, guard = 0 }) => {
+  rig.userData.animate = ({ dt, speed, move, runAngle = 0, guard = 0, react = null }) => {
     const ticks = dt * 60;
     // The walk: idle, walk, run and sprint by speed. The clips' own ground speeds, measured at load, times
     // the run rate the clips are played at: the body moves at these, so a planted foot stays planted.
@@ -19012,8 +19063,14 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     }
     // The blends shown eased (slow out of one pose, slow into the next), so a hand-over reads as a motion.
     const eased = (w) => w * w * (3 - 2 * w);
-    const shown = current ? eased(weight) : 0;
-    const shownLast = last ? (current ? Math.min(eased(lastWeight), 1 - shown) : eased(lastWeight)) : 0;
+    // The body taking a blow: the react clip takes the whole body over, and everything else — locomotion, a cut
+    // still blending out, the guard — steps back by exactly as much as it has. `kept` is what the rest of the
+    // body is left with.
+    const reactEntry = react ? reacts[react.role] ?? null : null;
+    const reactShare = reactEntry ? eased(THREE.MathUtils.clamp(Number(react.share ?? 0), 0, 1)) : 0;
+    const kept = 1 - reactShare;
+    const shown = current ? eased(weight) * kept : 0;
+    const shownLast = last ? (current ? Math.min(eased(lastWeight), 1 - shown) : eased(lastWeight)) * kept : 0;
     // A cut thrown standing takes its own legs and hips (the stance, the hips' turn into the swing); one
     // thrown on the run leaves the legs running. `plant` eases between the two by the body's speed.
     const [plantFrom, plantTo] = cfg.plant ?? [1.2, 3];
@@ -19027,10 +19084,10 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     const whole = (current?.whole ? shown : 0) + (last?.whole ? shownLast : 0);
     const trunkTaken = shown + shownLast;
     const legsTaken = Math.min(1, whole + (trunkTaken - whole) * plant);
-    const guarded = eased(THREE.MathUtils.clamp(guard, 0, 1)) * Math.max(0, 1 - trunkTaken);
+    const guarded = eased(THREE.MathUtils.clamp(guard, 0, 1)) * Math.max(0, 1 - trunkTaken) * kept;
     for (const [id, pair] of Object.entries(loco)) {
-      pair.legs.setEffectiveWeight(shares[id] * (1 - legsTaken));
-      pair.trunk.setEffectiveWeight(shares[id] * (1 - trunkTaken));
+      pair.legs.setEffectiveWeight(shares[id] * (1 - legsTaken) * kept);
+      pair.trunk.setEffectiveWeight(shares[id] * (1 - trunkTaken) * kept);
     }
 
     // The walking clips play at the body's own speed over the pace they blend to, so a foot that is down
@@ -19045,9 +19102,16 @@ function mount(rig, gltf, { standIn, hand, ring }) {
       pair.legs.timeScale = scale;
       pair.trunk.timeScale = scale;
     }
+    // Where in its clip the blow has the body, and how much of the body it has. Set before the mixer runs, so
+    // the pose this tick is the pose the weights ask for; the role's own action is the only one showing.
+    for (const entry of Object.values(reacts)) entry.action.setEffectiveWeight(entry === reactEntry ? reactShare : 0);
+    if (reactEntry) {
+      const at = THREE.MathUtils.clamp(Number(react.time ?? 0), 0, reactEntry.clip.duration);
+      reactEntry.action.time = at;
+    }
     mixer.update(dt);
     // The longer stride, eased in with the walking clips' share (not over a whole-body move's legs).
-    const widen = moving * (1 - legsTaken);
+    const widen = moving * (1 - legsTaken) * kept;
     if (widen > 0.01 && legBones.length && loco.run) {
       const means = legBones.map((_, b) => {
         const q = swingMean[b].copy((loco.walk ?? loco.run).means[b]).slerp(loco.run.means[b], running);
@@ -19055,13 +19119,15 @@ function mount(rig, gltf, { standIn, hand, ring }) {
       });
       widenSwing(legBones, means, 1 + (swingOf() - 1) * widen, 1 + (kneeOf() - 1) * widen);
     }
-    twistLegs(dt, runAngle, moving, legsTaken > 0.5);
-    narrowStride(Number(cfg.legsIn ?? 0) * moving * (1 - legsTaken));
+    // The legs' own trims follow what is left of the body: a body doubled over by a blow is not running, so
+    // its legs are not twisted after the run and its thighs are not drawn in.
+    twistLegs(dt, runAngle, moving * kept, legsTaken > 0.5 || reactShare > 0.5);
+    narrowStride(Number(cfg.legsIn ?? 0) * moving * (1 - legsTaken) * kept);
     raiseArm(guarded);
     aimBlade(guarded);
     groundFeet(dt, whole > 0.5);
     root.updateMatrixWorld(true);
-    stepAt(moving > 0.5 || whole > 0.5);
+    stepAt(moving * kept > 0.5 || whole > 0.5);
     curlFingers();
   };
 }
@@ -19679,7 +19745,7 @@ function magnetTarget(position, angle, magnet, targets) {
   return best;
 }
 
-function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null, stamina = null }) {
+function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null, stamina = null, downed = null }) {
   const state = {
     position: new THREE.Vector3(rig.position.x, 0, rig.position.z),
     velocity: new THREE.Vector3(),
@@ -19716,6 +19782,15 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     guardBreaks: 0,
     staminaSpent: 0,
     lastCost: 0,
+    // Taking a blow (CFG.vagrant.react): the clip role the body is showing, how much of the body it has, the
+    // blows it has flinched from and the staggers it has taken whole. `down` is the body falling, 0 to 1, and
+    // `dead` is a body that is out of the fight until it is put together again.
+    react: null,
+    reactShare: 0,
+    flinches: 0,
+    staggers: 0,
+    down: 0,
+    dead: false,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -19768,9 +19843,9 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
 
   // Spend it and report what the body has to do about it: a pool that ran dry breaks the guard — the blade
   // comes down, the body is open for `breakStun` ticks, and nothing raises the guard until the breath is back.
-  function spendBreath(cost) {
+  function spendBreath(cost, hold = null) {
     const breath = pool();
-    const took = breath ? breath.spend(cost) : 0;
+    const took = breath ? breath.spend(cost, hold) : 0;
     state.staminaSpent += took;
     state.lastCost = took;
     const rules = stats.stamina ?? {};
@@ -19784,6 +19859,70 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       return { took, broken: true };
     }
     return { took, broken: false };
+  }
+
+  // The body taking a blow (CFG.vagrant.react, characters/vagrantModel.js): one react clip played over the whole
+  // body while the blow holds it. A flinch is the clip's first doubling cut short; a stagger plays most of it;
+  // a body going down holds it doubled over (`held`) for as long as it is down.
+  const reactRules = () => stats.react ?? {};
+  const react = { role: null, ticks: 0, total: 0, time: 0, held: null };
+
+  function startReact(ticks, role = 'stagger', held = null) {
+    react.role = role;
+    react.total = Math.max(1, Number(ticks) || 1);
+    react.ticks = react.total;
+    react.time = 0;
+    react.held = held;
+    state.react = role;
+  }
+
+  // One tick of it: where in the clip the body is, and how much of the body the pose has — eased in over
+  // blendIn ticks, held, and handed back over blendOut as the blow lets go. The clip is played at its own pace
+  // from the tick the blow landed, so a flinch shows the doubling and a stagger most of the gut reaction.
+  function tickReact(dt) {
+    const rules = reactRules();
+    if (!react.role) {
+      state.react = null;
+      state.reactShare = 0;
+      return;
+    }
+    const ticks = dt * CFG.combat.fps;
+    react.ticks = Math.max(0, react.ticks - ticks);
+    react.time = react.held === null ? react.time + dt : Number(react.held);
+    const blendIn = Math.max(1, Number(rules.blendIn ?? 3));
+    const blendOut = Math.max(0.01, Number(rules.blendOut ?? 6));
+    const elapsed = react.total - react.ticks;
+    const share = Math.min(1, elapsed / blendIn, react.ticks / blendOut);
+    state.reactShare = THREE.MathUtils.clamp(share, 0, 1);
+    state.react = react.role;
+    if (react.ticks <= 0) {
+      react.role = null;
+      react.held = null;
+      state.react = null;
+      state.reactShare = 0;
+    }
+  }
+
+  // Down and out: the body goes down over `deathTicks` (a share the render reads), the react clip held at
+  // `deathHold`, and comes back up over `riseTicks` once the fight says it may (game/battle.js `down`).
+  function tickDown(dt) {
+    const rules = reactRules();
+    const ticks = dt * CFG.combat.fps;
+    const out = typeof downed === 'function' ? Boolean(downed()) : false;
+    if (out && !state.dead) {
+      state.dead = true;
+      runner.stop();
+      state.velocity.set(0, 0, 0);
+      startReact(1e9, 'death', Number(rules.deathHold ?? 0.47));
+    } else if (!out && state.dead) {
+      state.dead = false;
+      // Up again: the pose lets go of the body over its blendOut as it rises.
+      react.ticks = Math.min(react.ticks, Math.max(1, Number(rules.blendOut ?? 6)));
+    }
+    const goal = state.dead ? 1 : 0;
+    const span = Math.max(1, Number((state.dead ? rules.deathTicks : rules.riseTicks) ?? 20));
+    const step = ticks / span;
+    state.down = goal > state.down ? Math.min(goal, state.down + step) : Math.max(goal, state.down - step);
   }
 
   // The flash on whichever body is showing (the rigged model once it has loaded).
@@ -19866,12 +20005,24 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       // The blow lands on the body, so the turf it is standing on takes the shove as well.
       onGround?.({ x: state.position.x, z: state.position.z, kind: 'hurt' });
       if (runner.def && runner.def.id !== 'roll') runner.stop();
-      stun = 8;
+      // The body shows the blow (CFG.vagrant.react): a light one is a flinch, a heavy one a stagger, both played
+      // by the model over the whole body — the number and the red flash now have a body behind them. The blow
+      // holds the body for exactly as long as the pose does.
+      const rules = reactRules();
+      if (blow === 'heavy') {
+        state.staggers += 1;
+        startReact(Number(rules.staggerTicks ?? 30), 'stagger');
+      } else {
+        state.flinches += 1;
+        startReact(Number(rules.flinchTicks ?? 14), 'stagger');
+      }
+      stun = Math.max(8, react.total);
       // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it. A
-      // blow that lands takes the wind out of the body too, which is the third thing the pool is spent on.
-      const spent = spendBreath(costOf(breath.hitCost, breath.hitPerDamage, { damage, hit: blow }));
+      // blow that lands takes the wind out of the body too, which is the third thing the pool is spent on —
+      // and it takes it for longer than a guard does: nothing comes back for `hitRegenDelay` seconds.
+      const spent = spendBreath(costOf(breath.hitCost, breath.hitPerDamage, { damage, hit: blow }), breath.hitRegenDelay);
       onHurt?.({ damage: Number(damage) || 0, blocked: false });
-      return { dodged: false, blocked: false, stamina: spent.took, guardBroken: spent.broken };
+      return { dodged: false, blocked: false, stamina: spent.took, guardBroken: spent.broken, staggered: blow === 'heavy' };
     },
   };
 
@@ -20115,12 +20266,24 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     }
   }
 
+  // A body that is down does nothing: no keys reach it, nothing is aimed, and the clips it was showing are let
+  // go. `quiet` and `noAim` are what it is handed instead of the player's.
+  const quiet = { wish: new THREE.Vector3(), held: {}, take: () => false };
+  const noAim = { direction: new THREE.Vector3(), raw: new THREE.Vector3() };
+
   function update(dt, input, aim) {
     const ticks = dt * CFG.combat.fps;
     for (const key of Object.keys(state.cooldowns)) {
       state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
     }
     stun = Math.max(0, stun - ticks);
+    tickDown(dt);
+    tickReact(dt);
+    // A body that is down does nothing at all until the fight puts it back on its feet.
+    if (state.dead) {
+      input = quiet;
+      aim = noAim;
+    }
     // The chain stays open while a move plays and for the combo window after it; then it starts over.
     chainTimer = Math.max(0, chainTimer - dt);
     if (runner.def) chainTimer = CFG.combat.comboWindow;
@@ -20217,6 +20380,10 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       rig.position.y += lift;
     }
     rig.userData.roll?.(state.roll);
+    // Going down: the body tips forward about its feet, `deathFall` degrees over `deathTicks`, and lies there
+    // until it is up again. The react clip has it doubled over while it falls, so the two read together.
+    const fall = Number(reactRules().deathFall ?? 78) * HERO_DEG * state.down;
+    rig.rotation.x += fall;
     const playing = runner.def;
     rig.userData.animate?.({
       dt,
@@ -20225,6 +20392,9 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       // The run's angle off the facing, so the legs can run that way under a chest that faces the cursor.
       runAngle: state.runAngle,
       guard: state.guard,
+      // The blow the body is showing, if any: the clip role, the second of it, and how much of the body it has
+      // (characters/vagrantModel.js blends everything else away by as much).
+      react: state.react ? { role: state.react, time: react.time, share: state.reactShare } : null,
       // `phase` is startup, active or recovery and `t` how far through that phase the move is, 0 to 1, so
       // a body can wind up, cut and come back to its guard on the move's own frames; `frame` and `def` give
       // the model the whole of the move's data for its retime.
@@ -21235,7 +21405,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-const SETTINGS_VERSION = 24;
+const SETTINGS_VERSION = 25;
 const MIGRATIONS = [
   {
     version: 2,
@@ -21320,6 +21490,10 @@ const MIGRATIONS = [
   // The blow left the wind-up's pass for the swinging hand's pass through the front (frame 20 -> 39), so a
   // store saved with the old frame drops the swing and takes the code's.
   { version: 24, reset: ['creep.swing'] },
+  // A blow that lands now takes a third of the breath and holds the refill, and the body shows the blow (the
+  // react block). Both are the code's own from here, so a store saved with the old price and no react drops
+  // them and takes the code's.
+  { version: 25, reset: ['vagrant.stamina', 'vagrant.react'] },
 ];
 
 function forget(saved, path) {
@@ -22040,9 +22214,24 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Heavy blow ×', path: 'vagrant.stamina.heavyScale', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
     slider({ label: 'Comes back (per second)', path: 'vagrant.stamina.regen', min: 0, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'After a blow lands (s)', path: 'vagrant.stamina.hitRegenDelay', min: 0, max: 4, step: 0.05, decimals: 2 }),
     slider({ label: 'Guard back at (share)', path: 'vagrant.stamina.recoverShare', min: 0, max: 1, step: 0.05, decimals: 2 }),
     slider({ label: 'Break stun (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
-    note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
+    note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body — a third of the pool from one Creep blow, and nothing comes back for a beat after it. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
+  );
+
+  // ---- Taking a blow (the body's reaction) --------------------------------------------------------------------
+  panel.group('Feel · taking a blow', { top: true }).add(
+    slider({ label: 'Flinch (ticks, light)', path: 'vagrant.react.flinchTicks', min: 0, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'Stagger (ticks, heavy)', path: 'vagrant.react.staggerTicks', min: 0, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Takes the body in (ticks)', path: 'vagrant.react.blendIn', min: 1, max: 12, step: 1, decimals: 0 }),
+    slider({ label: 'Hands it back in (ticks)', path: 'vagrant.react.blendOut', min: 1, max: 20, step: 1, decimals: 0 }),
+    slider({ label: 'Going down in (ticks)', path: 'vagrant.react.deathTicks', min: 4, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Falls (degrees)', path: 'vagrant.react.deathFall', min: 0, max: 100, step: 1, decimals: 0 }),
+    slider({ label: 'Down for (seconds)', path: 'vagrant.react.downSeconds', min: 0.5, max: 8, step: 0.1, decimals: 1 }),
+    slider({ label: 'Gets up with (share)', path: 'vagrant.react.reviveShare', min: 0.05, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Gets up in (ticks)', path: 'vagrant.react.riseTicks', min: 4, max: 90, step: 1, decimals: 0 }),
+    note('A blow that lands plays the react clip over the whole body: a light one is a flinch, a heavy one a stagger, and the body cannot act until the pose lets go of it. On zero health it holds the pose doubled over while it tips forward about its feet and lies there for a beat, then gets up with part of its health back — the run goes on; the shrine is still what rebuilds the deck. The clip is the `stagger` slot (Feel · clips); there is no death clip yet, so the role falls back to it.'),
   );
 
   // ---- Turning to the cursor ---------------------------------------------------------------------------------
@@ -22228,7 +22417,7 @@ function createFeelLab({ panel, players, notify = () => {} }) {
 
 // One row's wording, so a check can read it without a browser.
 function clipSlotText(role, file = null, slot = null) {
-  const name = file ?? 'no file';
+  const name = file || 'no file';
   if (!slot) return `${role} · ${name} · waiting for the rig`;
   const clip = [slot.clip].flat().filter(Boolean).join(' / ');
   if (slot.fellBack) return `${role} · ${name} · not loaded, fell back to ${clip}`;
@@ -23828,13 +24017,15 @@ function createStamina() {
   }
 
   // What a blow takes off the pool. Returns what was actually there to take, so the caller can tell a blow
-  // that emptied it (`broken`) from one that merely spent some of it.
-  function spend(amount) {
+  // that emptied it (`broken`) from one that merely spent some of it. `hold` is how long nothing comes back —
+  // a blow that lands stops the refill for longer than a guard that held (CFG.vagrant.stamina.hitRegenDelay),
+  // because the wind is out of the body rather than merely spent.
+  function spend(amount, hold = null) {
     const whole = Math.max(0, Math.round(Number(amount) || 0));
     const took = Math.min(value, whole);
     value -= took;
     spent += took;
-    wait = Math.max(0, Number(rules().regenDelay ?? 0.6));
+    wait = Math.max(0, Number(hold ?? rules().regenDelay ?? 0.6));
     if (value <= 0) broken = true;
     return took;
   }
@@ -24098,6 +24289,18 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     return result;
   }
 
+  // A body that was down gets up again: a share of its health back and `down` cleared, so the hero rises where
+  // it fell (characters/hero.js reads `down`). Lying there is what a death costs — the run goes on, and the
+  // shrine is still what puts the deck back together. A body already on its feet is left alone.
+  function revive(share = 0.5) {
+    if (!down) return false;
+    const part = Math.max(0.05, Math.min(1, Number(share) || 0.5));
+    vitals.heal(Math.max(1, Math.round(vitals.maxHealth * part)));
+    down = false;
+    announce('up', 'up');
+    return true;
+  }
+
   // The whole deck put back together, for the shrine screen's next visit.
   function reset() {
     deck = null;
@@ -24117,6 +24320,7 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     arm,
     discard,
     hurt,
+    revive,
     tick,
     start,
     reset,
@@ -25143,6 +25347,8 @@ const fpsMeter = createFpsMeter();
 // clock when something turns on the hero; until then every one of these answers 1 and the fight is exactly
 // what it was before there were cards.
 let battle = null;
+// How long the hero has been down (game/battle.js `down`), so it can get up on its own.
+let downFor = 0;
 const heroMods = {
   attack: () => battle?.attackScale() ?? 1,
   pace: () => battle?.paceScale() ?? 1,
@@ -25194,6 +25400,9 @@ const players = CFG.players.map((entry, index) => {
     // The breath the guard is paid out of: the fight's own pool, so its ceiling is the deck's, and none at all
     // until a deck is armed (game/vitals.js, characters/hero.js).
     stamina: () => battle?.stamina ?? null,
+    // Whether the body is out of the fight (game/battle.js `down`): the hero goes down with the react clip held
+    // and lies there until the fight is put back together, then gets up (characters/hero.js).
+    downed: () => battle?.down === true,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;
       // Where the body lands: the move's step still to come, along its angle. A cut that carries the body
@@ -25507,6 +25716,17 @@ function simulate(tickDt) {
   // The deck's clock runs on the tick's own seconds, not the world's: a finisher's slow-down is the bodies
   // pausing, and a card coming up must not wait on it.
   battle?.tick(tickDt);
+  // A body that is down gets up on its own after `downSeconds`, with `reviveShare` of its health back: the lying
+  // there is what the death costs, and the run goes on. The shrine still rebuilds the deck.
+  if (battle?.down) {
+    downFor += tickDt;
+    if (downFor >= Number(CFG.vagrant.react?.downSeconds ?? 2.5)) {
+      downFor = 0;
+      battle.revive(Number(CFG.vagrant.react?.reviveShare ?? 0.5));
+    }
+  } else {
+    downFor = 0;
+  }
   numbers.update(dt, cameras.active());
   slashes.update(dt);
   dust.update(dt);

@@ -136,6 +136,18 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     return result;
   }
 
+  // A body that was down gets up again: a share of its health back and `down` cleared, so the hero rises where
+  // it fell (characters/hero.js reads `down`). Lying there is what a death costs — the run goes on, and the
+  // shrine is still what puts the deck back together. A body already on its feet is left alone.
+  function revive(share = 0.5) {
+    if (!down) return false;
+    const part = Math.max(0.05, Math.min(1, Number(share) || 0.5));
+    vitals.heal(Math.max(1, Math.round(vitals.maxHealth * part)));
+    down = false;
+    announce('up', 'up');
+    return true;
+  }
+
   // The whole deck put back together, for the shrine screen's next visit.
   function reset() {
     deck = null;
@@ -155,6 +167,7 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     arm,
     discard,
     hurt,
+    revive,
     tick,
     start,
     reset,

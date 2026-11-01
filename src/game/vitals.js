@@ -113,13 +113,15 @@ export function createStamina() {
   }
 
   // What a blow takes off the pool. Returns what was actually there to take, so the caller can tell a blow
-  // that emptied it (`broken`) from one that merely spent some of it.
-  function spend(amount) {
+  // that emptied it (`broken`) from one that merely spent some of it. `hold` is how long nothing comes back —
+  // a blow that lands stops the refill for longer than a guard that held (CFG.vagrant.stamina.hitRegenDelay),
+  // because the wind is out of the body rather than merely spent.
+  function spend(amount, hold = null) {
     const whole = Math.max(0, Math.round(Number(amount) || 0));
     const took = Math.min(value, whole);
     value -= took;
     spent += took;
-    wait = Math.max(0, Number(rules().regenDelay ?? 0.6));
+    wait = Math.max(0, Number(hold ?? rules().regenDelay ?? 0.6));
     if (value <= 0) broken = true;
     return took;
   }

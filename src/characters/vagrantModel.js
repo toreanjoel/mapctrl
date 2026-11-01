@@ -387,12 +387,14 @@ export function attachVagrantModel(rig, { standIn, hand, ring }) {
     })
     .then(([gltf, extra]) => {
       gltf.animations.push(...extra);
-      mount(rig, gltf, { standIn, hand, ring });
+      mountVagrantModel(rig, gltf, { standIn, hand, ring });
     })
     .catch((error) => console.info('vagrant · assets/vagrant/vagrant.glb not loaded, keeping the stand-in', error));
 }
 
-function mount(rig, gltf, { standIn, hand, ring }) {
+// Puts an already-loaded body and its clips onto the rig: exported so a check can mount it in node, with the
+// same code the page runs, rather than a second copy of the clip maths.
+export function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring = null } = {}) {
   const cfg = CFG.vagrant.model ?? {};
   const root = gltf.scene;
   toonifyKit(root);
@@ -548,6 +550,22 @@ function mount(rig, gltf, { standIn, hand, ring }) {
   }
   const moveEntries = Object.values(moves).flatMap((entry) => [entry, entry.twin]);
   rig.userData.clipMarks = (id, anim) => (moves[id] ? retimeMarks(moves[id], anim) : null);
+
+  // The body taking a blow: the react clips by role (`stagger`, `death`), played over the whole body. The clip
+  // is the model's own from the slots (assets/paths.js), one action each at weight 0, and hero.js says where in
+  // it the blow has the body and how much of the body it has — so a flinch cut short, a stagger played through
+  // and a body held doubled over while it goes down are the same clip at different times and weights.
+  const reacts = {};
+  for (const role of ['stagger', 'death']) {
+    const clip = findClip(gltf.animations, names[role]);
+    if (!clip) continue;
+    // `death` falls back to the same file as `stagger` (HERO_CLIP_FALLBACK), so each role gets its own action
+    // on the same clip: one may be fading out while the other holds.
+    const action = actionOf(clip.clone());
+    action.timeScale = 0;
+    reacts[role] = { role, clip, action };
+  }
+  rig.userData.reactSeconds = Object.fromEntries(Object.entries(reacts).map(([role, entry]) => [role, entry.clip.duration]));
 
   // The fist takes the blade: the stand-in's hand group moves onto the bone, set in the grip frame the
   // fingers give (gripFrame) and counter-scaled so the blade keeps its size in metres. The fingers are curled
@@ -768,7 +786,7 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     handBone.quaternion.premultiply(boneParent.clone().invert().multiply(bladeShare).multiply(boneParent));
   };
 
-  rig.userData.animate = ({ dt, speed, move, runAngle = 0, guard = 0 }) => {
+  rig.userData.animate = ({ dt, speed, move, runAngle = 0, guard = 0, react = null }) => {
     const ticks = dt * 60;
     // The walk: idle, walk, run and sprint by speed. The clips' own ground speeds, measured at load, times
     // the run rate the clips are played at: the body moves at these, so a planted foot stays planted.
@@ -839,8 +857,14 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     }
     // The blends shown eased (slow out of one pose, slow into the next), so a hand-over reads as a motion.
     const eased = (w) => w * w * (3 - 2 * w);
-    const shown = current ? eased(weight) : 0;
-    const shownLast = last ? (current ? Math.min(eased(lastWeight), 1 - shown) : eased(lastWeight)) : 0;
+    // The body taking a blow: the react clip takes the whole body over, and everything else — locomotion, a cut
+    // still blending out, the guard — steps back by exactly as much as it has. `kept` is what the rest of the
+    // body is left with.
+    const reactEntry = react ? reacts[react.role] ?? null : null;
+    const reactShare = reactEntry ? eased(THREE.MathUtils.clamp(Number(react.share ?? 0), 0, 1)) : 0;
+    const kept = 1 - reactShare;
+    const shown = current ? eased(weight) * kept : 0;
+    const shownLast = last ? (current ? Math.min(eased(lastWeight), 1 - shown) : eased(lastWeight)) * kept : 0;
     // A cut thrown standing takes its own legs and hips (the stance, the hips' turn into the swing); one
     // thrown on the run leaves the legs running. `plant` eases between the two by the body's speed.
     const [plantFrom, plantTo] = cfg.plant ?? [1.2, 3];
@@ -854,10 +878,10 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     const whole = (current?.whole ? shown : 0) + (last?.whole ? shownLast : 0);
     const trunkTaken = shown + shownLast;
     const legsTaken = Math.min(1, whole + (trunkTaken - whole) * plant);
-    const guarded = eased(THREE.MathUtils.clamp(guard, 0, 1)) * Math.max(0, 1 - trunkTaken);
+    const guarded = eased(THREE.MathUtils.clamp(guard, 0, 1)) * Math.max(0, 1 - trunkTaken) * kept;
     for (const [id, pair] of Object.entries(loco)) {
-      pair.legs.setEffectiveWeight(shares[id] * (1 - legsTaken));
-      pair.trunk.setEffectiveWeight(shares[id] * (1 - trunkTaken));
+      pair.legs.setEffectiveWeight(shares[id] * (1 - legsTaken) * kept);
+      pair.trunk.setEffectiveWeight(shares[id] * (1 - trunkTaken) * kept);
     }
 
     // The walking clips play at the body's own speed over the pace they blend to, so a foot that is down
@@ -872,9 +896,16 @@ function mount(rig, gltf, { standIn, hand, ring }) {
       pair.legs.timeScale = scale;
       pair.trunk.timeScale = scale;
     }
+    // Where in its clip the blow has the body, and how much of the body it has. Set before the mixer runs, so
+    // the pose this tick is the pose the weights ask for; the role's own action is the only one showing.
+    for (const entry of Object.values(reacts)) entry.action.setEffectiveWeight(entry === reactEntry ? reactShare : 0);
+    if (reactEntry) {
+      const at = THREE.MathUtils.clamp(Number(react.time ?? 0), 0, reactEntry.clip.duration);
+      reactEntry.action.time = at;
+    }
     mixer.update(dt);
     // The longer stride, eased in with the walking clips' share (not over a whole-body move's legs).
-    const widen = moving * (1 - legsTaken);
+    const widen = moving * (1 - legsTaken) * kept;
     if (widen > 0.01 && legBones.length && loco.run) {
       const means = legBones.map((_, b) => {
         const q = swingMean[b].copy((loco.walk ?? loco.run).means[b]).slerp(loco.run.means[b], running);
@@ -882,13 +913,15 @@ function mount(rig, gltf, { standIn, hand, ring }) {
       });
       widenSwing(legBones, means, 1 + (swingOf() - 1) * widen, 1 + (kneeOf() - 1) * widen);
     }
-    twistLegs(dt, runAngle, moving, legsTaken > 0.5);
-    narrowStride(Number(cfg.legsIn ?? 0) * moving * (1 - legsTaken));
+    // The legs' own trims follow what is left of the body: a body doubled over by a blow is not running, so
+    // its legs are not twisted after the run and its thighs are not drawn in.
+    twistLegs(dt, runAngle, moving * kept, legsTaken > 0.5 || reactShare > 0.5);
+    narrowStride(Number(cfg.legsIn ?? 0) * moving * (1 - legsTaken) * kept);
     raiseArm(guarded);
     aimBlade(guarded);
     groundFeet(dt, whole > 0.5);
     root.updateMatrixWorld(true);
-    stepAt(moving > 0.5 || whole > 0.5);
+    stepAt(moving * kept > 0.5 || whole > 0.5);
     curlFingers();
   };
 }

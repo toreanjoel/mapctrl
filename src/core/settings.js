@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 24;
+export const SETTINGS_VERSION = 25;
 const MIGRATIONS = [
   {
     version: 2,
@@ -101,6 +101,10 @@ const MIGRATIONS = [
   // The blow left the wind-up's pass for the swinging hand's pass through the front (frame 20 -> 39), so a
   // store saved with the old frame drops the swing and takes the code's.
   { version: 24, reset: ['creep.swing'] },
+  // A blow that lands now takes a third of the breath and holds the refill, and the body shows the blow (the
+  // react block). Both are the code's own from here, so a store saved with the old price and no react drops
+  // them and takes the code's.
+  { version: 25, reset: ['vagrant.stamina', 'vagrant.react'] },
 ];
 
 function forget(saved, path) {

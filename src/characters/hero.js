@@ -51,7 +51,7 @@ function magnetTarget(position, angle, magnet, targets) {
   return best;
 }
 
-export function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null, stamina = null }) {
+export function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null, stamina = null, downed = null }) {
   const state = {
     position: new THREE.Vector3(rig.position.x, 0, rig.position.z),
     velocity: new THREE.Vector3(),
@@ -88,6 +88,15 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     guardBreaks: 0,
     staminaSpent: 0,
     lastCost: 0,
+    // Taking a blow (CFG.vagrant.react): the clip role the body is showing, how much of the body it has, the
+    // blows it has flinched from and the staggers it has taken whole. `down` is the body falling, 0 to 1, and
+    // `dead` is a body that is out of the fight until it is put together again.
+    react: null,
+    reactShare: 0,
+    flinches: 0,
+    staggers: 0,
+    down: 0,
+    dead: false,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -140,9 +149,9 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
 
   // Spend it and report what the body has to do about it: a pool that ran dry breaks the guard — the blade
   // comes down, the body is open for `breakStun` ticks, and nothing raises the guard until the breath is back.
-  function spendBreath(cost) {
+  function spendBreath(cost, hold = null) {
     const breath = pool();
-    const took = breath ? breath.spend(cost) : 0;
+    const took = breath ? breath.spend(cost, hold) : 0;
     state.staminaSpent += took;
     state.lastCost = took;
     const rules = stats.stamina ?? {};
@@ -156,6 +165,70 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       return { took, broken: true };
     }
     return { took, broken: false };
+  }
+
+  // The body taking a blow (CFG.vagrant.react, characters/vagrantModel.js): one react clip played over the whole
+  // body while the blow holds it. A flinch is the clip's first doubling cut short; a stagger plays most of it;
+  // a body going down holds it doubled over (`held`) for as long as it is down.
+  const reactRules = () => stats.react ?? {};
+  const react = { role: null, ticks: 0, total: 0, time: 0, held: null };
+
+  function startReact(ticks, role = 'stagger', held = null) {
+    react.role = role;
+    react.total = Math.max(1, Number(ticks) || 1);
+    react.ticks = react.total;
+    react.time = 0;
+    react.held = held;
+    state.react = role;
+  }
+
+  // One tick of it: where in the clip the body is, and how much of the body the pose has — eased in over
+  // blendIn ticks, held, and handed back over blendOut as the blow lets go. The clip is played at its own pace
+  // from the tick the blow landed, so a flinch shows the doubling and a stagger most of the gut reaction.
+  function tickReact(dt) {
+    const rules = reactRules();
+    if (!react.role) {
+      state.react = null;
+      state.reactShare = 0;
+      return;
+    }
+    const ticks = dt * CFG.combat.fps;
+    react.ticks = Math.max(0, react.ticks - ticks);
+    react.time = react.held === null ? react.time + dt : Number(react.held);
+    const blendIn = Math.max(1, Number(rules.blendIn ?? 3));
+    const blendOut = Math.max(0.01, Number(rules.blendOut ?? 6));
+    const elapsed = react.total - react.ticks;
+    const share = Math.min(1, elapsed / blendIn, react.ticks / blendOut);
+    state.reactShare = THREE.MathUtils.clamp(share, 0, 1);
+    state.react = react.role;
+    if (react.ticks <= 0) {
+      react.role = null;
+      react.held = null;
+      state.react = null;
+      state.reactShare = 0;
+    }
+  }
+
+  // Down and out: the body goes down over `deathTicks` (a share the render reads), the react clip held at
+  // `deathHold`, and comes back up over `riseTicks` once the fight says it may (game/battle.js `down`).
+  function tickDown(dt) {
+    const rules = reactRules();
+    const ticks = dt * CFG.combat.fps;
+    const out = typeof downed === 'function' ? Boolean(downed()) : false;
+    if (out && !state.dead) {
+      state.dead = true;
+      runner.stop();
+      state.velocity.set(0, 0, 0);
+      startReact(1e9, 'death', Number(rules.deathHold ?? 0.47));
+    } else if (!out && state.dead) {
+      state.dead = false;
+      // Up again: the pose lets go of the body over its blendOut as it rises.
+      react.ticks = Math.min(react.ticks, Math.max(1, Number(rules.blendOut ?? 6)));
+    }
+    const goal = state.dead ? 1 : 0;
+    const span = Math.max(1, Number((state.dead ? rules.deathTicks : rules.riseTicks) ?? 20));
+    const step = ticks / span;
+    state.down = goal > state.down ? Math.min(goal, state.down + step) : Math.max(goal, state.down - step);
   }
 
   // The flash on whichever body is showing (the rigged model once it has loaded).
@@ -238,12 +311,24 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       // The blow lands on the body, so the turf it is standing on takes the shove as well.
       onGround?.({ x: state.position.x, z: state.position.z, kind: 'hurt' });
       if (runner.def && runner.def.id !== 'roll') runner.stop();
-      stun = 8;
+      // The body shows the blow (CFG.vagrant.react): a light one is a flinch, a heavy one a stagger, both played
+      // by the model over the whole body — the number and the red flash now have a body behind them. The blow
+      // holds the body for exactly as long as the pose does.
+      const rules = reactRules();
+      if (blow === 'heavy') {
+        state.staggers += 1;
+        startReact(Number(rules.staggerTicks ?? 30), 'stagger');
+      } else {
+        state.flinches += 1;
+        startReact(Number(rules.flinchTicks ?? 14), 'stagger');
+      }
+      stun = Math.max(8, react.total);
       // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it. A
-      // blow that lands takes the wind out of the body too, which is the third thing the pool is spent on.
-      const spent = spendBreath(costOf(breath.hitCost, breath.hitPerDamage, { damage, hit: blow }));
+      // blow that lands takes the wind out of the body too, which is the third thing the pool is spent on —
+      // and it takes it for longer than a guard does: nothing comes back for `hitRegenDelay` seconds.
+      const spent = spendBreath(costOf(breath.hitCost, breath.hitPerDamage, { damage, hit: blow }), breath.hitRegenDelay);
       onHurt?.({ damage: Number(damage) || 0, blocked: false });
-      return { dodged: false, blocked: false, stamina: spent.took, guardBroken: spent.broken };
+      return { dodged: false, blocked: false, stamina: spent.took, guardBroken: spent.broken, staggered: blow === 'heavy' };
     },
   };
 
@@ -487,12 +572,24 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     }
   }
 
+  // A body that is down does nothing: no keys reach it, nothing is aimed, and the clips it was showing are let
+  // go. `quiet` and `noAim` are what it is handed instead of the player's.
+  const quiet = { wish: new THREE.Vector3(), held: {}, take: () => false };
+  const noAim = { direction: new THREE.Vector3(), raw: new THREE.Vector3() };
+
   function update(dt, input, aim) {
     const ticks = dt * CFG.combat.fps;
     for (const key of Object.keys(state.cooldowns)) {
       state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
     }
     stun = Math.max(0, stun - ticks);
+    tickDown(dt);
+    tickReact(dt);
+    // A body that is down does nothing at all until the fight puts it back on its feet.
+    if (state.dead) {
+      input = quiet;
+      aim = noAim;
+    }
     // The chain stays open while a move plays and for the combo window after it; then it starts over.
     chainTimer = Math.max(0, chainTimer - dt);
     if (runner.def) chainTimer = CFG.combat.comboWindow;
@@ -589,6 +686,10 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       rig.position.y += lift;
     }
     rig.userData.roll?.(state.roll);
+    // Going down: the body tips forward about its feet, `deathFall` degrees over `deathTicks`, and lies there
+    // until it is up again. The react clip has it doubled over while it falls, so the two read together.
+    const fall = Number(reactRules().deathFall ?? 78) * HERO_DEG * state.down;
+    rig.rotation.x += fall;
     const playing = runner.def;
     rig.userData.animate?.({
       dt,
@@ -597,6 +698,9 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       // The run's angle off the facing, so the legs can run that way under a chest that faces the cursor.
       runAngle: state.runAngle,
       guard: state.guard,
+      // The blow the body is showing, if any: the clip role, the second of it, and how much of the body it has
+      // (characters/vagrantModel.js blends everything else away by as much).
+      react: state.react ? { role: state.react, time: react.time, share: state.reactShare } : null,
       // `phase` is startup, active or recovery and `t` how far through that phase the move is, 0 to 1, so
       // a body can wind up, cut and come back to its guard on the move's own frames; `frame` and `def` give
       // the model the whole of the move's data for its retime.

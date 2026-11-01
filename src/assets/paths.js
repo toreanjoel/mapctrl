@@ -29,7 +29,7 @@ export function creepClip(role) {
 // A slot whose file is not there is not a hole: the role falls back to the clip it plays today
 // (HERO_CLIP_FALLBACK, which is also the list tried when a config says nothing about a role), so a missing
 // file never leaves the body in a T-pose. What resolved is kept as a report the panel and the HUD read.
-export const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger'];
+export const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger', 'death'];
 
 export const HERO_CLIP_FALLBACK = {
   idle: 'standing_idle',
@@ -42,6 +42,8 @@ export const HERO_CLIP_FALLBACK = {
   special: 'standing_melee_attack_360_high',
   roll: ['sprinting_forward_roll', 'roll'],
   stagger: 'standing_react_large_gut',
+  // No death clip exists yet: the body goes down on the react clip, held (CFG.vagrant.react.deathHold).
+  death: ['stand_death', 'death', 'standing_react_large_gut'],
 };
 
 // A clip file's name as the game knows it: what a role's own file is called once it is loaded.
