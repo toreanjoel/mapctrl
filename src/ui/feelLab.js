@@ -242,6 +242,7 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: '… + per damage', path: 'vagrant.stamina.hitPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'A cut costs', path: 'vagrant.stamina.attackCost', min: 0, max: 30, step: 1, decimals: 0 }),
     slider({ label: 'A finisher costs', path: 'vagrant.stamina.attackHeavyCost', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: 'A roll costs', path: 'vagrant.stamina.rollCost', min: 0, max: 40, step: 1, decimals: 0 }),
     slider({ label: 'Heavy blow ×', path: 'vagrant.stamina.heavyScale', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
     slider({ label: 'Comes back (per second)', path: 'vagrant.stamina.regen', min: 0, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 6, step: 0.05, decimals: 2 }),
@@ -339,7 +340,7 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Deflect · stands it off (s)', path: 'creep.deflect.cooldown', min: 0, max: 3, step: 0.05, decimals: 2 }),
     slider({ label: 'Between swings (s)', path: 'creep.cooldown', min: 0, max: 3, step: 0.05, decimals: 2 }),
     note('The frame the SWINGING hand comes round on, not a share of the clip and not the wind-up\'s pass: the clip carries one hand out across the front while the other is drawn back, and the blow is the drawn-back hand coming through (frame 39 of 75, the left hand). The hit comes on the first tick the playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints every pass through the front on the clip in place.'),
-    note('How often it swings: the clip runs its whole 2.5 s (the blow lands 1.3 s into it) and then "Between swings" passes, so a blow comes every 3.1 s. Keep that shorter than the breath\'s "After (seconds)" in Feel · stamina, or holding block pays for itself and the guard never breaks.'),
+    note('How often it swings: the clip runs its whole 2.5 s (the blow lands 1.3 s into it) and then "Between swings" passes, so a blow comes every 3.1 s. What keeps a held guard from paying for itself is the arithmetic, not the wait alone: the breath gets (3.1 s − "After (seconds)") × "Comes back" between blows, about 15 points against a ~30-point block. Raising "Comes back" or lowering "Block costs" past that break-even makes blocking free and the guard never breaks.'),
   );
 
   // ---- Moves -------------------------------------------------------------------------------------------------

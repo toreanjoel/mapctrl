@@ -144,27 +144,31 @@ export const CFG = {
     // `hitRegenDelay` seconds before any of it comes back — because a body that just took one has had the wind
     // knocked out of it, not merely paid for a guard it held.
     //
-    // `regenDelay` is deliberately longer than one swing of the Creep's (`creep.cooldown` plus the clip's 2.5 s:
-    // 3.1 s at the shipped numbers), so a held guard can never pay for itself between blows. That is the whole
-    // point of the pool: standing behind the blade under pressure empties it in about five blows, and the breath
-    // only comes back when you break off. A deflect (a tenth of a block) is what buys the opening.
+    // What keeps a held guard from paying for itself between blows is not the delay alone but the arithmetic:
+    // in the gap before the next blow the pool is refilling for only `cycle - regenDelay` seconds (a swing is
+    // `creep.cooldown` plus the clip's 2.5 s: 3.1 s), which at the shipped numbers is 1.1 s × 14/s = 15 points
+    // back against a ~30-point block. So the bar still falls blow after blow, and only slowly — a held guard
+    // lasts about seven blows, and breaking off for two seconds is worth doing. A deflect (a sixth of a block)
+    // is what keeps the breath for the whole fight.
     stamina: {
       max: 100,
-      regen: 26,
-      regenDelay: 3.4,
+      regen: 14,
+      regenDelay: 2.0,
       blockCost: 14,
       blockPerDamage: 0.8,
       deflectCost: 2,
       deflectPerDamage: 0.15,
       // Swinging costs breath too: every cut in the string takes `attackCost`, a finisher or the special takes
-      // `attackHeavyCost`. A body that spends its wind on cuts cannot block with what is left — that trade is
-      // the point of the pool, so a cut is paid for even when it misses. The roll is free: it is the answer to
-      // a blow, not a way to out-swing the pool.
+      // `attackHeavyCost`, and a roll takes `rollCost`. A body that spends its wind on cuts cannot block with
+      // what is left — that trade is the point of the pool, so a cut is paid for even when it misses, and a
+      // roll is paid for because it is travel, not a free dodge (its invuln ticks are still the answer to a
+      // blow; they just are not free).
       attackCost: 7,
       attackHeavyCost: 12,
+      rollCost: 12,
       hitCost: 16,
       hitPerDamage: 1,
-      hitRegenDelay: 3.0,
+      hitRegenDelay: 2.5,
       heavyScale: 1.3,
       recoverShare: 0.35,
       breakStun: 20,

@@ -428,12 +428,13 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     }
     state.facing = angle;
     if (!runner.start(id, owner, { angle, distance, lead })) return false;
-    // The roll's scripted travel is its whole movement; every other move keeps momentum.
-    if (id === 'roll') state.velocity.set(0, 0, 0);
-    else {
-      const rules = stats.stamina ?? {};
-      spendForMove(Number(LIGHTS.has(id) ? rules.attackCost ?? 0 : rules.attackHeavyCost ?? 0));
-    }
+    // The roll's scripted travel is its whole movement; every other move keeps momentum. Every move is wind
+    // spent, the roll included — `rollCost` for the travel, the cut and the finisher for the swing.
+    const rules = stats.stamina ?? {};
+    if (id === 'roll') {
+      state.velocity.set(0, 0, 0);
+      spendForMove(Number(rules.rollCost ?? 0));
+    } else spendForMove(Number(LIGHTS.has(id) ? rules.attackCost ?? 0 : rules.attackHeavyCost ?? 0));
     state.cooldowns[id] = def.cooldown ?? 0;
     if (!LIGHTS.has(id)) chain = null;
     chainTimer = CFG.combat.comboWindow;

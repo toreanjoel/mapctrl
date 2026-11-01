@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 27;
+export const SETTINGS_VERSION = 28;
 const MIGRATIONS = [
   {
     version: 2,
@@ -112,6 +112,11 @@ const MIGRATIONS = [
   // was free. The refill now waits longer than one swing, a block costs a fifth of the pool, and the Creep
   // swings twice as often. A store saved with the old numbers drops them and takes the code's.
   { version: 27, reset: ['vagrant.stamina', 'creep.cooldown'] },
+  // The balance pass after it: the wait before the refill comes down to 2 s and the refill slows to 14/s (the
+  // bar trickles back instead of pausing for four seconds and then rushing), a landing blow holds it a little
+  // shorter, and the roll is paid for out of the same pool (`rollCost`). A store saved with the 27 numbers
+  // drops them and takes the code's.
+  { version: 28, reset: ['vagrant.stamina'] },
 ];
 
 function forget(saved, path) {
