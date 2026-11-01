@@ -34,11 +34,28 @@ export function createDevices(canvas) {
   });
 
   window.addEventListener('keyup', (event) => held.delete(event.code));
-  window.addEventListener('blur', () => {
+  const forgetInput = () => {
     held.clear();
     mouseHeld[0] = false;
     mouseHeld[2] = false;
+  };
+  window.addEventListener('blur', forgetInput);
+  // A window out of sight gets no key-ups and no pointer-ups, so nothing may be left held while it is away.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) forgetInput();
   });
+
+  // A button let go is not always heard about — released outside the window, or taken by the browser as a
+  // drag or a context menu — so what is held is also read off the pointer itself: `buttons` is the truth on
+  // every pointer event, and every one of them can end or cancel a press. Without this a guard held down
+  // stayed up after the button was let go, until the button was pressed and released again.
+  const MASK = { 0: 1, 2: 2 };
+  const reconcile = (event) => {
+    if (typeof event.buttons !== 'number') return;
+    for (const button of [0, 2]) {
+      if (mouseHeld[button] && !(event.buttons & MASK[button])) mouseHeld[button] = false;
+    }
+  };
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 && event.button !== 2) return;
@@ -50,9 +67,12 @@ export function createDevices(canvas) {
 
   window.addEventListener('pointerup', (event) => {
     if (event.button === 0 || event.button === 2) mouseHeld[event.button] = false;
+    reconcile(event);
   });
+  window.addEventListener('pointercancel', forgetInput);
 
   window.addEventListener('pointermove', (event) => {
+    reconcile(event);
     if (overUi(event)) return;
     pointerActive = true;
     trackPointer(event);

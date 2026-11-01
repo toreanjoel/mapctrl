@@ -176,8 +176,8 @@
       },
       "chainBlend": 0,
       "guard": {
-        "from": "light4",
-        "at": 0.26,
+        "from": "light1",
+        "at": 0.55,
         "point": [
           1,
           0,

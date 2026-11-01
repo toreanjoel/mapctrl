@@ -187,9 +187,11 @@ struck again with the `release` event: damage ×2.4, hitstop 12, shake 0.2, zoom
 
 `vagrant.block`: up over `raise` (4) ticks, stops blows from `holdFrom` (3) ticks up, `move` 0.45 of the pace
 and no sprint, `arc` 150° in front. A stopped blow: no stun, `hitstop` 4, `push` 0.3 m, `flash` 2 ticks white.
-From behind it lands as ever. The pose (`vagrant.model.guard`) is the sword arm alone (shoulder to fist) of the finisher's clip at
-`at` 0.26, laid over the running body (the fist at 1.85 m, 0.7 m ahead), with the fist turned so the blade lies along
-`point` [1, 0, 0.2]: flat, across to the left, a little forward. No new clip; any clip and time can be tried.
+From behind it lands as ever. The pose (`vagrant.model.guard`) is the sword arm alone (shoulder to fist) of the
+opener's clip at `at` 0.55, laid over the running body (the fist down at 1.62 m — chest height on the 2.3 m body
+— and 0.5 m ahead), with the fist turned so the blade lies along `point` [1, 0, 0.2]: flat, across to the left, a
+little forward. No new clip; any clip and time can be tried, and `.nullrouter/tools/guard-pose.mjs` reads the
+resulting fist and blade without a browser.
 
 ### Look · sword trail and attack stance
 

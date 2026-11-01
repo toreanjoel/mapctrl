@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 20;
+export const SETTINGS_VERSION = 21;
 const MIGRATIONS = [
   {
     version: 2,
@@ -89,6 +89,9 @@ const MIGRATIONS = [
   // The body no longer snaps to the cursor: it turns to it, after a delay and inside a cone it needs its
   // feet to leave. `vagrant.aimTurn` is gone (adopt() drops it) and `aim.turn` holds the whole turn.
   { version: 20, reset: ['aim.turn'] },
+  // The guard's hand came down from the chin to the chest: a save that carries the old clip time would hold
+  // it up, so the pose is the code's again.
+  { version: 21, reset: ['vagrant.model.guard.from', 'vagrant.model.guard.at'] },
 ];
 
 function forget(saved, path) {

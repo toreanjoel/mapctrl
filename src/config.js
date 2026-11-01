@@ -156,8 +156,11 @@ export const CFG = {
       // cut's end pose up into the new wind-up (0 pops it there over the move's own blendIn).
       chainBlend: 1,
       // The guard pose: the sword arm of move `from`'s clip as it is at `at` of it, and the fist turned so the
-      // blade lies along `point` (the body's own frame: +x its left, +y up, +z ahead).
-      guard: { from: 'light4', at: 0.26, point: [1, 0, 0.2] },
+      // blade lies along `point` (the body's own frame: +x its left, +y up, +z ahead). `light1` at 0.55 puts
+      // the fist at chest height (1.62 m on the 2.3 m body), 0.3 m right of the middle and 0.5 m ahead, so the
+      // blade comes down flat across the chest; `.nullrouter/tools/guard-pose.mjs` reads the pose without a
+      // browser and the panel's "Pose · clip time" slides it.
+      guard: { from: 'light1', at: 0.55, point: [1, 0, 0.2] },
     },
   },
 

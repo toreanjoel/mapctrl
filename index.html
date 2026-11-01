@@ -960,8 +960,11 @@ const CFG = {
       // cut's end pose up into the new wind-up (0 pops it there over the move's own blendIn).
       chainBlend: 1,
       // The guard pose: the sword arm of move `from`'s clip as it is at `at` of it, and the fist turned so the
-      // blade lies along `point` (the body's own frame: +x its left, +y up, +z ahead).
-      guard: { from: 'light4', at: 0.26, point: [1, 0, 0.2] },
+      // blade lies along `point` (the body's own frame: +x its left, +y up, +z ahead). `light1` at 0.55 puts
+      // the fist at chest height (1.62 m on the 2.3 m body), 0.3 m right of the middle and 0.5 m ahead, so the
+      // blade comes down flat across the chest; `.nullrouter/tools/guard-pose.mjs` reads the pose without a
+      // browser and the panel's "Pose · clip time" slides it.
+      guard: { from: 'light1', at: 0.55, point: [1, 0, 0.2] },
     },
   },
 
@@ -2488,11 +2491,28 @@ function createDevices(canvas) {
   });
 
   window.addEventListener('keyup', (event) => held.delete(event.code));
-  window.addEventListener('blur', () => {
+  const forgetInput = () => {
     held.clear();
     mouseHeld[0] = false;
     mouseHeld[2] = false;
+  };
+  window.addEventListener('blur', forgetInput);
+  // A window out of sight gets no key-ups and no pointer-ups, so nothing may be left held while it is away.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) forgetInput();
   });
+
+  // A button let go is not always heard about — released outside the window, or taken by the browser as a
+  // drag or a context menu — so what is held is also read off the pointer itself: `buttons` is the truth on
+  // every pointer event, and every one of them can end or cancel a press. Without this a guard held down
+  // stayed up after the button was let go, until the button was pressed and released again.
+  const MASK = { 0: 1, 2: 2 };
+  const reconcile = (event) => {
+    if (typeof event.buttons !== 'number') return;
+    for (const button of [0, 2]) {
+      if (mouseHeld[button] && !(event.buttons & MASK[button])) mouseHeld[button] = false;
+    }
+  };
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 && event.button !== 2) return;
@@ -2504,9 +2524,12 @@ function createDevices(canvas) {
 
   window.addEventListener('pointerup', (event) => {
     if (event.button === 0 || event.button === 2) mouseHeld[event.button] = false;
+    reconcile(event);
   });
+  window.addEventListener('pointercancel', forgetInput);
 
   window.addEventListener('pointermove', (event) => {
+    reconcile(event);
     if (overUi(event)) return;
     pointerActive = true;
     trackPointer(event);
@@ -20894,7 +20917,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-const SETTINGS_VERSION = 20;
+const SETTINGS_VERSION = 21;
 const MIGRATIONS = [
   {
     version: 2,
@@ -20967,6 +20990,9 @@ const MIGRATIONS = [
   // The body no longer snaps to the cursor: it turns to it, after a delay and inside a cone it needs its
   // feet to leave. `vagrant.aimTurn` is gone (adopt() drops it) and `aim.turn` holds the whole turn.
   { version: 20, reset: ['aim.turn'] },
+  // The guard's hand came down from the chin to the chest: a save that carries the old clip time would hold
+  // it up, so the pose is the code's again.
+  { version: 21, reset: ['vagrant.model.guard.from', 'vagrant.model.guard.at'] },
 ];
 
 function forget(saved, path) {
