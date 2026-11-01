@@ -101,7 +101,8 @@
     right: 12px;
     top: 12px;
     bottom: 12px;
-    width: 286px;
+    width: 320px;
+    max-width: 42vw;
     display: flex;
     flex-direction: column;
     background: rgba(14, 15, 20, 0.86);
@@ -159,6 +160,86 @@
   #panel .group.closed .head::before { content: '▸ '; }
   #panel .group.closed .content { display: none; }
   #panel .content { padding: 0 12px 12px; }
+
+  /* Nav: the find box and one chip per chapter, held at the top of the panel while a group scrolls. */
+  #panel .nav {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    background: rgba(12, 13, 17, 0.97);
+    border-bottom: 1px solid #2f3038;
+  }
+  #panel .nav .find {
+    width: 100%;
+    padding: 5px 7px;
+    background: #14161c;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #d8d8d8;
+    font: inherit;
+    font-size: 11px;
+  }
+  #panel .nav .find:focus { outline: none; border-color: #b8925a; }
+  #panel .nav .find::placeholder { color: #6d717a; }
+  #panel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  #panel .chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 999px;
+    color: #9aa6ad;
+    font: inherit;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  #panel .chip:hover { border-color: #55565e; color: #e8dcc4; }
+  #panel .chip.on { background: #2a2318; border-color: #b8925a; color: #ffd9a8; }
+  #panel .chip .n { opacity: 0.5; font-size: 9px; }
+
+  /* Chapters: a section per prefix, foldable, one open at a time. */
+  #panel .chapter { border-bottom: 1px solid #2f3038; }
+  #panel .chapter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 12px;
+    background: #181a20;
+    border: 0;
+    color: #cfd3da;
+    font: inherit;
+    font-size: 10px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  #panel .chapter-head:hover { color: #ffd9a8; }
+  #panel .chapter-head::before { content: '▾ '; color: #6d717a; }
+  #panel .chapter.closed .chapter-head::before { content: '▸ '; }
+  #panel .chapter-count { color: #6d717a; font-size: 9px; }
+  #panel .chapter.closed > .chapter-body { display: none; }
+  #panel .chapter .group .head { padding-left: 22px; }
+  #panel .head .prefix { opacity: 0.45; }
+
+  /* Finding: every match open and in place, everything else out of the way. */
+  #panel.finding .chapter { border-bottom: 0; }
+  #panel.finding .chapter.closed > .chapter-body { display: block; }
+  #panel.finding .chapter.empty { display: none; }
+  #panel.finding .group.match-off { display: none; }
+  #panel.finding .chapter .group .content { display: block; }
+  #panel.finding .chapter-head { pointer-events: none; color: #6d717a; }
+  #panel.finding .chapter-head::before { content: ''; }
+  #panel.finding .chips { display: none; }
 
   #panel .field { margin-top: 8px; }
   #panel .field .line { display: flex; justify-content: space-between; gap: 8px; }

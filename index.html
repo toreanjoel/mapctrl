@@ -101,7 +101,8 @@
     right: 12px;
     top: 12px;
     bottom: 12px;
-    width: 286px;
+    width: 320px;
+    max-width: 42vw;
     display: flex;
     flex-direction: column;
     background: rgba(14, 15, 20, 0.86);
@@ -159,6 +160,86 @@
   #panel .group.closed .head::before { content: '▸ '; }
   #panel .group.closed .content { display: none; }
   #panel .content { padding: 0 12px 12px; }
+
+  /* Nav: the find box and one chip per chapter, held at the top of the panel while a group scrolls. */
+  #panel .nav {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    background: rgba(12, 13, 17, 0.97);
+    border-bottom: 1px solid #2f3038;
+  }
+  #panel .nav .find {
+    width: 100%;
+    padding: 5px 7px;
+    background: #14161c;
+    border: 1px solid #3b3a3f;
+    border-radius: 3px;
+    color: #d8d8d8;
+    font: inherit;
+    font-size: 11px;
+  }
+  #panel .nav .find:focus { outline: none; border-color: #b8925a; }
+  #panel .nav .find::placeholder { color: #6d717a; }
+  #panel .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  #panel .chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    background: none;
+    border: 1px solid #3b3a3f;
+    border-radius: 999px;
+    color: #9aa6ad;
+    font: inherit;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  #panel .chip:hover { border-color: #55565e; color: #e8dcc4; }
+  #panel .chip.on { background: #2a2318; border-color: #b8925a; color: #ffd9a8; }
+  #panel .chip .n { opacity: 0.5; font-size: 9px; }
+
+  /* Chapters: a section per prefix, foldable, one open at a time. */
+  #panel .chapter { border-bottom: 1px solid #2f3038; }
+  #panel .chapter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 12px;
+    background: #181a20;
+    border: 0;
+    color: #cfd3da;
+    font: inherit;
+    font-size: 10px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  #panel .chapter-head:hover { color: #ffd9a8; }
+  #panel .chapter-head::before { content: '▾ '; color: #6d717a; }
+  #panel .chapter.closed .chapter-head::before { content: '▸ '; }
+  #panel .chapter-count { color: #6d717a; font-size: 9px; }
+  #panel .chapter.closed > .chapter-body { display: none; }
+  #panel .chapter .group .head { padding-left: 22px; }
+  #panel .head .prefix { opacity: 0.45; }
+
+  /* Finding: every match open and in place, everything else out of the way. */
+  #panel.finding .chapter { border-bottom: 0; }
+  #panel.finding .chapter.closed > .chapter-body { display: block; }
+  #panel.finding .chapter.empty { display: none; }
+  #panel.finding .group.match-off { display: none; }
+  #panel.finding .chapter .group .content { display: block; }
+  #panel.finding .chapter-head { pointer-events: none; color: #6d717a; }
+  #panel.finding .chapter-head::before { content: ''; }
+  #panel.finding .chips { display: none; }
 
   #panel .field { margin-top: 8px; }
   #panel .field .line { display: flex; justify-content: space-between; gap: 8px; }
@@ -21913,8 +21994,142 @@ function createBladeTrail(scene, rig, color) {
   };
 }
 
+// src/ui/panelChapters.js
+// Which chapter a tuning group belongs to, so ~45 flat groups read as a handful of sections.
+// A label carries its chapter before the first ' · ' ('Feel · guard' → Feel); a bare label is
+// placed by BARE below. Pure, so the panel and its checks agree on the answer.
+
+// Browsing order of the chips; a chapter not listed here follows the listed ones, in the order its
+// first group was made.
+const CHAPTER_ORDER = ['Feel', 'Hero', 'Look', 'Scene', 'Cards', 'Presets'];
+
+const BARE = {
+  Room: 'Scene',
+  Camera: 'Scene',
+  Effects: 'Scene',
+  Dummies: 'Scene',
+  Time: 'Scene',
+  Aim: 'Hero',
+  Movement: 'Hero',
+  Input: 'Hero',
+  'Combat feel': 'Hero',
+  'Feel meters': 'Feel',
+  Presets: 'Presets',
+};
+
+const SEPARATOR = ' · ';
+
+// label → { chapter, prefix, rest }. `prefix` plus `rest` is always the label itself, character for
+// character, so a group's heading still reads as its full name to anything that looks for it.
+function chapterOf(label) {
+  const text = String(label ?? '');
+  const cut = text.indexOf(SEPARATOR);
+  if (cut > 0) {
+    return {
+      chapter: text.slice(0, cut),
+      prefix: text.slice(0, cut + SEPARATOR.length),
+      rest: text.slice(cut + SEPARATOR.length),
+    };
+  }
+  return { chapter: BARE[text] ?? 'Scene', prefix: '', rest: text };
+}
+
+function chapterRank(chapter) {
+  const at = CHAPTER_ORDER.indexOf(chapter);
+  return at < 0 ? CHAPTER_ORDER.length : at;
+}
+
+// src/ui/panelNav.js
+// The panel's way in: a find box and one chip per chapter. Sticky at the top of the panel, so the
+// way to the rest of the tuning is always on screen while a long group scrolls under it.
+
+function createPanelNav({ onPick = () => {}, onFind = () => {}, onToggle = () => {} } = {}) {
+  const element = document.createElement('div');
+  element.className = 'nav';
+
+  const find = document.createElement('input');
+  find.type = 'search';
+  find.className = 'find';
+  find.placeholder = 'find a group…  /';
+  find.autocomplete = 'off';
+  find.spellcheck = false;
+
+  const chips = document.createElement('div');
+  chips.className = 'chips';
+
+  element.append(find, chips);
+
+  const buttons = new Map();
+  let active = null;
+
+  function paint() {
+    for (const [name, button] of buttons) button.classList.toggle('on', name === active);
+  }
+
+  find.addEventListener('input', () => onFind(find.value));
+  find.addEventListener('keydown', (event) => {
+    if (event.code === 'Escape') {
+      event.stopPropagation();
+      if (find.value) {
+        find.value = '';
+        onFind('');
+      } else {
+        find.blur();
+      }
+    }
+    // The panel's own key works from the box too, so focus cannot trap it.
+    if (event.code === 'Backquote') {
+      event.preventDefault();
+      event.stopPropagation();
+      onToggle();
+    }
+  });
+
+  return {
+    element,
+    add(name, rank = 0) {
+      if (buttons.has(name)) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'chip';
+      button.dataset.chapter = name;
+      const label = document.createElement('span');
+      label.textContent = name;
+      const count = document.createElement('span');
+      count.className = 'n';
+      count.textContent = '0';
+      button.append(label, count);
+      button.addEventListener('click', () => onPick(name));
+      buttons.set(name, button);
+      // Chips keep the chapters' browsing order, not the order the groups happened to be made in.
+      const after = [...chips.children].find((element) => Number(element.dataset.rank) > rank);
+      button.dataset.rank = String(rank);
+      chips.insertBefore(button, after ?? null);
+    },
+    count(name, value) {
+      const button = buttons.get(name);
+      if (button) button.querySelector('.n').textContent = String(value);
+    },
+    active(name) {
+      active = name;
+      paint();
+    },
+    clear() {
+      if (!find.value) return;
+      find.value = '';
+      onFind('');
+    },
+    focus() {
+      find.focus();
+      find.select();
+    },
+  };
+}
+
 // src/ui/panel.js
-// Collapsible tuning-lab shell: a title bar plus one foldable group per spec group.
+// Collapsible tuning-lab shell: a title bar, a sticky nav (find box plus one chip per chapter), and
+// the groups under their chapter. One chapter and one group open at a time, so the panel never grows
+// past a screen while a value is being tuned, and a group is two clicks away instead of a long scroll.
 
 function createPanel(title) {
   const root = document.createElement('div');
@@ -21937,54 +22152,194 @@ function createPanel(title) {
   root.append(bar, body);
   document.body.append(root);
 
+  const nav = createPanelNav({
+    onPick: (chapter) => openChapter(chapter, !chapters.get(chapter)?.isOpen(), { scroll: true }),
+    onFind: (text) => find(text),
+    onToggle: () => toggle(),
+  });
+  body.append(nav.element);
+
   const syncers = [];
-  const sections = [];
-  // Groups asked for with `top` stack above every other group, in the order they were made.
-  let topCount = 0;
+  const groups = [];
+  const chapters = new Map();
+  let lastChapter = null;
+  let finding = '';
 
   function toggle(force) {
     const closed = force ?? !root.classList.contains('closed');
     root.classList.toggle('closed', closed);
     fold.textContent = closed ? '+' : '–';
+    if (closed) return;
+    // Back where the panel was left, so the same group is a click away after a check.
+    const back = lastChapter ?? chapters.keys().next().value;
+    if (back && !finding) {
+      const chapter = chapters.get(back);
+      if (chapter && !chapter.isOpen()) openChapter(back, true, { scroll: false });
+    }
   }
 
-  // Adds a titled group. Groups open one at a time: opening one closes the rest, so the
-  // panel never grows past a few screens while a value is being tuned.
+  // ---- chapters ------------------------------------------------------------------------------------
+
+  // Chapters sit in CHAPTER_ORDER; one not listed follows the listed ones, in the order it was made.
+  function place(section, chapterName) {
+    const rank = chapterRank(chapterName);
+    for (const other of chapters.values()) {
+      if (chapterRank(other.name) > rank) {
+        body.insertBefore(section, other.section);
+        return;
+      }
+    }
+    body.append(section);
+  }
+
+  function ensureChapter(chapterName) {
+    const known = chapters.get(chapterName);
+    if (known) return known;
+
+    const section = document.createElement('section');
+    section.className = 'chapter closed';
+    section.dataset.chapter = chapterName;
+
+    const head = document.createElement('button');
+    head.type = 'button';
+    head.className = 'chapter-head';
+    const label = document.createElement('span');
+    label.className = 'chapter-name';
+    label.textContent = chapterName;
+    const tally = document.createElement('span');
+    tally.className = 'chapter-count';
+    tally.textContent = '0';
+    head.append(label, tally);
+
+    const inner = document.createElement('div');
+    inner.className = 'chapter-body';
+    section.append(head, inner);
+
+    const chapter = {
+      name: chapterName,
+      section,
+      tally,
+      inner,
+      tops: 0,
+      groups: [],
+      isOpen: () => !section.classList.contains('closed'),
+      setOpen(open) {
+        section.classList.toggle('closed', !open);
+      },
+    };
+    head.addEventListener('click', () => openChapter(chapterName, !chapter.isOpen()));
+
+    chapters.set(chapterName, chapter);
+    nav.add(chapterName, chapterRank(chapterName));
+    place(section, chapterName);
+    return chapter;
+  }
+
+  function openChapter(chapterName, open = true, options = {}) {
+    const chapter = chapters.get(chapterName);
+    if (!chapter) return;
+    for (const other of chapters.values()) {
+      if (other === chapter) continue;
+      other.setOpen(false);
+      for (const entry of other.groups) entry.setOpen(false);
+    }
+    if (!open) for (const entry of chapter.groups) entry.setOpen(false);
+    chapter.setOpen(open);
+    if (open) lastChapter = chapterName;
+    nav.active(open ? chapterName : null);
+    if (open && options.scroll) chapter.section.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  // ---- finding -------------------------------------------------------------------------------------
+
+  // Narrows every chapter to the groups whose full label holds the text, all of them opened, so a
+  // value found by name is ready to drag. Clearing puts the accordion back as it was.
+  function find(raw) {
+    const text = String(raw ?? '').trim().toLowerCase();
+    finding = text;
+    root.classList.toggle('finding', Boolean(text));
+    for (const chapter of chapters.values()) {
+      let hits = 0;
+      for (const entry of chapter.groups) {
+        const hit = !text || entry.label.toLowerCase().includes(text);
+        entry.section.classList.toggle('match-off', !hit);
+        if (hit) hits += 1;
+      }
+      chapter.section.classList.toggle('empty', Boolean(text) && hits === 0);
+    }
+  }
+
+  // ---- groups --------------------------------------------------------------------------------------
+
+  function openGroup(entry) {
+    const open = !entry.isOpen();
+    if (finding) {
+      nav.clear();
+      find('');
+    }
+    for (const other of groups) if (other !== entry) other.setOpen(false);
+    entry.setOpen(open);
+    if (!open) return;
+    for (const chapter of chapters.values()) if (chapter !== entry.chapter) chapter.setOpen(false);
+    entry.chapter.setOpen(true);
+    lastChapter = entry.chapter.name;
+    nav.active(entry.chapter.name);
+    entry.section.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  // Adds a titled group under its chapter. Groups open one at a time: opening one closes the rest, so
+  // the panel never grows past a few screens while a value is being tuned.
   function group(label, options = {}) {
+    const where = chapterOf(label);
+    const chapter = ensureChapter(where.chapter);
+
     const section = document.createElement('section');
     section.className = 'group';
+    section.dataset.label = label;
 
     const head = document.createElement('button');
     head.type = 'button';
     head.className = 'head';
-    head.textContent = label;
+    // The chapter already names the prefix; it stays in the heading, dimmed, so the label still reads
+    // as its full name to anything that looks for it.
+    if (where.prefix) {
+      const prefix = document.createElement('span');
+      prefix.className = 'prefix';
+      prefix.textContent = where.prefix;
+      head.append(prefix);
+    }
+    head.append(document.createTextNode(where.rest));
     const content = document.createElement('div');
     content.className = 'content';
 
     const entry = {
+      label,
+      chapter,
       element: section,
+      section,
       isOpen: () => !section.classList.contains('closed'),
       setOpen(open) {
         section.classList.toggle('closed', !open);
       },
     };
 
-    head.addEventListener('click', () => {
-      const open = !entry.isOpen();
-      if (open) for (const other of sections) other.setOpen(false);
-      entry.setOpen(open);
-    });
+    head.addEventListener('click', () => openGroup(entry));
 
     if (options.open !== true) section.classList.add('closed');
-
-    sections.push(entry);
     section.append(head, content);
+
+    // Groups asked for with `top` stack above the other groups of their chapter.
     if (options.top) {
-      body.insertBefore(section, body.children[topCount] ?? null);
-      topCount += 1;
+      chapter.inner.insertBefore(section, chapter.inner.children[chapter.tops] ?? null);
+      chapter.tops += 1;
     } else {
-      body.append(section);
+      chapter.inner.append(section);
     }
+
+    groups.push(entry);
+    chapter.groups.push(entry);
+    chapter.tally.textContent = String(chapter.groups.length);
+    nav.count(chapter.name, chapter.groups.length);
 
     return {
       ...entry,
@@ -22002,10 +22357,23 @@ function createPanel(title) {
     };
   }
 
+  // `/` jumps to the find box while the panel is open, so the hands stay off the mouse between checks.
+  window.addEventListener('keydown', (event) => {
+    if (event.target.closest?.('input, textarea, select')) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (root.classList.contains('closed')) return;
+    if (event.key === '/') {
+      event.preventDefault();
+      nav.focus();
+    }
+  });
+
   return {
     root,
     toggle,
     group,
+    find,
+    chapters: () => [...chapters.keys()],
     refresh() {
       for (const sync of syncers) sync();
     },
