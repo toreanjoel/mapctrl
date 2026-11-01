@@ -1,6 +1,6 @@
 // Boot: the config a run starts from, read before the first frame.
 //
-// `?config=settings.json` starts the run from that file at the project root, laid onto the
+// `?config=mapctrl-settings.json` starts the run from that file at the project root, laid onto the
 // code's defaults before anything is built. With no `config` in the address the browser's store is used, as
 // it always was. A file that is missing, unreadable or not a settings object falls back to the store, and the
 // answer says so, so the boot can tell the player why the room is not the one they asked for.
