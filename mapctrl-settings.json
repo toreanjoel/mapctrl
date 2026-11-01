@@ -775,7 +775,26 @@
     },
     "body": {
       "radius": 2,
-      "push": 1.5
+      "push": 1.5,
+      "lyingRadius": 2.8,
+      "lyingPush": 0.9
+    },
+    "sing": {
+      "frame": 19.75,
+      "windUp": {
+        "radius": 2.7,
+        "strength": 0.9,
+        "arc": 200
+      },
+      "blow": {
+        "radius": 3.2,
+        "strength": 1.7,
+        "arc": 160
+      },
+      "fall": {
+        "radius": 2.6,
+        "strength": 1.1
+      }
     },
     "respawn": 6,
     "sink": 1.2,

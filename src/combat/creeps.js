@@ -33,6 +33,7 @@ import { loadCreep, mountCreep } from '../characters/creepModel.js';
 import { createBodyTime } from '../core/bodyTime.js';
 import { createReaction } from './react.js';
 import { contactSeconds, inSwing, swingBox } from './swing.js';
+import { downShare, fallWind, pressOf, swingWind } from './creepWind.js';
 import { enemyLine, enemyLineText } from '../game/enemyScale.js';
 import { takeDamage } from '../cards/stats.js';
 
@@ -60,7 +61,7 @@ const creepTurnToward = (angle, goal, step) => {
 // What each one is worth comes from its line (game/enemyScale.js): its spot names a type and a level, and the
 // line hands over health, damage, speed, def, armor and size, with whatever cards it drew already added on.
 // `log` says the lines to the console as they are built, which is how a deck a foe drew is not a mystery.
-export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = null, asset = null, log = true } = {}) {
+export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = null, asset = null, gust = null, log = true } = {}) {
   const config = CFG.creep;
   const list = [];
   const colliders = [];
@@ -117,6 +118,11 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
       vz: 0,
       facing: Math.PI,
       sunk: 0,
+      // How long this body's fall was given (0 while it is standing), which is what its press on the grass is
+      // measured against, and the gusts of the swing it is in the middle of.
+      deathSeconds: 0,
+      wind: [],
+      windBeat: 0,
 
       takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10 }) {
         if (!creep.alive) return { killed: false };
@@ -229,7 +235,11 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
       creep.alive = false;
       creep.collider.r = 0;
       creep.timer = creep.body?.duration('death') || CREEP_FALLBACK.death;
+      creep.deathSeconds = creep.timer;
       creep.body?.play('death', 0);
+      // The turf gives under it once, all the way round: the blades it was holding down are let go of as the
+      // body goes over (combat/creepWind.js).
+      pushWind(creep, fallWind(config.sing?.fall));
     } else if (state === 'hit') {
       // Held in the reaction: the additive flinch plays over the idle, so nothing snaps.
       creep.timer = seconds ?? (creep.body?.duration('hit') || CREEP_FALLBACK.hit);
@@ -242,6 +252,10 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
     } else if (state === 'attack') {
       creep.timer = creep.body?.duration(state) || CREEP_FALLBACK[state];
       creep.landed = false;
+      // The wind of this swing, placed on the clip's own frames: the wind-up as the arm comes round, and the
+      // blow at contact. Both are fired by the tick that reaches them, so they stay on the pose.
+      creep.wind = swingWind(config.swing, config.sing, creep.body?.duration('attack') || 0);
+      creep.windBeat = 0;
       creep.body?.play(state, 0);
     } else if (state === 'chase' || state === 'home') {
       creep.body?.play('walk', 0.1);
@@ -298,6 +312,31 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
     if (clip > 0 && creep.body?.playing() === 'attack') return creep.body.time();
     const length = clip > 0 ? clip : CREEP_FALLBACK.attack;
     return Math.max(0, length - creep.timer);
+  }
+
+  // One gust, from where the body stands and the way it faces: the blades inside the wedge lean with it and
+  // spring back. main.js owns the field, so the Creep only says what happened and where — nothing here knows
+  // what grass is. A swing with no wind configured (`sing` empty) calls this with nothing and nothing happens.
+  function pushWind(creep, beat) {
+    if (!beat || !gust) return null;
+    return gust({
+      x: creep.position.x,
+      z: creep.position.z,
+      radius: beat.radius,
+      strength: beat.strength,
+      dir: creep.facing,
+      arc: beat.arc,
+    });
+  }
+
+  // The gusts of a swing still to come, fired on the tick that reaches each, in order. Read after the clip has
+  // advanced, as the blow is, so a beat lands on the frame it was placed on rather than a tick late.
+  function tickWind(creep) {
+    const beats = creep.wind ?? [];
+    while (creep.windBeat < beats.length && swingPlayed(creep) >= beats[creep.windBeat].at) {
+      pushWind(creep, beats[creep.windBeat]);
+      creep.windBeat += 1;
+    }
   }
 
   // The blow itself: one per swing, on every body inside the arc at the contact frame. It goes through the
@@ -413,6 +452,8 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         const contact = contactSeconds(config.swing, creep.body?.duration('attack') || 0);
         if (swingPlayed(creep) >= contact) land(creep, heroes);
       }
+      // Its wind, on the same reading of the playhead: the wind-up and the blow are both on the clip.
+      if (creep.state === 'attack') tickWind(creep);
     }
   }
 
@@ -424,21 +465,35 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
     targets() {
       return list.filter((creep) => creep.alive);
     },
-    // The living ones as bodies in the world, for whatever has to answer them: the grass they walk through
-    // leans at `radius` for `push` strength, and the smoke is shoved at their vx/vz. A dead or a sinking one
-    // is not standing in anything, so it is left out.
+    // Every Creep as a body in the world, for whatever has to answer it: the grass it holds down leans at
+    // `radius` for `strength`, and the smoke is shoved at its vx/vz. A body that is going down and one that
+    // is lying on the field are still bodies — they press a wider, softer patch that dims as they sink under
+    // the blades — and only a body that has gone is left out (combat/creepWind.js).
     bodies() {
       const body = config.body ?? {};
-      return list
-        .filter((creep) => creep.alive)
-        .map((creep) => ({
+      const out = [];
+      for (const creep of list) {
+        if (!creep.group.visible) continue;
+        const press = pressOf(
+          {
+            state: creep.state,
+            down: downShare({ state: creep.state, timer: creep.timer, seconds: creep.deathSeconds ?? 0 }),
+            sunk: creep.state === 'dead' ? creep.sunk : 0,
+          },
+          body,
+        );
+        if (!(press.strength > 0.001)) continue;
+        out.push({
           x: creep.position.x,
           z: creep.position.z,
           vx: creep.vx,
           vz: creep.vz,
-          radius: Number(body.radius ?? 1.3),
-          strength: Number(body.push ?? 1.2),
-        }));
+          radius: press.radius,
+          strength: press.strength,
+          state: creep.state,
+        });
+      }
+      return out;
     },
   };
 }

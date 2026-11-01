@@ -106,6 +106,9 @@ const creeps = createCreeps(stage.scene, {
   obstacles: () => dummies.colliders,
   // A Creep's blow is answered as a cut is: the resolver below is what lands it, once it is built.
   hit: (payload) => landHit(payload),
+  // The wind of its swing — its "sing" — goes into the same field the hero's cuts do: the Creep says where
+  // and how wide, the grass answers (combat/creepWind.js decides the two beats off its clip).
+  gust: (wind) => grass.gust(wind),
 });
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);

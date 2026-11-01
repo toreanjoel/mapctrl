@@ -582,7 +582,20 @@ export const CFG = {
     deflect: { ticks: 40, cooldown: 1.2, stop: 5, lean: 0.34, vibrate: 0.09, flashColor: '#BFE9FF' },
     // Where they stand, and what each one is: a `type` from CFG.enemies.types and a `level` (1 to that table's
     // `max`). A spot with no type is a Creep at level 1 — the room as it was before the enemy line existed.
-    body: { radius: 2.0, push: 1.5 },
+    //
+    // The field around it (combat/creepWind.js). `body` is the patch of grass a Creep holds down as it walks —
+    // and, once it is going over and lying there, one that spreads to `lyingRadius` and eases to `lyingPush`,
+    // dimming as the body sinks under the blades, so the grass answers a dying Creep until it is gone. `sing`
+    // is the wind its swing throws, on the clip's own frames: the wind-up when the arm comes round on `frame`
+    // (the frame the RIGHT hand passes straight ahead, the wind-up's pass), a burst at the blow, and one round
+    // gust at the feet as it falls.
+    body: { radius: 2.0, push: 1.5, lyingRadius: 2.8, lyingPush: 0.9 },
+    sing: {
+      frame: 19.75,
+      windUp: { radius: 2.7, strength: 0.9, arc: 200 },
+      blow: { radius: 3.2, strength: 1.7, arc: 160 },
+      fall: { radius: 2.6, strength: 1.1 },
+    },
     respawn: 6,
     sink: 1.2,
     spots: [

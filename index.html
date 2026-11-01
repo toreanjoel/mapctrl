@@ -1575,7 +1575,20 @@ const CFG = {
     deflect: { ticks: 40, cooldown: 1.2, stop: 5, lean: 0.34, vibrate: 0.09, flashColor: '#BFE9FF' },
     // Where they stand, and what each one is: a `type` from CFG.enemies.types and a `level` (1 to that table's
     // `max`). A spot with no type is a Creep at level 1 — the room as it was before the enemy line existed.
-    body: { radius: 2.0, push: 1.5 },
+    //
+    // The field around it (combat/creepWind.js). `body` is the patch of grass a Creep holds down as it walks —
+    // and, once it is going over and lying there, one that spreads to `lyingRadius` and eases to `lyingPush`,
+    // dimming as the body sinks under the blades, so the grass answers a dying Creep until it is gone. `sing`
+    // is the wind its swing throws, on the clip's own frames: the wind-up when the arm comes round on `frame`
+    // (the frame the RIGHT hand passes straight ahead, the wind-up's pass), a burst at the blow, and one round
+    // gust at the feet as it falls.
+    body: { radius: 2.0, push: 1.5, lyingRadius: 2.8, lyingPush: 0.9 },
+    sing: {
+      frame: 19.75,
+      windUp: { radius: 2.7, strength: 0.9, arc: 200 },
+      blow: { radius: 3.2, strength: 1.7, arc: 160 },
+      fall: { radius: 2.6, strength: 1.1 },
+    },
     respawn: 6,
     sink: 1.2,
     spots: [
@@ -15092,6 +15105,106 @@ function inSwing(creep, box, target) {
   return hitsBox(creep.position, creep.facing, box, target);
 }
 
+// src/combat/creepWind.js
+// The wind a Creep puts through the grass.
+//
+// Two things the field has to answer that the Creep's body knows nothing about: the patch of grass it holds
+// down, and the wind its swing throws. The patch used to end the moment a Creep's health did — the blades
+// stood straight again while the body was still going over and lying there, which read as the field not
+// seeing it. Now the press follows the body all the way down: wider and softer as it goes over, dimming as
+// it sinks under the blades, and gone only when the body is.
+//
+// The wind of a swing comes in two beats, both read off the clip so they stay on the pose: the wind-up, when
+// the arm comes round and the body "sings", and the blow, on the swing's contact frame (combat/swing.js). A
+// gust is a wedge — `dir` is the way the body faces and `arc` how wide the sweep opens — so the blades in
+// front of it move and the ones behind its heels are left standing.
+//
+// Plain numbers, no three.js: combat/creeps.js calls these each tick, main.js owns the grass they are handed
+// to, and .nullrouter/tools/grass-check.mjs asks the same questions in node.
+
+const clamp01 = (value) => Math.min(1, Math.max(0, Number(value) || 0));
+
+// The patch of grass a body holds down, as { radius, strength }.
+//
+// Standing — any state but going down — it is the body's own radius and push. Going over and lying there
+// (`state` death or dead, `down` 0 to 1 how far into the fall it is) the press spreads to `lyingRadius` and
+// eases to `lyingPush`: a body on the ground covers more of the field and presses it less hard than one
+// standing on it. Sinking (`sunk` 0 to 1) takes the press away in step with the body going under, so the
+// blades lift back up as it goes, and nothing is left pressing a body that is not there.
+function pressOf({ state = 'idle', down = 0, sunk = 0 } = {}, body = {}) {
+  const radius = Math.max(0.1, Number(body.radius ?? 2));
+  const push = Math.max(0, Number(body.push ?? 1.5));
+  if (state !== 'death' && state !== 'dead') return { radius, strength: push };
+  const lying = clamp01(down);
+  const wide = Math.max(radius, Number(body.lyingRadius ?? radius * 1.4));
+  const soft = Math.max(0, Number(body.lyingPush ?? push * 0.6));
+  return {
+    radius: radius + (wide - radius) * lying,
+    strength: (push + (soft - push) * lying) * (1 - clamp01(sunk)),
+  };
+}
+
+// How far into the fall a body is, 0 standing and 1 down: read from the state it is in and the seconds the
+// death has left of the seconds it started with. A body that never had a death clock (`seconds` 0) is
+// already down the frame it dies.
+function downShare({ state = 'idle', timer = 0, seconds = 0 } = {}) {
+  if (state === 'dead') return 1;
+  if (state !== 'death') return 0;
+  const total = Number(seconds) || 0;
+  if (!(total > 0)) return 1;
+  return clamp01(1 - Math.max(0, Number(timer) || 0) / total);
+}
+
+// The two gusts of a swing, in the order they happen: { beat, at, radius, strength, arc }, `at` in seconds
+// into the attack clip. Both are placed by the clip's own frame and scaled to the clip that is mounted, so a
+// longer or shorter attack.fbx keeps the wind on the arm (combat/swing.js does the same for the blow).
+//
+// The wind-up is the loud half a second before anything lands, so it is the wider, softer one and the blow
+// is the burst; a missing `sing` block leaves a swing with no wind rather than an error.
+function swingWind(swing = {}, sing = {}, duration = 0) {
+  const windUp = sing.windUp;
+  const blow = sing.blow;
+  if (!windUp && !blow) return [];
+  const fps = Math.max(1, Number(swing.clipFps ?? 30));
+  const measured = Number(swing.clipSeconds ?? 0);
+  const length = Number(duration) || 0;
+  const scaled = (seconds) => (length > 0 && measured > 0 ? Math.min((seconds / measured) * length, length) : seconds);
+  const beats = [];
+  if (windUp) {
+    beats.push({
+      beat: 'windUp',
+      at: scaled(Math.max(0, Number(sing.frame ?? 0)) / fps),
+      radius: Math.max(0.2, Number(windUp.radius ?? 2.6)),
+      strength: Math.max(0, Number(windUp.strength ?? 0.9)),
+      arc: Math.min(360, Math.max(1, Number(windUp.arc ?? 200))),
+    });
+  }
+  if (blow) {
+    beats.push({
+      beat: 'blow',
+      at: contactSeconds(swing, length),
+      radius: Math.max(0.2, Number(blow.radius ?? 3.2)),
+      strength: Math.max(0, Number(blow.strength ?? 1.7)),
+      arc: Math.min(360, Math.max(1, Number(blow.arc ?? 160))),
+    });
+  }
+  // The wind-up first even if the two are set to land on the same second: the arm comes round before it hits.
+  return beats.sort((a, b) => a.at - b.at);
+}
+
+// A body going down throws one round gust — every blade round it gives at once, as turf does under a weight.
+// Null when the fall is set to no wind, so the caller can call it unconditionally.
+function fallWind(fall = {}) {
+  if (!fall || fall.radius === 0 || fall.strength === 0) return null;
+  return {
+    beat: 'fall',
+    at: 0,
+    radius: Math.max(0.2, Number(fall.radius ?? 2.4)),
+    strength: Math.max(0, Number(fall.strength ?? 0.9)),
+    arc: 360,
+  };
+}
+
 // src/cards/stats.js
 // Adding a hand up: what the body becomes with the cards that are in it.
 //
@@ -15817,7 +15930,7 @@ const creepTurnToward = (angle, goal, step) => {
 // What each one is worth comes from its line (game/enemyScale.js): its spot names a type and a level, and the
 // line hands over health, damage, speed, def, armor and size, with whatever cards it drew already added on.
 // `log` says the lines to the console as they are built, which is how a deck a foe drew is not a mystery.
-function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = null, asset = null, log = true } = {}) {
+function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = null, asset = null, gust = null, log = true } = {}) {
   const config = CFG.creep;
   const list = [];
   const colliders = [];
@@ -15874,6 +15987,11 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
       vz: 0,
       facing: Math.PI,
       sunk: 0,
+      // How long this body's fall was given (0 while it is standing), which is what its press on the grass is
+      // measured against, and the gusts of the swing it is in the middle of.
+      deathSeconds: 0,
+      wind: [],
+      windBeat: 0,
 
       takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10 }) {
         if (!creep.alive) return { killed: false };
@@ -15986,7 +16104,11 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
       creep.alive = false;
       creep.collider.r = 0;
       creep.timer = creep.body?.duration('death') || CREEP_FALLBACK.death;
+      creep.deathSeconds = creep.timer;
       creep.body?.play('death', 0);
+      // The turf gives under it once, all the way round: the blades it was holding down are let go of as the
+      // body goes over (combat/creepWind.js).
+      pushWind(creep, fallWind(config.sing?.fall));
     } else if (state === 'hit') {
       // Held in the reaction: the additive flinch plays over the idle, so nothing snaps.
       creep.timer = seconds ?? (creep.body?.duration('hit') || CREEP_FALLBACK.hit);
@@ -15999,6 +16121,10 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
     } else if (state === 'attack') {
       creep.timer = creep.body?.duration(state) || CREEP_FALLBACK[state];
       creep.landed = false;
+      // The wind of this swing, placed on the clip's own frames: the wind-up as the arm comes round, and the
+      // blow at contact. Both are fired by the tick that reaches them, so they stay on the pose.
+      creep.wind = swingWind(config.swing, config.sing, creep.body?.duration('attack') || 0);
+      creep.windBeat = 0;
       creep.body?.play(state, 0);
     } else if (state === 'chase' || state === 'home') {
       creep.body?.play('walk', 0.1);
@@ -16055,6 +16181,31 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
     if (clip > 0 && creep.body?.playing() === 'attack') return creep.body.time();
     const length = clip > 0 ? clip : CREEP_FALLBACK.attack;
     return Math.max(0, length - creep.timer);
+  }
+
+  // One gust, from where the body stands and the way it faces: the blades inside the wedge lean with it and
+  // spring back. main.js owns the field, so the Creep only says what happened and where — nothing here knows
+  // what grass is. A swing with no wind configured (`sing` empty) calls this with nothing and nothing happens.
+  function pushWind(creep, beat) {
+    if (!beat || !gust) return null;
+    return gust({
+      x: creep.position.x,
+      z: creep.position.z,
+      radius: beat.radius,
+      strength: beat.strength,
+      dir: creep.facing,
+      arc: beat.arc,
+    });
+  }
+
+  // The gusts of a swing still to come, fired on the tick that reaches each, in order. Read after the clip has
+  // advanced, as the blow is, so a beat lands on the frame it was placed on rather than a tick late.
+  function tickWind(creep) {
+    const beats = creep.wind ?? [];
+    while (creep.windBeat < beats.length && swingPlayed(creep) >= beats[creep.windBeat].at) {
+      pushWind(creep, beats[creep.windBeat]);
+      creep.windBeat += 1;
+    }
   }
 
   // The blow itself: one per swing, on every body inside the arc at the contact frame. It goes through the
@@ -16170,6 +16321,8 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
         const contact = contactSeconds(config.swing, creep.body?.duration('attack') || 0);
         if (swingPlayed(creep) >= contact) land(creep, heroes);
       }
+      // Its wind, on the same reading of the playhead: the wind-up and the blow are both on the clip.
+      if (creep.state === 'attack') tickWind(creep);
     }
   }
 
@@ -16181,21 +16334,35 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
     targets() {
       return list.filter((creep) => creep.alive);
     },
-    // The living ones as bodies in the world, for whatever has to answer them: the grass they walk through
-    // leans at `radius` for `push` strength, and the smoke is shoved at their vx/vz. A dead or a sinking one
-    // is not standing in anything, so it is left out.
+    // Every Creep as a body in the world, for whatever has to answer it: the grass it holds down leans at
+    // `radius` for `strength`, and the smoke is shoved at its vx/vz. A body that is going down and one that
+    // is lying on the field are still bodies — they press a wider, softer patch that dims as they sink under
+    // the blades — and only a body that has gone is left out (combat/creepWind.js).
     bodies() {
       const body = config.body ?? {};
-      return list
-        .filter((creep) => creep.alive)
-        .map((creep) => ({
+      const out = [];
+      for (const creep of list) {
+        if (!creep.group.visible) continue;
+        const press = pressOf(
+          {
+            state: creep.state,
+            down: downShare({ state: creep.state, timer: creep.timer, seconds: creep.deathSeconds ?? 0 }),
+            sunk: creep.state === 'dead' ? creep.sunk : 0,
+          },
+          body,
+        );
+        if (!(press.strength > 0.001)) continue;
+        out.push({
           x: creep.position.x,
           z: creep.position.z,
           vx: creep.vx,
           vz: creep.vz,
-          radius: Number(body.radius ?? 1.3),
-          strength: Number(body.push ?? 1.2),
-        }));
+          radius: press.radius,
+          strength: press.strength,
+          state: creep.state,
+        });
+      }
+      return out;
     },
   };
 }
@@ -26248,6 +26415,9 @@ const creeps = createCreeps(stage.scene, {
   obstacles: () => dummies.colliders,
   // A Creep's blow is answered as a cut is: the resolver below is what lands it, once it is built.
   hit: (payload) => landHit(payload),
+  // The wind of its swing — its "sing" — goes into the same field the hero's cuts do: the Creep says where
+  // and how wide, the grass answers (combat/creepWind.js decides the two beats off its clip).
+  gust: (wind) => grass.gust(wind),
 });
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);
