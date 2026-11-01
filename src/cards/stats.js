@@ -15,28 +15,37 @@
 const MIN_PACE = 0.2;
 const MIN_STAM = 25;
 
+// A number, or the fallback. `Math.max(1, NaN)` is NaN, not 1, so every clamp below runs through this first:
+// one bad figure in a card set used to reach the hero's pace and put the whole body at a NaN position — the
+// character and the grass around it vanished, with nothing in the console. A missing or broken figure now
+// counts as its floor and the room keeps playing.
+const finite = (value, fallback = 0) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+};
+
 // The line a single card contributes, in the base's units. `spd` becomes `pace` here (percent points), so the
 // three lines can be added up without a special case in the middle of the sum.
 export function contribution(card) {
   const mods = card && !card.base ? card.mods ?? {} : {};
   return {
-    hp: Number(mods.hp ?? 0),
-    atk: Number(mods.atk ?? 0),
-    pace: Number(mods.spd ?? 0),
-    def: Number(mods.def ?? 0),
-    armor: Number(mods.armor ?? 0),
-    stam: Number(mods.stam ?? 0),
+    hp: finite(mods.hp, 0),
+    atk: finite(mods.atk, 0),
+    pace: finite(mods.spd, 0),
+    def: finite(mods.def, 0),
+    armor: finite(mods.armor, 0),
+    stam: finite(mods.stam, 0),
   };
 }
 
 export function deriveLine(base, cards = []) {
   const from = {
-    hp: Number(base?.stats?.hp ?? 1),
-    atk: Number(base?.stats?.atk ?? 1),
-    speed: Number(base?.stats?.speed ?? 1),
-    def: Number(base?.stats?.def ?? 0),
-    armor: Number(base?.stats?.armor ?? 0),
-    stam: Number(base?.stats?.stam ?? 100),
+    hp: finite(base?.stats?.hp, 1),
+    atk: finite(base?.stats?.atk, 1),
+    speed: finite(base?.stats?.speed, 1),
+    def: finite(base?.stats?.def, 0),
+    armor: finite(base?.stats?.armor, 0),
+    stam: finite(base?.stats?.stam, 100),
   };
   const add = { hp: 0, atk: 0, pace: 0, def: 0, armor: 0, stam: 0 };
   for (const card of cards) {
@@ -73,11 +82,11 @@ export function deriveStats(base, cards = []) {
 // What a blow actually takes: the body's guard takes `def` off it first, and never less than one point gets
 // through, so a heavy enough guard cannot make a body untouchable.
 export function takeDamage(amount, stats) {
-  return Math.max(1, Math.round(Number(amount ?? 0) - Number(stats?.def ?? 0)));
+  return Math.max(1, Math.round(finite(amount, 0) - finite(stats?.def, 0)));
 }
 
 // What a cut deals with this body behind it: the moves are authored at CARD_ATK_UNITS, and the base card's own
 // `atk` is that same scale, so the hand multiplies each move by `atk / CARD_ATK_UNITS`.
 export function attackScale(stats) {
-  return Math.max(0.1, Number(stats?.atk ?? 10) / 10);
+  return Math.max(0.1, finite(stats?.atk, 10) / 10);
 }

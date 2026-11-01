@@ -23,8 +23,15 @@ export const MOD_STATS = ['hp', 'atk', 'spd', 'def', 'armor', 'stam'];
 const FLOOR = { hp: 1, atk: 1, speed: 0.2, def: 0, armor: 0, stam: 25 };
 
 // How many decimals each stat is kept to, so a file written with 10.329999 does not read back that way.
-const ROUND = { hp: 0, atk: 2, speed: 4, def: 2, armor: 0, stam: 0 };
-const round = (key, value) => Math.round(value * 10 ** ROUND[key]) / 10 ** ROUND[key];
+// Every key a card or a base can be written in must be here: a missing one used to make `10 ** undefined` NaN,
+// and one `spd` card then turned the whole body's speed into NaN (the character and the grass disappeared).
+// A key with no entry is kept as it is rather than rounded into a number that is not one.
+const ROUND = { hp: 0, atk: 2, spd: 4, speed: 4, def: 2, armor: 0, stam: 0 };
+const round = (key, value) => {
+  const places = ROUND[key];
+  if (!Number.isFinite(places) || !Number.isFinite(value)) return value;
+  return Math.round(value * 10 ** places) / 10 ** places;
+};
 
 const textOf = (value, fallback = '') => (typeof value === 'string' ? value.trim() : fallback);
 const idOf = (value) => {
@@ -165,7 +172,12 @@ export function readShelf(raw = {}) {
         fix(`card ${id}`, `mod ${key} is not a number, dropped`);
         continue;
       }
-      if (given) mods[key] = round(key, given);
+      const kept = round(key, given);
+      if (!Number.isFinite(kept)) {
+        fix(`card ${id}`, `mod ${key} could not be read as a number, dropped`);
+        continue;
+      }
+      if (kept) mods[key] = kept;
     }
     // Anything else on the entry rides along untouched: that is where a card's hooks live (`onDraw`, `vfx`
     // and the like), which the VFX and particle systems will read, and an unknown one costs nothing.

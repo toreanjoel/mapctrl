@@ -453,6 +453,13 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     const def = runner.def;
     const allows = (kind) => !def || runner.canCancel(kind);
     const rollCuts = CFG.combat.rollCancels !== false;
+    // A broken guard takes the dodge with it: while the arms are down after a break, a press of roll is lost
+    // rather than held over, so it cannot come out the instant the lock lifts as if nothing had happened. A
+    // cut is still allowed — an empty pool costs the blade, not the feet (see spendForMove).
+    if (guardLock > 0 && input.take('dash')) {
+      state.rollsRefused = (state.rollsRefused ?? 0) + 1;
+      return;
+    }
     if (state.cooldowns.roll <= 0 && stun <= 0 && (rollCuts || allows('roll')) && input.take('dash')) {
       queue.length = 0;
       stringWanted = false;
