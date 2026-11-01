@@ -107,9 +107,12 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     return card;
   }
 
-  // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard.
-  function hurt(amount) {
+  // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard. A blow
+  // the guard stopped (`blocked`) never reaches the pools at all: takeDamage's floor of one point is there so
+  // a heavy guard cannot make a body untouchable by real blows, and a blocked blow is not a blow that landed.
+  function hurt(amount, { blocked = false } = {}) {
     if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
+    if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true };
     const result = vitals.hurt(takeDamage(amount, stats));
     if (result.lost > 0) announce('hurt', `-${result.lost}`, result.lost);
     else if (result.absorbed > 0) announce('guard', `-${result.absorbed} armour`, result.absorbed);

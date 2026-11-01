@@ -55,7 +55,10 @@ export function createResolver({ hitstop, shake, punch, numbers, onGround = null
     punch?.zoom(Number(e.zoom ?? 0), 14);
     const slow = Array.isArray(e.slowmo) ? e.slowmo : null;
     if (feel.slowmo !== false && slow && slow[0] < 1 && slow[1] > 0) hitstop.slow(slow[0], slow[1] + stop);
-    if (combat.damageNumbers) numbers.spawn(target.position, damage, attacker.color, target.height);
+    // A blow that stopped on the guard shows no number over the body: the guard is what it cost, and a number
+    // there reads as a blow that landed (characters/hero.js answers a blocked hit with 0 damage and the pools
+    // keep what they have — game/battle.js).
+    if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height);
 
     // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
     // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow

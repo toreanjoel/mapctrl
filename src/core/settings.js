@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 23;
+export const SETTINGS_VERSION = 24;
 const MIGRATIONS = [
   {
     version: 2,
@@ -98,6 +98,9 @@ const MIGRATIONS = [
   // The Creep's swing lands on a frame of its clip rather than a share of the clip's length: the share is
   // gone (adopt() drops it) and the swing is the code's own.
   { version: 23, reset: ['creep.swing'] },
+  // The blow left the wind-up's pass for the swinging hand's pass through the front (frame 20 -> 39), so a
+  // store saved with the old frame drops the swing and takes the code's.
+  { version: 24, reset: ['creep.swing'] },
 ];
 
 function forget(saved, path) {

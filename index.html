@@ -1264,14 +1264,18 @@ const CFG = {
       clipWeight: 0.9,
       ticks: { flinch: 14, stagger: 28, launch: 40 },
     },
-    // Its swing lands on the frame of its attack clip the hand comes round on, not on a share of the clip's
-    // length: frame 20 of 75 at 30 fps, the frame the hand passes the body's centre line with 3.1 m of reach
-    // in front of it — read off assets/creep/anims/attack.fbx by .nullrouter/tools/creep-swing-frame.mjs,
-    // which prints that frame for whichever clip is in place. `clipSeconds` is the length that frame was
-    // measured on, so a clip swapped in for a different length keeps the blow at the same point of the swing.
-    // `arc` is how wide the swing covers at that frame (degrees, the same measure a move's hitbox uses), out
-    // to `reach` above.
-    swing: { contactFrame: 20, clipFps: 30, clipSeconds: 2.5, arc: 140 },
+    // Its swing lands on the frame of its attack clip the swinging hand comes round on, not on a share of the
+    // clip's length. The clip winds the body up and then spins: in the wind-up the RIGHT hand is carried out
+    // across the front (it passes straight ahead at frame 19.75, 2.96 m up, and again at 32.36), while the
+    // LEFT hand is drawn back behind the body — and the blow is that drawn-back hand coming round through the
+    // front at frame 39.03: 3.38 m out, 2.4 m up, 745° a second round the body. `hand` names which one, so a
+    // check can prove the shipped frame is that hand's pass and not the wind-up's.
+    // All of it read off assets/creep/anims/attack.fbx by .nullrouter/tools/creep-swing-frame.mjs, which
+    // prints every pass through straight ahead for whichever clip is in place. `clipSeconds` is the length
+    // that frame was measured on, so a clip swapped in for a different length keeps the blow at the same point
+    // of the swing. `arc` is how wide the swing covers at that frame (degrees, the same measure a move's
+    // hitbox uses), out to `reach` above.
+    swing: { contactFrame: 39, hand: 'left', clipFps: 30, clipSeconds: 2.5, arc: 140 },
     // The colour its blows' damage numbers come up in.
     color: '#C2456A',
     body: { radius: 2.0, push: 1.5 },
@@ -14741,10 +14745,13 @@ function hitsBox(origin, facing, box, target) {
 // The Creep's swing, in time and in space: the frame of its attack clip the blow connects on, when the game
 // has to land the hit to be on that frame, and the overlap it tests at that moment.
 //
-// The frame is not a share of the clip: it is read off the clip itself — the frame the hand passes the body's
-// centre line at the end of its reach — and .nullrouter/tools/creep-swing-frame.mjs prints that for whichever
-// attack.fbx is in place. `clipSeconds` is the length of the clip it was measured on; a clip swapped in for a
-// different length keeps the contact at the same point of the swing rather than the same second.
+// The frame is not a share of the clip: it is read off the clip itself — the frame the SWINGING hand comes
+// round through the body's centre line — and .nullrouter/tools/creep-swing-frame.mjs prints every pass through
+// the front for whichever attack.fbx is in place. The clip carries one hand out across the front while the
+// other is drawn back behind it, and the blow is the drawn-back hand coming round: `swing.hand` names it, so
+// the wind-up's pass (a second earlier) is never mistaken for it. `clipSeconds` is the length of the clip it
+// was measured on; a clip swapped in for a different length keeps the contact at the same point of the swing
+// rather than the same second.
 //
 // Nothing here draws or holds state, so a check can run it without a page.
 
@@ -15199,7 +15206,10 @@ function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
     punch?.zoom(Number(e.zoom ?? 0), 14);
     const slow = Array.isArray(e.slowmo) ? e.slowmo : null;
     if (feel.slowmo !== false && slow && slow[0] < 1 && slow[1] > 0) hitstop.slow(slow[0], slow[1] + stop);
-    if (combat.damageNumbers) numbers.spawn(target.position, damage, attacker.color, target.height);
+    // A blow that stopped on the guard shows no number over the body: the guard is what it cost, and a number
+    // there reads as a blow that landed (characters/hero.js answers a blocked hit with 0 damage and the pools
+    // keep what they have — game/battle.js).
+    if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height);
 
     // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
     // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow
@@ -21044,7 +21054,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-const SETTINGS_VERSION = 23;
+const SETTINGS_VERSION = 24;
 const MIGRATIONS = [
   {
     version: 2,
@@ -21126,6 +21136,9 @@ const MIGRATIONS = [
   // The Creep's swing lands on a frame of its clip rather than a share of the clip's length: the share is
   // gone (adopt() drops it) and the swing is the code's own.
   { version: 23, reset: ['creep.swing'] },
+  // The blow left the wind-up's pass for the swinging hand's pass through the front (frame 20 -> 39), so a
+  // store saved with the old frame drops the swing and takes the code's.
+  { version: 24, reset: ['creep.swing'] },
 ];
 
 function forget(saved, path) {
@@ -21902,7 +21915,7 @@ function createFeelLab({ panel, players, notify = () => {} }) {
   panel.group('Feel · Creep swing', { top: true }).add(
     slider({ label: 'Swing lands at (frame)', path: 'creep.swing.contactFrame', min: 1, max: 90, step: 1, decimals: 0 }),
     slider({ label: 'Swing arc (deg)', path: 'creep.swing.arc', min: 40, max: 360, step: 5, decimals: 0 }),
-    note('The frame of the swing\'s clip the blow connects on, not a share of its length: the hit comes on the first tick the clip\'s playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints where the hand is out on the clip in place.'),
+    note('The frame the SWINGING hand comes round on, not a share of the clip and not the wind-up\'s pass: the clip carries one hand out across the front while the other is drawn back, and the blow is the drawn-back hand coming through (frame 39 of 75, the left hand). The hit comes on the first tick the playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints every pass through the front on the clip in place.'),
   );
 
   // ---- Moves -------------------------------------------------------------------------------------------------
@@ -23764,9 +23777,12 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     return card;
   }
 
-  // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard.
-  function hurt(amount) {
+  // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard. A blow
+  // the guard stopped (`blocked`) never reaches the pools at all: takeDamage's floor of one point is there so
+  // a heavy guard cannot make a body untouchable by real blows, and a blocked blow is not a blow that landed.
+  function hurt(amount, { blocked = false } = {}) {
     if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
+    if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true };
     const result = vitals.hurt(takeDamage(amount, stats));
     if (result.lost > 0) announce('hurt', `-${result.lost}`, result.lost);
     else if (result.absorbed > 0) announce('guard', `-${result.absorbed} armour`, result.absorbed);
@@ -24851,7 +24867,7 @@ const players = CFG.players.map((entry, index) => {
     onHit: landHit,
     onGround: (impact) => groundForce.at(impact),
     // A blow that got past the guard comes off the pools (game/battle.js), which answer with DEF and armour.
-    onHurt: (hurt) => battle?.hurt(hurt.damage),
+    onHurt: (hurt) => battle?.hurt(hurt.damage, { blocked: hurt.blocked === true }),
     mods: heroMods,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;

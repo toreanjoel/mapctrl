@@ -1,10 +1,13 @@
 // The Creep's swing, in time and in space: the frame of its attack clip the blow connects on, when the game
 // has to land the hit to be on that frame, and the overlap it tests at that moment.
 //
-// The frame is not a share of the clip: it is read off the clip itself — the frame the hand passes the body's
-// centre line at the end of its reach — and .nullrouter/tools/creep-swing-frame.mjs prints that for whichever
-// attack.fbx is in place. `clipSeconds` is the length of the clip it was measured on; a clip swapped in for a
-// different length keeps the contact at the same point of the swing rather than the same second.
+// The frame is not a share of the clip: it is read off the clip itself — the frame the SWINGING hand comes
+// round through the body's centre line — and .nullrouter/tools/creep-swing-frame.mjs prints every pass through
+// the front for whichever attack.fbx is in place. The clip carries one hand out across the front while the
+// other is drawn back behind it, and the blow is the drawn-back hand coming round: `swing.hand` names it, so
+// the wind-up's pass (a second earlier) is never mistaken for it. `clipSeconds` is the length of the clip it
+// was measured on; a clip swapped in for a different length keeps the contact at the same point of the swing
+// rather than the same second.
 //
 // Nothing here draws or holds state, so a check can run it without a page.
 

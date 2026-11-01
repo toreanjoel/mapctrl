@@ -460,14 +460,18 @@ export const CFG = {
       clipWeight: 0.9,
       ticks: { flinch: 14, stagger: 28, launch: 40 },
     },
-    // Its swing lands on the frame of its attack clip the hand comes round on, not on a share of the clip's
-    // length: frame 20 of 75 at 30 fps, the frame the hand passes the body's centre line with 3.1 m of reach
-    // in front of it — read off assets/creep/anims/attack.fbx by .nullrouter/tools/creep-swing-frame.mjs,
-    // which prints that frame for whichever clip is in place. `clipSeconds` is the length that frame was
-    // measured on, so a clip swapped in for a different length keeps the blow at the same point of the swing.
-    // `arc` is how wide the swing covers at that frame (degrees, the same measure a move's hitbox uses), out
-    // to `reach` above.
-    swing: { contactFrame: 20, clipFps: 30, clipSeconds: 2.5, arc: 140 },
+    // Its swing lands on the frame of its attack clip the swinging hand comes round on, not on a share of the
+    // clip's length. The clip winds the body up and then spins: in the wind-up the RIGHT hand is carried out
+    // across the front (it passes straight ahead at frame 19.75, 2.96 m up, and again at 32.36), while the
+    // LEFT hand is drawn back behind the body — and the blow is that drawn-back hand coming round through the
+    // front at frame 39.03: 3.38 m out, 2.4 m up, 745° a second round the body. `hand` names which one, so a
+    // check can prove the shipped frame is that hand's pass and not the wind-up's.
+    // All of it read off assets/creep/anims/attack.fbx by .nullrouter/tools/creep-swing-frame.mjs, which
+    // prints every pass through straight ahead for whichever clip is in place. `clipSeconds` is the length
+    // that frame was measured on, so a clip swapped in for a different length keeps the blow at the same point
+    // of the swing. `arc` is how wide the swing covers at that frame (degrees, the same measure a move's
+    // hitbox uses), out to `reach` above.
+    swing: { contactFrame: 39, hand: 'left', clipFps: 30, clipSeconds: 2.5, arc: 140 },
     // The colour its blows' damage numbers come up in.
     color: '#C2456A',
     body: { radius: 2.0, push: 1.5 },

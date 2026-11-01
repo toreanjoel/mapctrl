@@ -299,7 +299,7 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
   panel.group('Feel · Creep swing', { top: true }).add(
     slider({ label: 'Swing lands at (frame)', path: 'creep.swing.contactFrame', min: 1, max: 90, step: 1, decimals: 0 }),
     slider({ label: 'Swing arc (deg)', path: 'creep.swing.arc', min: 40, max: 360, step: 5, decimals: 0 }),
-    note('The frame of the swing\'s clip the blow connects on, not a share of its length: the hit comes on the first tick the clip\'s playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints where the hand is out on the clip in place.'),
+    note('The frame the SWINGING hand comes round on, not a share of the clip and not the wind-up\'s pass: the clip carries one hand out across the front while the other is drawn back, and the blow is the drawn-back hand coming through (frame 39 of 75, the left hand). The hit comes on the first tick the playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints every pass through the front on the clip in place.'),
   );
 
   // ---- Moves -------------------------------------------------------------------------------------------------

@@ -724,7 +724,8 @@
       }
     },
     "swing": {
-      "contactFrame": 20,
+      "contactFrame": 39,
+      "hand": "left",
       "clipFps": 30,
       "clipSeconds": 2.5,
       "arc": 140
