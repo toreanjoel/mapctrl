@@ -157,6 +157,16 @@ let downFor = 0;
 const heroMods = {
   attack: () => battle?.attackScale() ?? 1,
   pace: () => battle?.paceScale() ?? 1,
+  // What the attached cards make of the body's crit (cards/stats.js): the resolver rolls it on every cut that
+  // lands, and the attack speed shortens the wait between cuts (characters/hero.js).
+  crit: () => battle?.stats ?? null,
+  attackSpeed: () => Number(battle?.stats?.as ?? 1),
+  // The roll's cooldown, as a share of the body's own: cards shorten or lengthen it (cards/stats.js `dodge`).
+  dodge: () => {
+    const line = battle?.line;
+    if (!line?.from?.dodge) return 1;
+    return Number(line.total.dodge ?? line.from.dodge) / line.from.dodge;
+  },
 };
 
 const players = CFG.players.map((entry, index) => {
@@ -304,7 +314,9 @@ const shrineMenu = createShrineMenu({
   onBegin: ({ base, cardIds }) => {
     const cards = cardIds.map((id) => cardById(id)).filter(Boolean);
     lastDeck = { base, cardIds: cardIds.slice() };
-    battle.arm({ base: cardById(base.id), cards });
+    // One body, and no classes: whatever the screen hands back, the line the fight builds on is the character's
+    // own, so a stale deck cannot carry an old body's stats in with it.
+    battle.arm({ base: cardById(base?.id ?? '') ?? startDeck().base, cards });
     cardHud.reset();
     // The clock does not start here. It starts when something comes for the hero: until then the hand is the
     // base card alone, and the deck waits face down.

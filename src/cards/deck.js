@@ -42,7 +42,7 @@ export function drawCards(pool = [], count = 0, seed = 1) {
   return size ? shuffled(pool, seed).slice(0, size) : [];
 }
 
-export function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
+export function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
   if (!base) throw new Error('createDeck needs a base card');
   let uid = 0;
   const stamp = (card) => {
@@ -55,7 +55,9 @@ export function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, d
   const baseCard = stamp({ ...base, base: true });
   const hand = [baseCard];
   const pile = shuffled(cards, seed).map(stamp);
-  const capacity = 1 + Math.max(0, Math.floor(handSize));
+  // The slots are the whole hand, the body's own card included (cards/slots.js): four slots carry the body and
+  // three attached cards. `handSize` is only read when no slot count is given.
+  const capacity = Math.max(1, Math.floor(Number(slots ?? (1 + Math.max(0, Math.floor(Number(handSize) || 0))))));
   let active = false;
   let clock = 0;
   let drawn = 0;

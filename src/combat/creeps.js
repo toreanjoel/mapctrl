@@ -97,6 +97,7 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
       maxHealth: line.maxHealth,
       health: line.maxHealth,
       def: line.def,
+      dr: line.dr ?? 0,
       armor: line.armor,
       damage: line.damage,
       speed: line.speed,
@@ -127,9 +128,10 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
       takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10 }) {
         if (!creep.alive) return { killed: false };
         const react = CFG.creep.react ?? {};
-        // The line's guard first: def is taken off the cut, then the armor pool soaks what is left, and only
-        // then does health move. Armour is spent, so a deck built on it survives a while and then stops.
-        let dealt = takeDamage(damage, { def: creep.def });
+        // The line's guard first: damage reduction (a share, from the cards it carries) takes its part, `def` is
+        // taken off what is left, then the armor pool soaks the rest, and only then does health move. Armour is
+        // spent, so a deck built on it survives a while and then stops.
+        let dealt = takeDamage(damage, { def: creep.def, dr: creep.dr });
         if (creep.armor > 0) {
           const soaked = Math.min(creep.armor, dealt);
           creep.armor -= soaked;

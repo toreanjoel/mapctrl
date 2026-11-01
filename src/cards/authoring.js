@@ -12,21 +12,24 @@
 // something to experiment with, and one typo must not stop the room from opening.
 
 // The code's own shelf: the fallback for anything the settings do not say, and the seed of an export.
-import { DEFAULT_BASES, DEFAULT_POOL, DEFAULT_SUITS } from './pool.js';
+import { DEFAULT_BASES, DEFAULT_POOL, DEFAULT_STATUSES, DEFAULT_SUITS } from './starter.js';
 
-// The stats a base card is written in (cards/stats.js reads exactly these) and the mods a pool card may add.
-export const BASE_STATS = ['hp', 'atk', 'speed', 'def', 'armor', 'stam'];
-export const MOD_STATS = ['hp', 'atk', 'spd', 'def', 'armor', 'stam'];
+// The stats a body is written in (cards/stats.js reads exactly these) and the mods a card may add. A card's mods
+// are percent points except `dr`, `crit`, `critDmg` and the two flat ones, `def` and `armor`.
+export const BASE_STATS = ['hp', 'atk', 'as', 'speed', 'dr', 'crit', 'critDmg', 'dodge', 'stam', 'def', 'armor'];
+export const MOD_STATS = ['hp', 'atk', 'as', 'spd', 'dr', 'crit', 'critDmg', 'dodge', 'def', 'armor', 'stam'];
 
-// Below these a base cannot be played: a body with no health, no cut, no pace, or a guard that breaks on its
-// first block. The same floors cards/stats.js clamps the totals to.
-const FLOOR = { hp: 1, atk: 1, speed: 0.2, def: 0, armor: 0, stam: 25 };
+// Below these a body cannot be played: no health, no cut, no pace, a roll with no cooldown left, a guard that
+// breaks on its first block. The same floors cards/stats.js clamps the totals to.
+const FLOOR = { hp: 1, atk: 1, as: 0.1, speed: 0.1, dr: 0, crit: 0, critDmg: 100, dodge: 0.05, stam: 25, def: 0, armor: 0 };
 
 // How many decimals each stat is kept to, so a file written with 10.329999 does not read back that way.
-// Every key a card or a base can be written in must be here: a missing one used to make `10 ** undefined` NaN,
+// Every key a card or a body can be written in must be here: a missing one used to make `10 ** undefined` NaN,
 // and one `spd` card then turned the whole body's speed into NaN (the character and the grass disappeared).
 // A key with no entry is kept as it is rather than rounded into a number that is not one.
-const ROUND = { hp: 0, atk: 2, spd: 4, speed: 4, def: 2, armor: 0, stam: 0 };
+const ROUND = {
+  hp: 0, atk: 2, as: 3, spd: 4, speed: 4, dr: 1, crit: 1, critDmg: 1, dodge: 3, def: 2, armor: 0, stam: 0,
+};
 const round = (key, value) => {
   const places = ROUND[key];
   if (!Number.isFinite(places) || !Number.isFinite(value)) return value;
@@ -74,11 +77,14 @@ export function readShelf(raw = {}) {
       suits[key] = { name, colour: colour || suits[key]?.colour || DEFAULT_SUITS.ash.colour };
     }
   }
-  const suitOf = (id, value) => {
+  const suitOf = (id, value, kind) => {
     const suit = textOf(value);
+    // A card written with only a `kind` is in that family; one with neither falls to the plain stat cards.
+    const fallback = suits[kind] ? kind : 'stat';
+    if (!suit) return fallback;
     if (suits[suit]) return suit;
-    fix(`card ${id}`, `suit ${suit || '(none)'} is not a suit, took ash`);
-    return 'ash';
+    fix(`card ${id}`, `suit ${suit} is not a suit, took ${fallback}`);
+    return fallback;
   };
 
   // ---- the base cards ----------------------------------------------------------------------------
@@ -126,7 +132,7 @@ export function readShelf(raw = {}) {
     bases.push({
       id,
       name: textOf(entry.name, id),
-      suit: suitOf(id, entry.suit),
+      suit: suitOf(id, entry.suit, 'stat'),
       text: textOf(entry.text),
       stats,
     });
@@ -179,20 +185,52 @@ export function readShelf(raw = {}) {
       }
       if (kept) mods[key] = kept;
     }
-    // Anything else on the entry rides along untouched: that is where a card's hooks live (`onDraw`, `vfx`
-    // and the like), which the VFX and particle systems will read, and an unknown one costs nothing.
+    // Anything else on the entry rides along untouched: that is where a card's hooks live (`aura`, `passives`,
+    // `vfx`, `limits` and the like), which the VFX and particle systems will read, and an unknown one costs
+    // nothing. Three of them are checked, because the rest of the game reads them by name.
     const extra = {};
     for (const [key, value] of Object.entries(entry)) {
-      if (['id', 'name', 'suit', 'text', 'mods'].includes(key)) continue;
+      if (['id', 'name', 'suit', 'text', 'mods', 'kind', 'hex', 'status'].includes(key)) continue;
       extra[key] = value;
     }
+    const kindOf = (given) => {
+      const kind = textOf(given).toLowerCase();
+      if (['stat', 'effect', 'element'].includes(kind)) return kind;
+      if (kind) fix(`card ${id}`, `kind ${kind} is not stat, effect or element, took ${textOf(entry.suit) || 'stat'}`);
+      return suits[textOf(entry.suit)] ? textOf(entry.suit) : 'stat';
+    };
+    const kind = kindOf(entry.kind);
+    const suit = suitOf(id, entry.suit, kind);
+    const colour = textOf(entry.hex);
+    let hex = colour;
+    if (!colour) {
+      hex = suits[suit]?.colour ?? '#9aa3ad';
+      fix(`card ${id}`, `has no colour, took its family's ${hex}`);
+    } else if (!/^#?[0-9a-fA-F]{6}$/.test(colour)) {
+      hex = suits[suit]?.colour ?? '#9aa3ad';
+      fix(`card ${id}`, `colour ${colour} is not a hex colour, took its family's ${hex}`);
+    }
+    if (!hex.startsWith('#')) hex = `#${hex}`;
+    const statuses = Object.keys({ ...DEFAULT_STATUSES, ...(block.statuses ?? {}) });
+    let status = textOf(entry.status);
+    if (status && !statuses.includes(status)) {
+      fix(`card ${id}`, `status ${status} is not one of ${statuses.join(', ')}, dropped`);
+      status = '';
+    }
+    const passives = Array.isArray(entry.passives)
+      ? entry.passives.map((name) => textOf(name)).filter(Boolean)
+      : [];
     poolIds.add(id);
     pool.push({
       id,
       name: textOf(entry.name, id),
-      suit: suitOf(id, entry.suit),
+      kind,
+      suit,
+      hex,
       text: textOf(entry.text),
       mods,
+      ...(status ? { status } : {}),
+      ...(passives.length ? { passives } : {}),
       ...extra,
     });
   });

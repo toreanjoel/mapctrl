@@ -6,26 +6,32 @@
 // place to keep a card set; the panel's job is to show what was read and what was wrong with it. Reload after
 // changing the file — the shelf is read once, at boot.
 
-import { BASE_CARDS, POOL, START, SUITS, shelfProblems } from '../cards/shelf.js';
+import { BASE_CARDS, POOL, START, SUITS, colourOfCards, shelfProblems } from '../cards/shelf.js';
 import { STAT_ROWS } from '../cards/labels.js';
 import { heading, note } from './fields.js';
 
-// One base card as a row: its name, then every stat it is played with.
+// A colour and its accent as a short tag, so a card list can be read at a glance in the panel.
+const colours = (hex) => `${hex}`;
+
+// The one body's stat line as a row: its name, its colour, then every stat it is played with.
 export function baseRow(base) {
   const stat = (key) => {
     const value = Number(base.stats?.[key] ?? 0);
     return key === 'speed' ? `${Math.round(value * 100)}%` : `${Math.round(value * 10) / 10}`;
   };
-  return `${base.name} · ${STAT_ROWS.map((row) => `${stat(row.key)} ${row.name}`).join(' · ')}`;
+  const colour = colourOfCards([]).primary;
+  return `${base.name} · ${colours(colour)} ${STAT_ROWS.map((row) => `${stat(row.key)} ${row.name}`).join(' · ')}`;
 }
 
 // Everything the group prints, as text, so a check can read it without a browser.
 export function cardShelfLines() {
   const start = START;
+  const byKind = (kind) => POOL.filter((card) => card.kind === kind).length;
   const lines = [
-    `${BASE_CARDS.length} bodies · ${POOL.length} cards · ${Object.keys(SUITS).length} suits`,
+    `${BASE_CARDS.length} body · ${POOL.length} cards · ${byKind('stat')} stat, ${byKind('effect')} effect, ${byKind('element')} element`,
     ...BASE_CARDS.map(baseRow),
-    `start deck · ${start.base} · ${start.cards.length} cards`,
+    `start deck · ${start.cards.length} cards · no cards worn reads ${colourOfCards([]).primary}`,
+    ...POOL.map((card) => `${card.name} · ${card.hex} · ${card.aura ?? ''}${card.status ? ` · ${card.status}` : ''}${(card.passives ?? []).length ? ` · ${card.passives.join('+')}` : ''}`),
   ];
   const problems = shelfProblems();
   for (const problem of problems.slice(0, 6)) lines.push(`${problem.level === 'skip' ? 'skipped' : 'fixed'} · ${problem.where} ${problem.why}`);

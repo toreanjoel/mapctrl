@@ -12,10 +12,12 @@ export function createDamageNumbers() {
   const live = [];
   const projected = new THREE.Vector3();
 
-  function spawn(position, amount, color, height = 1.9) {
+  // `crit` (from the resolver's roll, cards/stats.js) is drawn as a bigger number in the attacker's own colour,
+  // so a crit is read at a glance without the VFX pass having landed yet.
+  function spawn(position, amount, color, height = 1.9, { crit = false } = {}) {
     const element = document.createElement('div');
-    element.className = 'dmg';
-    element.textContent = String(amount);
+    element.className = crit ? 'dmg crit' : 'dmg';
+    element.textContent = crit ? `${amount}!` : String(amount);
     element.style.color = color;
     layer.append(element);
     live.push({

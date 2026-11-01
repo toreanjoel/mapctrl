@@ -96,6 +96,12 @@
     text-shadow: 0 1px 0 #12141a, 0 0 8px rgba(0, 0, 0, 0.7);
     will-change: transform, opacity;
   }
+  /* A crit reads bigger, with a warm ring behind it: the cards' crit (cards/stats.js) at a glance. */
+  #numbers .dmg.crit {
+    font-size: 30px;
+    letter-spacing: -0.5px;
+    text-shadow: 0 1px 0 #12141a, 0 0 14px rgba(255, 214, 140, 0.85);
+  }
   #panel {
     position: fixed;
     right: 12px;
@@ -889,113 +895,243 @@ import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-// src/cards/pool.js
-// The code's own card shelf: the four base cards a body can be built on, the thirty basic cards a deck is
-// drawn from, and the deck a run starts with, all as plain data. What actually plays is the shelf cards/shelf.js
-// reads out of the run's settings (CFG.cards), which is this same data until a file says otherwise — so this
-// file is the fallback and the seed for an export, never the thing the fight reads. Nothing here runs a game — cards/deck.js shuffles and draws the pile, cards/stats.js adds a hand up,
-// game/battle.js decides when a card comes out. This file is data, so the pool can be edited (or replaced by
-// one loaded from a file) without touching anything that plays.
+// src/cards/starter.js
+// The code's own card shelf as data: the one body every run starts as, the twenty cards of the starter pool,
+// the element effects and named passives their VFX and combat sides read, and the deck a run begins on.
 //
-// A card's `mods` are added to the base card's line, so every card carries at least one minus: the deck is a
-// shape you choose, not a ladder you climb. `spd` is in percent points (5 is five per cent faster over the
-// ground); `hp`, `atk`, `def` and `armor` are in the units of the base's own line, where `atk` 10 is the
-// damage the moves were authored at and `def` is taken off every blow that lands.
+// What actually plays is what cards/shelf.js reads out of the run's settings (CFG.cards), which is this same data
+// until a file says otherwise — so this file is the fallback and the seed for an export, never the thing the
+// fight reads. Nothing here runs a game: cards/deck.js shuffles and attaches, cards/stats.js adds a body up,
+// cards/colour.js blends the cards' colours, game/battle.js decides when a card comes out.
+
+// One body, no classes. Everything that makes a run different is the cards it is carrying: they attach
+// mid-fight, they are put back when the slots are full, and the body is whatever is attached right now.
 //
-// `suit` is the card's colour and its family on the shrine screen. `text` is what the player reads.
-// The VFX hooks (`onDraw`, `onTick`, `onDiscard`, `vfx`) are named and left empty on purpose: active cards
-// are meant to do things to the body, and that is where they will say what.
+// Every mod is a percentage of the holder's own line, so one card works the same on the player, a creep and a
+// boss: `hp`, `atk`, `as`, `spd` and `dodge` are percent points (50 is fifty per cent), while `dr` (damage
+// reduction), `crit` (chance) and `critDmg` are points of their own, since those are already percentages.
+// `dodge` is a cooldown, so a plus is a cost and a minus is a gain.
+//
+// Every card carries a deduct: nothing is a free upgrade, and the pool is a shape you choose, not a ladder you
+// climb.
 
-const CARD_ATK_UNITS = 10;
+// The points a stat is worth: one point is +10% of max HP, attack, attack speed or move speed, +5% damage
+// reduction or crit chance, +25% crit damage, or -10% dodge cooldown. A standard card is about +5 points for -2;
+// Glass Blade is the one high-risk card at +7/-4.
+const POINTS = { hp: 10, atk: 10, as: 10, spd: 10, dr: 5, crit: 5, critDmg: 25, dodge: -10 };
 
-const DEFAULT_SUITS = {
-  blade: { name: 'Blade', colour: '#c25a48' },
-  ward: { name: 'Ward', colour: '#4f7fa8' },
-  step: { name: 'Step', colour: '#7fa05a' },
-  ash: { name: 'Ash', colour: '#8a6fa8' },
+// Every run starts as this. `speed` is a multiplier on the paces the moves were authored at (5 m/s on the
+// ground), `as` is swings per second at 1, `dodge` is the roll's cooldown in seconds, `stam` the guard's pool.
+const DEFAULT_CHARACTER = {
+  id: 'vagrant',
+  name: 'The Vagrant',
+  text: 'One body, and whatever it picks up.',
+  stats: { hp: 100, atk: 10, as: 1, speed: 1, dr: 0, crit: 5, critDmg: 150, dodge: 1, stam: 100, def: 0, armor: 0 },
 };
 
-// What a body is before any card is played. `speed` is a multiplier on the vagrant's own paces, so 1 is the
-// pace the moves and the model were made at.
+// Kept as a list of one so every reader that asks for "the bases" still has an answer. There is no choice in it:
+// a settings file may write its own body stats, but there is only ever one body.
 const DEFAULT_BASES = [
-  {
-    id: 'vagrant',
-    name: 'The Vagrant',
-    suit: 'blade',
-    text: 'Even in all four. Nothing to lean on, nothing to lose.',
-    stats: { hp: 80, atk: 10, speed: 1, def: 0, armor: 0, stam: 100 },
-  },
-  {
-    id: 'warden',
-    name: 'The Warden',
-    suit: 'ward',
-    text: 'Holds the door. Slow off the mark, hard to put down.',
-    stats: { hp: 108, atk: 8, speed: 0.92, def: 2, armor: 18, stam: 130 },
-  },
-  {
-    id: 'binder',
-    name: 'The Binder',
-    suit: 'ash',
-    text: 'Bleeds for reach. Every cut of theirs is a little further in.',
-    stats: { hp: 68, atk: 14, speed: 1.02, def: 0, armor: 4, stam: 88 },
-  },
-  {
-    id: 'reaver',
-    name: 'The Reaver',
-    suit: 'step',
-    text: 'First there, first to swing. Nothing spare anywhere else.',
-    stats: { hp: 74, atk: 11, speed: 1.12, def: 0, armor: 0, stam: 110 },
-  },
+  { ...DEFAULT_CHARACTER, suit: 'stat', stats: { ...DEFAULT_CHARACTER.stats } },
 ];
 
-// Thirty, and no two alike. Kept in one block so the shape of the pool is readable at a glance: a couple of
-// plain-plus cards to anchor it, then the trades — plate for pace, edge for blood, speed for armour.
+// The card families, which are also the pool's three groups: and the weight each carries in the build's colour,
+// so one element card beside two stat cards still reads as that element.
+const DEFAULT_SUITS = {
+  stat: { name: 'Stat', colour: '#9aa3ad', weight: 1 },
+  effect: { name: 'Effect', colour: '#c98d5a', weight: 2 },
+  element: { name: 'Element', colour: '#7fa0d8', weight: 3 },
+};
+
+// Twenty: seven stat cards, five effect cards and eight element cards. Ten of them are effect-only and carry no
+// stat boost at all. `aura` is the shape its aura takes — the shape says which card it is, and the colour always
+// comes from the body's blend, never from the card.
 const DEFAULT_POOL = [
-  { id: 'ironbark', name: 'Ironbark Plate', suit: 'ward', text: 'Bark boiled hard and strapped on.', mods: { hp: 14, spd: -3 } },
-  { id: 'giledge', name: 'Gilded Edge', suit: 'blade', text: 'A blade that costs more than the hand.', mods: { atk: 3, hp: -6 } },
-  { id: 'swiftboots', name: 'Swift Boots', suit: 'step', text: 'Light, and thin as paper.', mods: { spd: 8, def: -1 } },
-  { id: 'graveward', name: 'Grave Ward', suit: 'ash', text: 'A name cut in the plate of it.', mods: { armor: 10, atk: -2 } },
-  { id: 'longsinew', name: 'Long Sinew', suit: 'step', text: 'Stretched for the reach, and paid for.', mods: { atk: 2, spd: 3, hp: -8 } },
-  { id: 'ashbulwark', name: 'Ash Bulwark', suit: 'ward', text: 'Slab of the old wall, still smoking.', mods: { armor: 16, spd: -5 } },
-  { id: 'bleedingcut', name: 'Bleeding Cut', suit: 'blade', text: 'You open yourself to open them.', mods: { atk: 4, hp: -10 } },
-  { id: 'pilgrims', name: "Pilgrim's Rest", suit: 'ward', text: 'Sit, eat, and go on slower than you came.', mods: { hp: 12, armor: 6, atk: -3 } },
-  { id: 'hollowbones', name: 'Hollow Bones', suit: 'step', text: 'Almost nothing carrying itself.', mods: { spd: 10, hp: -12, stam: -20 } },
-  { id: 'thickskin', name: 'Thick Skin', suit: 'ward', text: 'Hide cured over a fire, and it weighs what hide weighs.', mods: { def: 2, hp: 8, spd: -3 } },
-  { id: 'whetstone', name: 'Whetstone', suit: 'blade', text: 'Sit still a while and put an edge on it. It is worth the sitting.', mods: { atk: 2, spd: -2 } },
-  { id: 'heavygrip', name: 'Heavy Grip', suit: 'blade', text: 'Both hands on it, then.', mods: { atk: 3, spd: -4 } },
-  { id: 'runnersheart', name: "Runner's Heart", suit: 'step', text: 'Beats through the plate it forgot to wear.', mods: { spd: 6, armor: -3 } },
-  { id: 'cairnmail', name: 'Cairn Mail', suit: 'ward', text: 'Every stone a name. It is very heavy.', mods: { armor: 18, hp: -10 } },
-  { id: 'secondwind', name: 'Second Wind', suit: 'ash', text: 'Breath comes back. The guard does not.', mods: { hp: 20, def: -2, stam: 30 } },
-  { id: 'frayedcharm', name: 'Frayed Charm', suit: 'ash', text: 'Something someone tied, once.', mods: { atk: 1, def: 1, spd: -4 } },
-  { id: 'rustedspite', name: 'Rusted Spite', suit: 'blade', text: 'It still cuts. It takes some of you.', mods: { atk: 5, hp: -14 } },
-  { id: 'bramblecloak', name: 'Bramble Cloak', suit: 'ward', text: 'Thorn over thorn over the arm.', mods: { armor: 12, atk: -4 } },
-  { id: 'stonefists', name: 'Stone Fists', suit: 'blade', text: 'Set your feet, and pay for it.', mods: { def: 2, atk: 2, spd: -10, stam: 20 } },
-  { id: 'emberstride', name: 'Ember Stride', suit: 'step', text: 'Burns off the harness as you go.', mods: { spd: 7, armor: -6 } },
-  { id: 'vowsilence', name: 'Vow of Silence', suit: 'ash', text: 'Nothing to say and nothing to cut.', mods: { def: 3, atk: -2 } },
-  { id: 'splitknuckle', name: 'Split Knuckle', suit: 'blade', text: 'Hit them back with it.', mods: { atk: 3, def: -1 } },
-  { id: 'lanternward', name: 'Lantern Ward', suit: 'ward', text: 'A light kept for the walking home.', mods: { armor: 9, hp: 4, spd: -2 } },
-  { id: 'raggednerve', name: 'Ragged Nerve', suit: 'step', text: 'Twitchy, and no thicker than that.', mods: { spd: 5, hp: -3 } },
-  { id: 'ossuary', name: 'Ossuary', suit: 'ward', text: 'You carry what is left of the last one.', mods: { hp: 22, spd: -6 } },
-  { id: 'tallowgrip', name: 'Tallow Grip', suit: 'ash', text: 'Wax over the fingers.', mods: { atk: 1, armor: 4, spd: -2 } },
-  { id: 'thornbite', name: 'Thornbite', suit: 'blade', text: 'The thorn goes in with it.', mods: { atk: 3, armor: 3, hp: -12 } },
-  { id: 'quietstep', name: 'Quiet Step', suit: 'step', text: 'Nothing to hear but the ground.', mods: { spd: 5, def: 1, hp: -8 } },
-  { id: 'bulwarkoath', name: 'Bulwark Oath', suit: 'ward', text: 'Sworn over a shield you cannot lift high.', mods: { armor: 8, def: 2, atk: -3 } },
-  { id: 'lastrite', name: 'Last Rite', suit: 'ash', text: 'Said over you, not by you.', mods: { hp: 10, atk: 2, armor: -4 } },
-];
+  // ---- stat cards (7) -----------------------------------------------------------------------------
+  {
+    id: 'heavyedge', name: 'Heavy Edge', kind: 'stat', hex: '#8E5B4A',
+    text: 'One long step, and everything behind it.',
+    mods: { atk: 50, as: -20 },
+    aura: 'dust-ring',
+  },
+  {
+    id: 'quickhand', name: 'Quickhand', kind: 'stat', hex: '#F2E6A0',
+    text: 'There is no weight in the way, so there is no weight behind it.',
+    mods: { as: 50, atk: -20 },
+    aura: 'arm-trail',
+  },
+  {
+    id: 'ironhide', name: 'Iron Hide', kind: 'stat', hex: '#7D8590',
+    text: 'Plated over everything soft. It does not hurry.',
+    mods: { dr: 15, hp: 20, spd: -20 },
+    aura: 'plate-hex',
+  },
+  {
+    id: 'vigor', name: 'Vigor', kind: 'stat', hex: '#6C9A6A',
+    text: 'More of you to spend. Less of it to swing.',
+    mods: { hp: 50, atk: -10, spd: -10 },
+    aura: 'heart-pulse',
+  },
+  {
+    id: 'fleetfoot', name: 'Fleetfoot', kind: 'stat', hex: '#B9A7E0',
+    text: 'Off the mark before the ground knows you were on it.',
+    mods: { spd: 20, dodge: -30, atk: -20 },
+    aura: 'ankle-wisp',
+  },
+  {
+    id: 'keeneye', name: 'Keen Eye', kind: 'stat', hex: '#E8C35A',
+    text: 'Every seam, every gap, all at once.',
+    mods: { crit: 15, critDmg: 50, dr: -10 },
+    aura: 'eye-glint',
+  },
+  {
+    id: 'glassblade', name: 'Glass Blade', kind: 'stat', hex: '#E8F4F8',
+    text: 'It is the best edge you will ever hold. Hold it briefly.',
+    mods: { atk: 60, crit: 5, hp: -40 },
+    aura: 'shard-orbit',
+  },
 
-// The deck a run starts with, if the settings file names none: twenty of the pool, in shelf order, on the
-// base card every body was balanced against. The shrine screen opens on it, so a first visit is not an empty
-// screen, and `?config=` can replace it with a deck the settings author picked.
+  // ---- effect cards (5) ---------------------------------------------------------------------------
+  {
+    id: 'momentum', name: 'Momentum', kind: 'effect', hex: '#FF9E40',
+    text: 'Keep swinging and it keeps adding up, until something lands on you.',
+    mods: { spd: 10, dr: -10 },
+    passives: ['momentum'],
+    aura: 'chevron-rings',
+  },
+  {
+    id: 'secondwind', name: 'Second Wind', kind: 'effect', hex: '#E0457B',
+    text: 'One room, one refusal.',
+    mods: { hp: -20 },
+    passives: ['secondwind'],
+    aura: 'shatter-ring',
+  },
+  {
+    id: 'thorns', name: 'Thorns', kind: 'effect', hex: '#4F7A3A',
+    text: 'Hit it and it hits back, in the same place.',
+    mods: { as: -20 },
+    passives: ['thorns'],
+    aura: 'bramble',
+  },
+  {
+    id: 'laststand', name: 'Last Stand', kind: 'effect', hex: '#B3132E',
+    text: 'The last of you is the worst of you.',
+    mods: { hp: -20 },
+    passives: ['laststand'],
+    aura: 'cracked-outline',
+  },
+  {
+    id: 'riposte', name: 'Riposte', kind: 'effect', hex: '#C0C8FF',
+    text: 'Go through it, then answer.',
+    mods: { dodge: 20 },
+    passives: ['riposte'],
+    aura: 'ghost-shape',
+  },
+
+  // ---- element cards (8) --------------------------------------------------------------------------
+  {
+    id: 'ember', name: 'Ember', kind: 'element', hex: '#FF4A1C',
+    text: 'Fire. It keeps burning after the blade is out.',
+    mods: { dr: -10 },
+    status: 'burn',
+    aura: 'rising-embers',
+  },
+  {
+    id: 'frost', name: 'Frost', kind: 'element', hex: '#9BE7FF',
+    text: 'Ice. Slower and slower, then still, then it breaks.',
+    mods: { spd: -10, as: -10 },
+    status: 'chill',
+    aura: 'cold-mist',
+  },
+  {
+    id: 'storm', name: 'Storm', kind: 'element', hex: '#4D7CFF',
+    text: 'Lightning. It does not stop at the one you hit.',
+    mods: { spd: 20, hp: -20 },
+    status: 'shock',
+    aura: 'arc-sparks',
+  },
+  {
+    id: 'venom', name: 'Venom', kind: 'element', hex: '#7CFF3A',
+    text: 'Toxin. It stacks, and the stack is the weapon.',
+    mods: { atk: -10, hp: -10 },
+    status: 'toxin',
+    aura: 'green-vapour',
+  },
+  {
+    id: 'umbra', name: 'Umbra', kind: 'element', hex: '#7A2BE2',
+    text: 'Dark. What you take, you keep a little of.',
+    mods: { hp: -20 },
+    status: 'corrupt',
+    aura: 'life-motes',
+  },
+  {
+    id: 'radiance', name: 'Radiance', kind: 'element', hex: '#FFE38A',
+    text: 'Light. Every third cut, the sky answers.',
+    mods: { as: -20 },
+    status: 'radiant',
+    aura: 'halo-sigils',
+  },
+  {
+    id: 'dune', name: 'Dune', kind: 'element', hex: '#D9A55B',
+    text: 'Sand. It strips what was holding them together.',
+    mods: { spd: -20 },
+    status: 'sunder',
+    aura: 'sand-swirl',
+  },
+  {
+    id: 'gale', name: 'Gale', kind: 'element', hex: '#5EF2C0',
+    text: 'Wind. Nothing lands where it was aimed.',
+    mods: { spd: 10, atk: -20 },
+    status: 'gust',
+    aura: 'wind-ribbons',
+  },
+// The card's family is its suit as well as its kind: one name for what it is, so the shrine's groups, the
+// family's colour and the blend's weight all read from the same field.
+].map((card) => ({ ...card, suit: card.kind }));
+
+// The element effects, as data. Nothing here plays them yet: the VFX and particle systems read this table for
+// what an effect does, how big it is and how long it lasts, and the combat side reads it when statuses land.
+const DEFAULT_STATUSES = {
+  burn: { name: 'Burn', kind: 'damage-over-time', seconds: 3, share: 30, text: 'hits deal 30% extra damage over 3 s' },
+  chill: { name: 'Chill', kind: 'slow', perStack: 5, stacks: 4, freezeSeconds: 1.5, shatterShare: 100, text: 'each hit slows 5%; 4 stacks freeze for 1.5 s, and the next hit shatters for +100%' },
+  shock: { name: 'Shock', kind: 'chain', stacks: 3, targets: 2, share: 50, text: '3 stacks discharge, chaining 50% attack to 2 nearby enemies' },
+  toxin: { name: 'Toxin', kind: 'damage-over-time', stacks: 5, sharePerSecond: 4, amplify: 15, text: 'stacks to 5, each dealing 4% attack per second; at 5 the target takes +15%' },
+  corrupt: { name: 'Corrupt', kind: 'leech', healShare: 8, text: 'heals for 8% of damage dealt' },
+  radiant: { name: 'Radiant', kind: 'burst', every: 3, share: 150, text: 'every 3rd hit on the same target calls a pillar for 150% attack' },
+  sunder: { name: 'Sunder', kind: 'strip', perHit: 5, stacks: 3, knockback: 1.4, text: "hits strip 5% of the target's DR, 3 stacks; knock back harder" },
+  gust: { name: 'Gust', kind: 'push', knockback: 1.6, radius: 3.2, push: 0.8, text: 'harder knockback; a dodge releases a gust that pushes enemies away' },
+};
+
+// The named effects an effect card carries, in the same spirit: what it does and how big.
+const DEFAULT_PASSIVES = {
+  momentum: { name: 'Momentum', window: 2, perHit: 5, maxStacks: 6, resetsOn: 'hurt', text: 'each hit within 2 s of the last adds +5% attack, up to 6 stacks; all stacks drop when you take damage' },
+  secondwind: { name: 'Second Wind', reviveShare: 30, invulnerable: 1, per: 'room', text: 'once per room a lethal hit revives you at 30% health with 1 s of invulnerability' },
+  thorns: { name: 'Thorns', reflect: 30, kind: 'melee', text: 'reflects 30% of melee damage taken back to the attacker' },
+  laststand: { name: 'Last Stand', below: 30, atk: 40, as: 30, text: 'below 30% health: +40% attack and +30% attack speed' },
+  riposte: { name: 'Riposte', crit: 100, share: 50, on: 'dodge', text: 'dodging through an attack makes your next hit a guaranteed crit with +50% damage' },
+};
+
+// Which tier of foe may carry which card. Everything not named here works on any tier; these are the ones the
+// author's sheet restricts, because on a basic creep they read as unfair.
+const DEFAULT_LIMITS = {
+  riposte: ['boss'],
+  secondwind: ['elite', 'boss'],
+  thorns: ['elite', 'boss'],
+  umbra: ['elite', 'boss'],
+  laststand: ['boss'],
+};
+
+// The deck a run starts with, if the settings file names none: every card in the pool, in shelf order. The
+// shrine screen opens on it, so a first visit is not an empty screen, and `?config=` can replace it.
 const DEFAULT_START = {
-  base: 'vagrant',
-  cards: DEFAULT_POOL.slice(0, 20).map((card) => card.id),
+  cards: DEFAULT_POOL.map((card) => card.id),
 };
 
 // src/config.js
 // Every tunable and every locked color for the test scene, taken from SPEC.md.
 
-// The card set ships as data (cards/pool.js) and lives here, in the settings, so it is in every export: the
-// four bodies, the pool a deck is drawn from, the suits they belong to, and the deck a run starts with.
+// The card set ships as data (cards/starter.js) and lives here, in the settings, so it is in every export: the
+// one body, the pool a deck is drawn from, the suits they belong to, and the deck a run starts with.
 
 // One literal behind both the palette and the live value, so the outline colour has one source.
 const OUTLINE_COLOR = '#12141A';
@@ -1519,8 +1655,12 @@ const CFG = {
         color: '#C2456A',
         scale: 3.0,
         radius: 0.9,
+        // The tier is what stops an enemy scaling: a basic creep never gets a card, a card creep carries one or
+        // two, an elite two or three, and a boss plays by the player's rules (cards/slots.js). `slots` on a type
+        // wins over its tier's own, and `limits` in CFG.cards keeps the unfair cards off the small tiers.
+        tier: 'basic',
         deckSize: 0,
-        base: { hp: 120, atk: 11, speed: 2.2, def: 0, armor: 0, stam: 100 },
+        base: { hp: 120, atk: 11, speed: 2.2, def: 0, armor: 0, dr: 0, stam: 100 },
       },
       // Not placed yet: the line it would fight on is read by .nullrouter/tools/enemy-deck-check.mjs, and a
       // spot with `type: 'brute'` puts one in the room.
@@ -1530,9 +1670,11 @@ const CFG = {
         color: '#7E3350',
         scale: 3.6,
         radius: 1.4,
+        tier: 'boss',
+        slots: 4,
         deckSize: 4,
         boss: true,
-        base: { hp: 220, atk: 16, speed: 1.8, def: 2, armor: 40, stam: 140 },
+        base: { hp: 220, atk: 16, speed: 1.8, def: 2, armor: 40, dr: 0, stam: 140 },
       },
     },
   },
@@ -1636,6 +1778,20 @@ const CFG = {
     bases: DEFAULT_BASES,
     pool: DEFAULT_POOL,
     start: DEFAULT_START,
+    // The element effects and the effect cards' named passives, as data: what each does and how big, for the
+    // combat side when a status lands and for the VFX and particle systems (goals 15 and 16) when it is drawn.
+    statuses: DEFAULT_STATUSES,
+    passives: DEFAULT_PASSIVES,
+    // Which tier of foe may carry which card. Anything not named here works on any tier.
+    limits: DEFAULT_LIMITS,
+    // The bodies' slots. The player's hand is these slots; a foe's is its type's `slots`.
+    slots: 4,
+    // The build's colour (cards/colour.js): each kind's weight in the blend, the colour of a body carrying no
+    // cards, and how long the shift takes when a card is attached or put back.
+    colour: { weights: { element: 3, effect: 2, stat: 1 }, none: '#d8dee6', fadeSeconds: 0.4 },
+    // The floors a stack of deducts cannot go under, and the one cap: damage reduction tops out here however
+    // many cards push it.
+    rules: { floorShare: 0.25, drCap: 60, critCap: 100, minDodge: 0.4, minCritDamage: 100 },
   },
 
   // The shrine the deck is built at (world/hub/altar.js): the summit's own robed figure, grown to eleven
@@ -15367,22 +15523,24 @@ function fallWind(fall = {}) {
 }
 
 // src/cards/stats.js
-// Adding a hand up: what the body becomes with the cards that are in it.
+// Adding a set of attached cards up: what the body becomes while they are on it.
 //
-// Three lines, and only three: `from` is the base card's own line, `add` is what the cards in the hand put on
-// it, and `total` is what the body has right now — the one line the fight reads (game/battle.js hands it to
-// the pools, the hero's pace and the resolver's damage). Keeping them apart is what lets a card be printed as
-// "+12 HP → 100" instead of a number the player has to add up themselves.
+// Three lines, and only three: `from` is the body's own line, `add` is what the attached cards put on it, and
+// `total` is what the body has right now — the one line the fight reads (game/battle.js hands it to the pools,
+// the hero's pace, the resolver's damage and the crit roll). Keeping them apart is what lets a card be printed
+// as "+50% ATK → 15" instead of a number the player has to add up themselves.
 //
-// The cards are added in the units the base is written in: `hp`, `atk`, `armor`, `def` and `stam` are
-// absolute, `spd` is percent points on the base's paces (5 is five per cent faster). Two things are clamped
-// rather than allowed to run away: a body never comes out with less than one point of health and never with
-// less than a fifth of its pace, so a deck built badly is weak, not unplayable. Armour is a pool, so it cannot
-// go below none. `stam` is the guard's pool (game/vitals.js), and it keeps a floor too: a deck cannot leave a
-// body with a guard that breaks on the first blow, because then the guard would not exist at all.
+// Every mod is a percentage of the holder's own line, so one card works the same on the player, a creep and a
+// boss: `hp`, `atk`, `as` (attack speed), `spd` (move speed) and `dodge` (the roll's cooldown) are percent
+// points, while `dr` (damage reduction), `crit` (chance) and `critDmg` are points of their own, since those are
+// already percentages. `def` and `armor` are still flat, because they are a flat number taken off a blow.
+//
+// Three things are held rather than allowed to run away: no stat goes below a quarter of the body's own (however
+// many deducts stack), damage reduction stops at its cap, and a body always keeps one point of health and a
+// quarter of its pace and attack speed, so a deck built badly is weak, not unplayable. `stam` keeps a floor too:
+// a deck cannot leave a body with a guard that breaks on the first blow, because then the guard would not exist.
 
-const MIN_PACE = 0.2;
-const MIN_STAM = 25;
+const FLOORS = { floorShare: 0.25, drCap: 60, critCap: 100, minDodge: 0.4, minCritDamage: 100, minStam: 25 };
 
 // A number, or the fallback. `Math.max(1, NaN)` is NaN, not 1, so every clamp below runs through this first:
 // one bad figure in a card set used to reach the hero's pace and put the whole body at a NaN position — the
@@ -15393,71 +15551,109 @@ const finite = (value, fallback = 0) => {
   return Number.isFinite(number) ? number : fallback;
 };
 
-// The line a single card contributes, in the base's units. `spd` becomes `pace` here (percent points), so the
-// three lines can be added up without a special case in the middle of the sum.
+// What one card puts on a body: every mod key, in points, and nothing else.
 function contribution(card) {
   const mods = card && !card.base ? card.mods ?? {} : {};
   return {
     hp: finite(mods.hp, 0),
     atk: finite(mods.atk, 0),
-    pace: finite(mods.spd, 0),
+    as: finite(mods.as, 0),
+    spd: finite(mods.spd, 0),
+    dr: finite(mods.dr, 0),
+    crit: finite(mods.crit, 0),
+    critDmg: finite(mods.critDmg, 0),
+    dodge: finite(mods.dodge, 0),
     def: finite(mods.def, 0),
     armor: finite(mods.armor, 0),
     stam: finite(mods.stam, 0),
   };
 }
 
-function deriveLine(base, cards = []) {
+// `base` is the body's own line ({ stats }), `cards` everything attached to it, `rules` the floors and the cap
+// (CFG.cards.rules; the defaults here are the same numbers).
+function deriveLine(base, cards = [], rules = FLOORS) {
+  const floor = Math.max(0, Math.min(1, finite(rules?.floorShare, FLOORS.floorShare)));
+  const drCap = finite(rules?.drCap, FLOORS.drCap);
+  const critCap = finite(rules?.critCap, FLOORS.critCap);
+  const minDodge = finite(rules?.minDodge, FLOORS.minDodge);
+  const minCritDamage = finite(rules?.minCritDamage, FLOORS.minCritDamage);
+  const minStam = finite(rules?.minStam, FLOORS.minStam);
+
   const from = {
-    hp: finite(base?.stats?.hp, 1),
-    atk: finite(base?.stats?.atk, 1),
-    speed: finite(base?.stats?.speed, 1),
-    def: finite(base?.stats?.def, 0),
-    armor: finite(base?.stats?.armor, 0),
-    stam: finite(base?.stats?.stam, 100),
+    hp: Math.max(1, finite(base?.stats?.hp, 100)),
+    atk: Math.max(1, finite(base?.stats?.atk, 10)),
+    as: Math.max(0.1, finite(base?.stats?.as, 1)),
+    speed: Math.max(0.1, finite(base?.stats?.speed, 1)),
+    dr: Math.max(0, finite(base?.stats?.dr, 0)),
+    crit: Math.max(0, finite(base?.stats?.crit, 5)),
+    critDmg: Math.max(100, finite(base?.stats?.critDmg, 150)),
+    dodge: Math.max(0.05, finite(base?.stats?.dodge, 1)),
+    def: Math.max(0, finite(base?.stats?.def, 0)),
+    armor: Math.max(0, finite(base?.stats?.armor, 0)),
+    stam: Math.max(1, finite(base?.stats?.stam, 100)),
   };
-  const add = { hp: 0, atk: 0, pace: 0, def: 0, armor: 0, stam: 0 };
+
+  const add = { hp: 0, atk: 0, as: 0, spd: 0, dr: 0, crit: 0, critDmg: 0, dodge: 0, def: 0, armor: 0, stam: 0 };
   for (const card of cards) {
-    // The base card is not added twice: it is the line the hand is built on.
+    // The body's own card is not added twice: it is the line everything else is built on.
     if (!card || card.base) continue;
     const row = contribution(card);
-    add.hp += row.hp;
-    add.atk += row.atk;
-    add.pace += row.pace;
-    add.def += row.def;
-    add.armor += row.armor;
-    add.stam += row.stam;
+    for (const key of Object.keys(add)) add[key] += row[key];
   }
-  return {
-    from,
-    add,
-    total: {
-      hp: Math.max(1, Math.round(from.hp + add.hp)),
-      atk: Math.max(1, from.atk + add.atk),
-      speed: Math.max(MIN_PACE, from.speed * (1 + add.pace / 100)),
-      def: Math.max(0, from.def + add.def),
-      armor: Math.max(0, Math.round(from.armor + add.armor)),
-      stam: Math.max(MIN_STAM, Math.round(from.stam + add.stam)),
-    },
+
+  // Percent points on the body's own line, held above the floor.
+  const pct = (own, points, min) => Math.max(min, own * (1 + points / 100));
+  const round = (value, places) => Math.round(value * 10 ** places) / 10 ** places;
+
+  const total = {
+    hp: Math.max(1, Math.round(pct(from.hp, add.hp, from.hp * floor))),
+    atk: Math.max(0.1, round(pct(from.atk, add.atk, from.atk * floor), 2)),
+    as: Math.max(0.05, round(pct(from.as, add.as, from.as * floor), 3)),
+    speed: Math.max(0.05, round(pct(from.speed, add.spd, from.speed * floor), 3)),
+    dr: Math.max(0, Math.min(drCap, from.dr + add.dr)),
+    crit: Math.max(0, Math.min(critCap, from.crit + add.crit)),
+    critDmg: Math.max(minCritDamage, from.critDmg + add.critDmg),
+    dodge: Math.max(minDodge, round(pct(from.dodge, add.dodge, minDodge), 3)),
+    def: Math.max(0, from.def + add.def),
+    armor: Math.max(0, Math.round(from.armor + add.armor)),
+    stam: Math.max(minStam, Math.round(pct(from.stam, add.stam, from.stam * floor))),
   };
+  return { from, add, total };
 }
 
 // The one line the game plays. Everything that does not care which card did what — the shrine screen's running
 // totals, a check — wants only this one.
-function deriveStats(base, cards = []) {
-  return deriveLine(base, cards).total;
+function deriveStats(base, cards = [], rules = FLOORS) {
+  return deriveLine(base, cards, rules).total;
 }
 
-// What a blow actually takes: the body's guard takes `def` off it first, and never less than one point gets
-// through, so a heavy enough guard cannot make a body untouchable.
+// What a blow actually takes: damage reduction takes its share first (the cards' cap, 60%), the body's guard
+// takes `def` off what is left, and never less than one point gets through, so a heavy enough guard cannot make
+// a body untouchable.
 function takeDamage(amount, stats) {
-  return Math.max(1, Math.round(finite(amount, 0) - finite(stats?.def, 0)));
+  const raw = finite(amount, 0);
+  const kept = Math.max(0, Math.min(100, finite(stats?.dr, 0)));
+  return Math.max(1, Math.round((raw * (1 - kept / 100) - finite(stats?.def, 0)) * 100) / 100);
 }
 
-// What a cut deals with this body behind it: the moves are authored at CARD_ATK_UNITS, and the base card's own
-// `atk` is that same scale, so the hand multiplies each move by `atk / CARD_ATK_UNITS`.
+// What a cut deals with this body behind it: the moves are authored at an attack of 10, so the attached cards
+// multiply each move by `atk / 10`.
 function attackScale(stats) {
   return Math.max(0.1, finite(stats?.atk, 10) / 10);
+}
+
+// The crit roll: chance in percent, damage as a share of the blow (150 is one and a half times). `roll` is 0 to 1
+// and defaults to a real die, so a check can pass 0.999 for "no" and 0 for "yes".
+function critOf(stats, roll = Math.random()) {
+  const chance = Math.max(0, Math.min(100, finite(stats?.crit, 0)));
+  const share = Math.max(100, finite(stats?.critDmg, 150));
+  return { crit: finite(roll, 1) * 100 < chance, chance, share };
+}
+
+// How much faster than authored this body swings: attack speed is in swings a second, so 1.5 takes two thirds of
+// the wait between cuts (characters/hero.js reads its own cooldown down by it).
+function attackSpeedScale(stats) {
+  return Math.max(0.25, finite(stats?.as, 1));
 }
 
 // src/cards/deck.js
@@ -15505,7 +15701,7 @@ function drawCards(pool = [], count = 0, seed = 1) {
   return size ? shuffled(pool, seed).slice(0, size) : [];
 }
 
-function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
+function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
   if (!base) throw new Error('createDeck needs a base card');
   let uid = 0;
   const stamp = (card) => {
@@ -15518,7 +15714,9 @@ function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeco
   const baseCard = stamp({ ...base, base: true });
   const hand = [baseCard];
   const pile = shuffled(cards, seed).map(stamp);
-  const capacity = 1 + Math.max(0, Math.floor(handSize));
+  // The slots are the whole hand, the body's own card included (cards/slots.js): four slots carry the body and
+  // three attached cards. `handSize` is only read when no slot count is given.
+  const capacity = Math.max(1, Math.floor(Number(slots ?? (1 + Math.max(0, Math.floor(Number(handSize) || 0))))));
   let active = false;
   let clock = 0;
   let drawn = 0;
@@ -15629,19 +15827,22 @@ function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeco
 
 // The code's own shelf: the fallback for anything the settings do not say, and the seed of an export.
 
-// The stats a base card is written in (cards/stats.js reads exactly these) and the mods a pool card may add.
-const BASE_STATS = ['hp', 'atk', 'speed', 'def', 'armor', 'stam'];
-const MOD_STATS = ['hp', 'atk', 'spd', 'def', 'armor', 'stam'];
+// The stats a body is written in (cards/stats.js reads exactly these) and the mods a card may add. A card's mods
+// are percent points except `dr`, `crit`, `critDmg` and the two flat ones, `def` and `armor`.
+const BASE_STATS = ['hp', 'atk', 'as', 'speed', 'dr', 'crit', 'critDmg', 'dodge', 'stam', 'def', 'armor'];
+const MOD_STATS = ['hp', 'atk', 'as', 'spd', 'dr', 'crit', 'critDmg', 'dodge', 'def', 'armor', 'stam'];
 
-// Below these a base cannot be played: a body with no health, no cut, no pace, or a guard that breaks on its
-// first block. The same floors cards/stats.js clamps the totals to.
-const FLOOR = { hp: 1, atk: 1, speed: 0.2, def: 0, armor: 0, stam: 25 };
+// Below these a body cannot be played: no health, no cut, no pace, a roll with no cooldown left, a guard that
+// breaks on its first block. The same floors cards/stats.js clamps the totals to.
+const FLOOR = { hp: 1, atk: 1, as: 0.1, speed: 0.1, dr: 0, crit: 0, critDmg: 100, dodge: 0.05, stam: 25, def: 0, armor: 0 };
 
 // How many decimals each stat is kept to, so a file written with 10.329999 does not read back that way.
-// Every key a card or a base can be written in must be here: a missing one used to make `10 ** undefined` NaN,
+// Every key a card or a body can be written in must be here: a missing one used to make `10 ** undefined` NaN,
 // and one `spd` card then turned the whole body's speed into NaN (the character and the grass disappeared).
 // A key with no entry is kept as it is rather than rounded into a number that is not one.
-const ROUND = { hp: 0, atk: 2, spd: 4, speed: 4, def: 2, armor: 0, stam: 0 };
+const ROUND = {
+  hp: 0, atk: 2, as: 3, spd: 4, speed: 4, dr: 1, crit: 1, critDmg: 1, dodge: 3, def: 2, armor: 0, stam: 0,
+};
 const round = (key, value) => {
   const places = ROUND[key];
   if (!Number.isFinite(places) || !Number.isFinite(value)) return value;
@@ -15689,11 +15890,14 @@ function readShelf(raw = {}) {
       suits[key] = { name, colour: colour || suits[key]?.colour || DEFAULT_SUITS.ash.colour };
     }
   }
-  const suitOf = (id, value) => {
+  const suitOf = (id, value, kind) => {
     const suit = textOf(value);
+    // A card written with only a `kind` is in that family; one with neither falls to the plain stat cards.
+    const fallback = suits[kind] ? kind : 'stat';
+    if (!suit) return fallback;
     if (suits[suit]) return suit;
-    fix(`card ${id}`, `suit ${suit || '(none)'} is not a suit, took ash`);
-    return 'ash';
+    fix(`card ${id}`, `suit ${suit} is not a suit, took ${fallback}`);
+    return fallback;
   };
 
   // ---- the base cards ----------------------------------------------------------------------------
@@ -15741,7 +15945,7 @@ function readShelf(raw = {}) {
     bases.push({
       id,
       name: textOf(entry.name, id),
-      suit: suitOf(id, entry.suit),
+      suit: suitOf(id, entry.suit, 'stat'),
       text: textOf(entry.text),
       stats,
     });
@@ -15794,20 +15998,52 @@ function readShelf(raw = {}) {
       }
       if (kept) mods[key] = kept;
     }
-    // Anything else on the entry rides along untouched: that is where a card's hooks live (`onDraw`, `vfx`
-    // and the like), which the VFX and particle systems will read, and an unknown one costs nothing.
+    // Anything else on the entry rides along untouched: that is where a card's hooks live (`aura`, `passives`,
+    // `vfx`, `limits` and the like), which the VFX and particle systems will read, and an unknown one costs
+    // nothing. Three of them are checked, because the rest of the game reads them by name.
     const extra = {};
     for (const [key, value] of Object.entries(entry)) {
-      if (['id', 'name', 'suit', 'text', 'mods'].includes(key)) continue;
+      if (['id', 'name', 'suit', 'text', 'mods', 'kind', 'hex', 'status'].includes(key)) continue;
       extra[key] = value;
     }
+    const kindOf = (given) => {
+      const kind = textOf(given).toLowerCase();
+      if (['stat', 'effect', 'element'].includes(kind)) return kind;
+      if (kind) fix(`card ${id}`, `kind ${kind} is not stat, effect or element, took ${textOf(entry.suit) || 'stat'}`);
+      return suits[textOf(entry.suit)] ? textOf(entry.suit) : 'stat';
+    };
+    const kind = kindOf(entry.kind);
+    const suit = suitOf(id, entry.suit, kind);
+    const colour = textOf(entry.hex);
+    let hex = colour;
+    if (!colour) {
+      hex = suits[suit]?.colour ?? '#9aa3ad';
+      fix(`card ${id}`, `has no colour, took its family's ${hex}`);
+    } else if (!/^#?[0-9a-fA-F]{6}$/.test(colour)) {
+      hex = suits[suit]?.colour ?? '#9aa3ad';
+      fix(`card ${id}`, `colour ${colour} is not a hex colour, took its family's ${hex}`);
+    }
+    if (!hex.startsWith('#')) hex = `#${hex}`;
+    const statuses = Object.keys({ ...DEFAULT_STATUSES, ...(block.statuses ?? {}) });
+    let status = textOf(entry.status);
+    if (status && !statuses.includes(status)) {
+      fix(`card ${id}`, `status ${status} is not one of ${statuses.join(', ')}, dropped`);
+      status = '';
+    }
+    const passives = Array.isArray(entry.passives)
+      ? entry.passives.map((name) => textOf(name)).filter(Boolean)
+      : [];
     poolIds.add(id);
     pool.push({
       id,
       name: textOf(entry.name, id),
-      suit: suitOf(id, entry.suit),
+      kind,
+      suit,
+      hex,
       text: textOf(entry.text),
       mods,
+      ...(status ? { status } : {}),
+      ...(passives.length ? { passives } : {}),
       ...extra,
     });
   });
@@ -15850,6 +16086,250 @@ function readShelf(raw = {}) {
   return { suits, bases, pool, start: { base, cards }, deckSize, problems };
 }
 
+// src/cards/colour.js
+// The build's colour: what a body looks like because of the cards it is carrying.
+//
+// One colour per card, blended into one for the body. It is a readout, not decoration: two bodies with different
+// cards read differently at a glance, and an enemy's colour says what it is carrying before it swings.
+//
+// The blend is done in OKLab, not RGB, and the chroma is pushed back up to the average of the cards' own. Averaging
+// in RGB turns opposite colours to grey — Ember beside Frost comes out a washed-out #E0A69A — while a plain OKLab
+// average leaves a salmon that has lost the fire. Restoring the chroma is what keeps a fire card next to an ice
+// card reading as fire and ice rather than as dull brick.
+//
+// Weights are per kind: an element card weighs 3, an effect card 2, a stat card 1, so one Ember beside two stat
+// cards still reads as fire. The accent is the raw hex of the heaviest card (ties go to the most recently
+// attached), for trail tails, smoke edges and flame tips.
+//
+// The body fades from the old colour to the new over about 0.4 s, so a discard reads as a moment rather than a
+// jump. That fade is the only stateful thing here: everything else is a pure function of the cards.
+
+const KIND_WEIGHT = { element: 3, effect: 2, stat: 1 };
+const NO_CARD_COLOUR = '#d8dee6';
+const FADE_SECONDS = 0.4;
+
+// ---- colour space ---------------------------------------------------------------------------------
+
+const unit = (value) => Math.max(0, Math.min(1, value));
+
+function rgbOf(hex) {
+  const text = String(hex ?? '').trim().replace(/^#/, '');
+  const full = text.length === 3 ? text.split('').map((c) => c + c).join('') : text;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  const n = parseInt(full, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function hexOf({ r, g, b }) {
+  const part = (value) => Math.round(unit(value / 255) * 255).toString(16).padStart(2, '0');
+  return `#${part(r)}${part(g)}${part(b)}`;
+}
+
+function isColour(value) {
+  return rgbOf(value) !== null;
+}
+
+// sRGB (0-255) → linear light → OKLab. The standard Björn Ottosson matrices.
+function toLinear(channel) {
+  const c = unit(channel / 255);
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function fromLinear(value) {
+  const c = unit(value);
+  return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+}
+
+function labOf({ r, g, b }) {
+  const lr = toLinear(r);
+  const lg = toLinear(g);
+  const lb = toLinear(b);
+  const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
+  const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
+  const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
+  const l_ = Math.cbrt(l);
+  const m_ = Math.cbrt(m);
+  const s_ = Math.cbrt(s);
+  return {
+    L: 0.2104542553 * l_ + 0.793617785 * m_ - 0.0040720468 * s_,
+    a: 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_,
+    b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_,
+  };
+}
+
+function rgbOfLab({ L, a, b }) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = l_ ** 3;
+  const m = m_ ** 3;
+  const s = s_ ** 3;
+  return {
+    r: fromLinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    g: fromLinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    b: fromLinear(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  };
+}
+
+const chromaOf = (lab) => Math.hypot(lab.a, lab.b);
+
+// ---- the blend ------------------------------------------------------------------------------------
+
+const kindOf = (card) => {
+  const kind = String(card?.kind ?? '').toLowerCase();
+  if (KIND_WEIGHT[kind]) return kind;
+  // A card written before `kind` existed is judged by what it carries: an element or a status makes it an
+  // element card, a named passive makes it an effect card, and a pure stat card is the rest.
+  if (card?.status || card?.element) return 'element';
+  if (card?.passives?.length || card?.passive) return 'effect';
+  return 'stat';
+};
+
+function blendWeight(card, weights = KIND_WEIGHT) {
+  return Number(weights?.[kindOf(card)] ?? KIND_WEIGHT[kindOf(card)]);
+}
+
+// "Blend in OKLab, then push the saturation back up to the cards' average."
+function blendPoints(entries) {
+  const total = entries.reduce((sum, entry) => sum + entry.weight, 0);
+  if (!total) return null;
+  let L = 0;
+  let a = 0;
+  let b = 0;
+  let chroma = 0;
+  for (const entry of entries) {
+    L += entry.lab.L * entry.weight;
+    a += entry.lab.a * entry.weight;
+    b += entry.lab.b * entry.weight;
+    chroma += chromaOf(entry.lab) * entry.weight;
+  }
+  const mixed = { L: L / total, a: a / total, b: b / total };
+  const average = chroma / total;
+  const own = chromaOf(mixed);
+  if (own > 1e-6 && own < average) {
+    const scale = average / own;
+    mixed.a *= scale;
+    mixed.b *= scale;
+  }
+  return mixed;
+}
+
+// A colour, and which card it leans on: `primary` tints the body and its effects, `accent` is the raw hex of the
+// heaviest card — the tail of a trail, the edge of smoke, the tip of a flame.
+function colourOf(cards = [], { weights = KIND_WEIGHT, none = NO_CARD_COLOUR } = {}) {
+  const entries = [];
+  let accent = null;
+  let accentWeight = -1;
+  let total = 0;
+  for (const card of cards) {
+    const rgb = rgbOf(card?.hex);
+    if (!rgb) continue;
+    const weight = blendWeight(card, weights);
+    const lab = labOf(rgb);
+    entries.push({ lab, weight, hex: hexOf(rgb) });
+    total += weight;
+    // Ties go to the most recently attached: the hand is in attach order, so the last one wins.
+    if (weight >= accentWeight) {
+      accent = entries[entries.length - 1].hex;
+      accentWeight = weight;
+    }
+  }
+  if (!entries.length) return { primary: none, accent: none, weight: 0, cards: 0 };
+  const mixed = blendPoints(entries);
+  return { primary: hexOf(rgbOfLab(mixed)), accent, weight: total, cards: entries.length };
+}
+
+// Straight from a hex to a slightly shifted one, for a body that has no cards yet.
+function primaryOf(cards, options) {
+  return colourOf(cards, options).primary;
+}
+
+// ---- the fade -------------------------------------------------------------------------------------
+
+// OKLab is also the space the 0.4 s fade runs in, so a discard does not flash through grey on the way.
+function mixColour(from, to, t) {
+  const a = rgbOf(from);
+  const b = rgbOf(to);
+  if (!a) return b ? hexOf(b) : NO_CARD_COLOUR;
+  if (!b) return hexOf(a);
+  const share = unit(Number(t) || 0);
+  if (share <= 0) return hexOf(a);
+  if (share >= 1) return hexOf(b);
+  const la = labOf(a);
+  const lb = labOf(b);
+  return hexOf(rgbOfLab({
+    L: la.L + (lb.L - la.L) * share,
+    a: la.a + (lb.a - la.a) * share,
+    b: la.b + (lb.b - la.b) * share,
+  }));
+}
+
+// The live colour a body wears: `set()` when a card is attached or put back, `tick(dt)` once a frame. Reads out as
+// `hex` (what to draw now), `target` (where it is going) and `accent` (the heaviest card's own colour).
+function createBuildColour({ fadeSeconds = FADE_SECONDS, weights = KIND_WEIGHT, none = NO_CARD_COLOUR } = {}) {
+  let target = none;
+  let accent = none;
+  let shown = none;
+  let since = 0;
+  let from = none;
+  let total = 0;
+  let count = 0;
+
+  function set(cards = []) {
+    const found = colourOf(cards, { weights, none });
+    if (found.primary === target) {
+      accent = found.accent;
+      total = found.weight;
+      count = found.cards;
+      return found;
+    }
+    from = shown;
+    target = found.primary;
+    accent = found.accent;
+    total = found.weight;
+    count = found.cards;
+    since = 0;
+    return found;
+  }
+
+  function tick(dt) {
+    const span = Math.max(0.001, Number(fadeSeconds) || FADE_SECONDS);
+    if (shown === target) return shown;
+    since += Math.max(0, Number(dt) || 0);
+    shown = since >= span ? target : mixColour(from, target, since / span);
+    return shown;
+  }
+
+  // The colour as it stands, with no time passed: the target once the fade is over, the blend part way through.
+  function current() {
+    return shown;
+  }
+
+  return {
+    set,
+    tick,
+    get hex() {
+      return shown;
+    },
+    get target() {
+      return target;
+    },
+    get accent() {
+      return accent;
+    },
+    get weight() {
+      return total;
+    },
+    get cards() {
+      return count;
+    },
+    get fading() {
+      return shown !== target;
+    },
+    current,
+  };
+}
+
 // src/cards/shelf.js
 // The shelf the run plays from: the card set the settings name, read once at boot (after the config file or
 // the browser's store has landed) and handed out as copies from then on.
@@ -15857,7 +16337,7 @@ function readShelf(raw = {}) {
 // Everything that shows or plays a card reads it from here — the shrine screen, the hand on the HUD, the deck
 // game/battle.js arms — so a card set authored in `mapctrl-settings.json` (or in any `?config=` file) is what
 // the run is built from, and a change to it is a change to the game, not a code edit. Before the settings are
-// read the exports below are the code's own shelf (cards/pool.js), so a tool that never boots a run still
+// read the exports below are the code's own shelf (cards/starter.js), so a tool that never boots a run still
 // sees the shipped cards.
 
 // Live, so a reader that imported them sees a reloaded shelf. `baseCards()` and the like copy what they hand
@@ -15866,6 +16346,11 @@ let SUITS = DEFAULT_SUITS;
 let BASE_CARDS = DEFAULT_BASES;
 let POOL = DEFAULT_POOL;
 let START = DEFAULT_START;
+// The element effects, the effect cards' named passives, and which tier may carry which card: data the VFX and
+// particle systems and the enemy tiers read.
+let STATUSES = DEFAULT_STATUSES;
+let PASSIVES = DEFAULT_PASSIVES;
+let LIMITS = DEFAULT_LIMITS;
 
 let problems = [];
 let loaded = null;
@@ -15884,6 +16369,9 @@ function loadShelf(raw = CFG.cards, { log = true } = {}) {
   BASE_CARDS = shelf.bases;
   POOL = shelf.pool;
   START = shelf.start;
+  STATUSES = { ...DEFAULT_STATUSES, ...(raw?.statuses ?? {}) };
+  PASSIVES = { ...DEFAULT_PASSIVES, ...(raw?.passives ?? {}) };
+  LIMITS = { ...DEFAULT_LIMITS, ...(raw?.limits ?? {}) };
   problems = shelf.problems;
   byId = index(shelf.pool, shelf.bases);
   loaded = { bases: shelf.bases.length, pool: shelf.pool.length, start: shelf.start.cards.length, problems: problems.length };
@@ -15919,14 +16407,76 @@ function poolCards() {
   return POOL.map((card) => cardById(card.id));
 }
 
-// The deck a run starts with, shaped for the shrine screen's `open(prefill)`: the base card itself and the
-// ids of the cards picked under it. A card the shelf no longer has is left out, so a settings file that
-// renamed a card starts on the ones it still has.
+// The deck a run starts with, shaped for the shrine screen's `open(prefill)`: the body's own card and the ids of
+// the cards picked. A card the shelf no longer has is left out, so a settings file that renamed a card starts on
+// the ones it still has.
 function startDeck() {
   return {
-    base: cardById(START.base),
+    base: cardById(START.base) ?? BASE_CARDS[0] ?? null,
     cardIds: START.cards.filter((id) => byId.has(id)),
   };
+}
+
+// The colour the build's blend weighs each card family by (cards/colour.js), and the colour of a body carrying
+// nothing: read live so a settings file can retune how strongly an element card reads.
+function colourRules() {
+  const colour = CFG.cards?.colour ?? {};
+  return {
+    weights: colour.weights,
+    none: colour.none,
+    fadeSeconds: colour.fadeSeconds,
+  };
+}
+
+// The colour of a set of cards, as the body would wear it: { primary, accent, weight, cards }.
+function colourOfCards(cards = []) {
+  return colourOf(cards, colourRules());
+}
+
+// src/cards/slots.js
+// Slots: how many cards a body can carry, and which ones its tier is allowed to take.
+//
+// The player's slots are the hand (cards/deck.js) — a card attaches as it is drawn, and when they are all full a
+// card has to be put back before another can come up. A foe's slots come from its type's tier, and the tier is
+// what stops enemies scaling: a basic creep never gets a card, a card creep carries one or two, an elite two or
+// three, and a boss plays by the player's rules.
+//
+// Some cards are held back from the small tiers, because on a basic creep they read as unfair rather than as a
+// build: Riposte needs a dodge to work, Second Wind, Thorns and Umbra feel like cheating on a body you kill in
+// three cuts, and Last Stand doubles as a boss's final-phase enrage. The list is data (CFG.cards.limits).
+
+const TIERS = {
+  basic: { slots: 0, draws: false },
+  card: { slots: 2, draws: true },
+  elite: { slots: 3, draws: true, startsWith: 1 },
+  boss: { slots: 6, draws: true },
+};
+
+// A tier as the game reads it: unknown tiers are basic, and `slots` on the type wins over the tier's own.
+function tierOf(type) {
+  const name = String(type?.tier ?? '').toLowerCase();
+  const base = TIERS[name] ?? TIERS.basic;
+  const slots = Math.max(0, Math.floor(Number(type?.slots ?? base.slots) || 0));
+  return { name: TIERS[name] ? name : 'basic', slots, draws: slots > 0 && (base.draws !== false), startsWith: Math.max(0, Math.floor(Number(base.startsWith ?? 0))) };
+}
+
+// May this tier carry this card? No limits entry at all means any tier may.
+function mayCarry(card, tier, limits = {}) {
+  const allowed = limits?.[card?.id];
+  if (!Array.isArray(allowed) || !allowed.length) return true;
+  return allowed.includes(tier);
+}
+
+// The cards off a pool a tier may draw from, in shelf order.
+function allowedFor(tier, pool = [], limits = {}) {
+  return pool.filter((card) => mayCarry(card, tier, limits));
+}
+
+// The player's slots: how many cards the hand holds. Read from the settings each time, so a dragged number is
+// felt on the next hand.
+function playerSlots(cardsCfg) {
+  const slots = Math.floor(Number(cardsCfg?.slots ?? (Number(cardsCfg?.handSize ?? 3) + 1)));
+  return Math.max(1, Math.min(12, slots));
 }
 
 // src/game/enemyScale.js
@@ -15944,6 +16494,8 @@ function startDeck() {
 // reload, and a check can play it without a browser. Nothing here is a body or a tick: combat/creeps.js reads
 // the line (health, damage, speed, def, armor, size) and nothing else has to know how it was arrived at.
 
+// The keys a level scales. `dr` is not one of them: it is a percentage, not a pool or a pace, so it is carried
+// by the type's own line and cards/stat.js adds it flat.
 const STAT_KEYS = ['hp', 'atk', 'speed', 'def', 'armor', 'stam'];
 
 function table() {
@@ -16002,16 +16554,21 @@ function scaledBase(type, level) {
   return out;
 }
 
-// How many cards off the run's pool this foe brings, and how many its type says it may take.
+// How many cards off the run's pool this foe brings, and how many its tier allows (cards/slots.js). A basic
+// creep is zero: the tier is what stops enemies scaling past the player.
 function enemyDeckSize(type) {
-  return Math.max(0, Math.floor(Number(type?.deckSize ?? 0)));
+  const tier = tierOf(type);
+  const wanted = Number(type?.deckSize ?? tier.slots);
+  return Math.max(0, Math.min(tier.slots, Math.floor(Number.isFinite(wanted) ? wanted : tier.slots)));
 }
 
 function enemyCards(type, index = 0, level = 1) {
   const size = enemyDeckSize(type);
   if (!size) return [];
+  const tier = tierOf(type).name;
+  const allowed = allowedFor(tier, POOL, LIMITS);
   const seed = Number(table().seed ?? 1) + Math.floor(index) * 101 + clampLevel(level) * 7;
-  return drawCards(POOL, size, seed);
+  return drawCards(allowed.length ? allowed : POOL, size, seed);
 }
 
 // The whole line for one spot: what it is, what it is worth, and what it drew.
@@ -16021,14 +16578,23 @@ function enemyLine(spot = {}, index = 0) {
   const scaled = scaledBase(type, level);
   const cards = enemyCards(type, index, level);
   const stats = deriveStats({ stats: scaled }, cards);
+  const tier = tierOf(type);
+  // The body's colour is its build read out: the same blend the player's own cards go through, so a creep
+  // carrying Ember reads warm before it swings (cards/colour.js).
+  const colour = colourOf(cards, CFG.cards?.colour);
   return {
     typeId,
     name: String(type?.name ?? typeId),
     model: String(type?.model ?? 'creep'),
     color: type?.color ?? null,
+    // What the body is tinted by: its cards' blend, or its type's own colour when it carries none.
+    buildColour: colour.primary,
+    accent: colour.accent,
     scale: Number(type?.scale ?? CFG.creep?.scale ?? 1),
     radius: Number(type?.radius ?? CFG.creep?.radius ?? 0.9),
     boss: Boolean(type?.boss),
+    tier: tier.name,
+    slots: tier.slots,
     level,
     deckSize: enemyDeckSize(type),
     fellBack,
@@ -16041,6 +16607,7 @@ function enemyLine(spot = {}, index = 0) {
     maxHealth: Math.max(1, Math.round(Number(stats.hp ?? 1))),
     speed: Math.max(0.2, Number(stats.speed ?? 1)),
     def: Math.max(0, Number(stats.def ?? 0)),
+    dr: Math.max(0, Number(stats.dr ?? 0)),
     armor: Math.max(0, Math.round(Number(stats.armor ?? 0))),
   };
 }
@@ -16148,6 +16715,7 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
       maxHealth: line.maxHealth,
       health: line.maxHealth,
       def: line.def,
+      dr: line.dr ?? 0,
       armor: line.armor,
       damage: line.damage,
       speed: line.speed,
@@ -16178,9 +16746,10 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
       takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10 }) {
         if (!creep.alive) return { killed: false };
         const react = CFG.creep.react ?? {};
-        // The line's guard first: def is taken off the cut, then the armor pool soaks what is left, and only
-        // then does health move. Armour is spent, so a deck built on it survives a while and then stops.
-        let dealt = takeDamage(damage, { def: creep.def });
+        // The line's guard first: damage reduction (a share, from the cards it carries) takes its part, `def` is
+        // taken off what is left, then the armor pool soaks the rest, and only then does health move. Armour is
+        // spent, so a deck built on it survives a while and then stops.
+        let dealt = takeDamage(damage, { def: creep.def, dr: creep.dr });
         if (creep.armor > 0) {
           const soaked = Math.min(creep.armor, dealt);
           creep.armor -= soaked;
@@ -16567,7 +17136,12 @@ function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
     const armor = target.armored ? CFG.dummies.armoredDamage : 1;
     // `attacker.attack` is what the deck puts behind the cut (characters/hero.js, cards/stats.js): 1 is the
     // move as it was authored, and an attacker without a deck — a Creep, a dummy — leaves it out entirely.
-    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor * Math.max(0.1, Number(attacker.attack ?? 1))));
+    // The crit is rolled here too, off the same line: a body carrying Keen Eye or Glass Blade sometimes doubles
+    // down, and the number over the target says so (`result.crit`).
+    const critStats = attacker.critStats ?? null;
+    const crit = critStats ? critOf(critStats) : { crit: false, share: 100 };
+    const critShare = crit.crit ? crit.share / 100 : 1;
+    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor * Math.max(0.1, Number(attacker.attack ?? 1)) * critShare));
 
     const dx = target.position.x - attacker.position.x;
     const dz = target.position.z - attacker.position.z;
@@ -16608,7 +17182,7 @@ function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
     // A blow that stopped on the guard shows no number over the body: the guard is what it cost, and a number
     // there reads as a blow that landed (characters/hero.js answers a blocked hit with 0 damage and the pools
     // keep what they have — game/battle.js).
-    if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height);
+    if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height, { crit: crit.crit });
 
     // A perfect deflect (combat/deflect.js): the guard went up in the last moment, so the blade turns the
     // blow and the body behind it is thrown out of its swing — whatever it was doing, its arm is spent for a
@@ -21312,6 +21886,11 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     get attack() {
       return Number(mods?.attack?.() ?? 1);
     },
+    // What the cards make of the crit (cards/stats.js critOf): the resolver rolls it on every cut that lands and
+    // reads `null` as "no crit", so a body with no deck is exactly the body there was before cards.
+    get critStats() {
+      return mods?.crit?.() ?? null;
+    },
     // `phasing` true passes through every body; 'enemies' (the roll) through the enemies only.
     push(dx, dz, phasing) {
       state.position.x += dx;
@@ -21474,10 +22053,25 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       state.velocity.set(0, 0, 0);
       spendForMove(Number(rules.rollCost ?? 0));
     } else spendForMove(Number(LIGHTS.has(id) ? rules.attackCost ?? 0 : rules.attackHeavyCost ?? 0));
-    state.cooldowns[id] = def.cooldown ?? 0;
+    state.cooldowns[id] = cooldownOf(id, def.cooldown ?? 0);
     if (!LIGHTS.has(id)) chain = null;
     chainTimer = CFG.combat.comboWindow;
     return true;
+  }
+
+  // The wait before a move can start again, with the cards' own hand on it: attack speed (swings a second, so 1.5
+  // takes two thirds of the wait) for the cuts and the finisher, and the roll's own cooldown for the dodge
+  // (cards/stats.js, `dodge` in the settings' body line). Nothing else is stretched — the moves are the moves.
+  function cooldownOf(id, seconds) {
+    const base = Math.max(0, Number(seconds) || 0);
+    if (!base) return base;
+    if (id === 'roll') {
+      const scale = Math.max(0.05, Number(mods?.dodge?.() ?? 1));
+      return base * scale;
+    }
+    if (!LIGHTS.has(id) && id !== 'special') return base;
+    const speed = Math.max(0.25, Number(mods?.attackSpeed?.() ?? 1));
+    return base / speed;
   }
 
   // Everything a press may start this tick, in order: the roll, the string and the next cut. A press that
@@ -21841,10 +22435,12 @@ function createDamageNumbers() {
   const live = [];
   const projected = new THREE.Vector3();
 
-  function spawn(position, amount, color, height = 1.9) {
+  // `crit` (from the resolver's roll, cards/stats.js) is drawn as a bigger number in the attacker's own colour,
+  // so a crit is read at a glance without the VFX pass having landed yet.
+  function spawn(position, amount, color, height = 1.9, { crit = false } = {}) {
     const element = document.createElement('div');
-    element.className = 'dmg';
-    element.textContent = String(amount);
+    element.className = crit ? 'dmg crit' : 'dmg';
+    element.textContent = crit ? `${amount}!` : String(amount);
     element.style.color = color;
     layer.append(element);
     live.push({
@@ -23070,7 +23666,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-const SETTINGS_VERSION = 28;
+const SETTINGS_VERSION = 29;
 const MIGRATIONS = [
   {
     version: 2,
@@ -23171,6 +23767,10 @@ const MIGRATIONS = [
   // shorter, and the roll is paid for out of the same pool (`rollCost`). A store saved with the 27 numbers
   // drops them and takes the code's.
   { version: 28, reset: ['vagrant.stamina'] },
+  // The card set is the twenty-card pool on one body, with a colour per card, three kinds instead of four suits
+  // and no classes. A store saved with the old four bodies and thirty cards drops the whole set and takes the
+  // code's, so a reload cannot play yesterday's cards against today's colours.
+  { version: 29, reset: ['cards.suits', 'cards.bases', 'cards.pool', 'cards.start'] },
 ];
 
 function forget(saved, path) {
@@ -24167,66 +24767,91 @@ function createClipSlotsLab({ panel }) {
 }
 
 // src/cards/labels.js
-// How a card's mods are written down, in one place: the shrine screen and the hand both print them, and a
-// stat that was called one thing on one screen and another on the other would be a bug you only notice by
-// reading. `spd` is percent points on the base's paces and the rest are the base's own units, so the two read
-// differently — `+14 HP` against `+5% SPD`.
+// How a card's mods are written down, and how a body's line reads, in one place: the shrine screen and the hand
+// both print them, and a stat called one thing on one screen and another on the other is a bug you only notice by
+// reading. Every mod is percent points except damage reduction, crit chance and crit damage, which are points of
+// their own, and the two flat ones, DEF and ARM.
+//
+// One key reads backwards: `dodge` is the roll's cooldown, so a minus is a gain and a plus is a cost. `good` says
+// which way is which, so a card's face does not have to know.
 
-const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM', stam: 'STAM' };
+const STAT_NAMES = {
+  hp: 'HP', atk: 'ATK', as: 'AS', spd: 'SPD', dr: 'DR', crit: 'CRIT', critDmg: 'CRIT DMG',
+  dodge: 'DODGE', def: 'DEF', armor: 'ARM', stam: 'STAM',
+};
+
+// The stats that are points of their own rather than percent points, so their mods print without a %.
+const POINTS_OF_THEIR_OWN = new Set(['dr', 'crit', 'critDmg', 'def', 'armor']);
+
+// A plus on these is a cost, not a gain.
+const NEGATIVE_GOOD = new Set(['dodge']);
+
+const isGood = (key, value) => (NEGATIVE_GOOD.has(key) ? Number(value) <= 0 : Number(value) >= 0);
+const unitOf = (key) => (POINTS_OF_THEIR_OWN.has(key) ? '' : '%');
 
 // [{ name, shown, good }] in the order the card lists them.
 function modLines(mods) {
   return Object.entries(mods ?? {}).map(([key, value]) => ({
     name: STAT_NAMES[key] ?? key.toUpperCase(),
-    shown: `${Number(value) > 0 ? '+' : ''}${value}${key === 'spd' ? '%' : ''}`,
-    good: Number(value) >= 0,
+    shown: `${Number(value) > 0 ? '+' : ''}${value}${unitOf(key)}`,
+    good: isGood(key, value),
   }));
 }
 
-// The five stats in the order the base card prints them, and the name each is carried under in the three lines
+// The stats in the order a body prints them, and the name each is carried under in the three lines
 // cards/stats.js keeps apart: a card's `spd` lands on the body's `speed`.
 const STAT_ROWS = [
   { key: 'hp', name: 'HP' },
   { key: 'atk', name: 'ATK' },
+  { key: 'as', name: 'AS', percent: true },
   { key: 'speed', name: 'SPD', percent: true },
+  { key: 'dr', name: 'DR' },
+  { key: 'crit', name: 'CRIT' },
+  { key: 'critDmg', name: 'CRIT DMG' },
+  { key: 'dodge', name: 'DODGE', seconds: true },
+  { key: 'stam', name: 'STAM' },
   { key: 'def', name: 'DEF' },
   { key: 'armor', name: 'ARM' },
-  { key: 'stam', name: 'STAM' },
 ];
 
-const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor', stam: 'stam' };
+const KEY_OF = {
+  hp: 'hp', atk: 'atk', as: 'as', spd: 'speed', speed: 'speed', dr: 'dr', crit: 'crit', critDmg: 'critDmg',
+  dodge: 'dodge', def: 'def', armor: 'armor', stam: 'stam',
+};
 
-// A stat as the base card writes it: `speed` is a multiplier, and reads as a percentage of the paces.
+// A stat as the body has it: a pace or a cooldown as a percentage of what it was made at, the rest as a number.
 function statText(key, value) {
   const number = Number(value);
-  if (KEY_OF[key] === 'speed') return `${Math.round(number * 100)}%`;
+  const row = STAT_ROWS.find((entry) => entry.key === key);
+  if (row?.percent) return `${Math.round(number * 100)}%`;
+  if (row?.seconds) return `${Math.round(number * 100) / 100}s`;
   return `${Math.round(number * 10) / 10}`;
 }
 
-function signed(value, key) {
+function signed(key, value) {
   const number = Number(value);
   const rounded = Math.round(number * 10) / 10;
-  return `${rounded > 0 ? '+' : ''}${rounded}${key === 'spd' ? '%' : ''}`;
+  return `${rounded > 0 ? '+' : ''}${rounded}${unitOf(key)}`;
 }
 
-// The base card as it stands: each stat as the body has it now, with what the hand has done to the base's own
-// line beside it. `delta` is null when the hand has not moved that stat, so the face can leave it off.
+// The body's line as it stands: each stat as it is now, with what the attached cards have done to it beside it.
+// `delta` is null when the cards have not moved that stat, so a card's face can leave it off.
 function appliedLines(line) {
   if (!line?.total || !line?.from) return [];
   return STAT_ROWS.map((row) => {
     const total = Number(line.total[row.key]);
     const from = Number(line.from[row.key]) || 1;
-    const delta = row.percent ? (total / from - 1) * 100 : total - from;
+    const delta = row.percent || row.seconds ? (total / from - 1) * 100 : total - from;
     return {
       name: row.name,
       shown: statText(row.key, total),
       delta: Math.abs(delta) < 0.05 ? null : Math.round(delta * 10) / 10,
-      good: delta >= 0,
+      good: row.key === 'dodge' ? delta <= 0 : delta >= 0,
     };
   });
 }
 
-// A card's own mods, with where the body's line lands after it is counted — "HP +12 → 100". With no line (the
+// A card's own mods, with where the body's line lands once it is counted — "HP +50% → 150". With no line (the
 // shrine screen, where the cards are being picked rather than held) there is nothing to land on and `after` is
 // left empty.
 function modRows(mods, line = null) {
@@ -24234,15 +24859,15 @@ function modRows(mods, line = null) {
     const stat = KEY_OF[key] ?? key;
     return {
       name: STAT_NAMES[key] ?? key.toUpperCase(),
-      shown: signed(value, key),
-      good: Number(value) >= 0,
+      shown: signed(key, value),
+      good: isGood(key, value),
       after: line?.total ? statText(stat, line.total[stat]) : '',
     };
   });
 }
 
-// The whole line in one sentence, for the foot of a card that is held up: what the body is while the hand is
-// in it. This is the number the fight reads — the pools, the pace and the damage behind every cut.
+// The whole line in one sentence, for the foot of a card that is held up: what the body is while the cards are
+// on it. This is the number the fight reads — the pools, the pace, the damage behind every cut, the crit.
 function appliedSummary(stats) {
   if (!stats) return '';
   return STAT_ROWS.map((row) => `${row.name} ${statText(row.key, stats[row.key])}`).join(' · ');
@@ -24257,22 +24882,28 @@ function appliedSummary(stats) {
 // place to keep a card set; the panel's job is to show what was read and what was wrong with it. Reload after
 // changing the file — the shelf is read once, at boot.
 
-// One base card as a row: its name, then every stat it is played with.
+// A colour and its accent as a short tag, so a card list can be read at a glance in the panel.
+const colours = (hex) => `${hex}`;
+
+// The one body's stat line as a row: its name, its colour, then every stat it is played with.
 function baseRow(base) {
   const stat = (key) => {
     const value = Number(base.stats?.[key] ?? 0);
     return key === 'speed' ? `${Math.round(value * 100)}%` : `${Math.round(value * 10) / 10}`;
   };
-  return `${base.name} · ${STAT_ROWS.map((row) => `${stat(row.key)} ${row.name}`).join(' · ')}`;
+  const colour = colourOfCards([]).primary;
+  return `${base.name} · ${colours(colour)} ${STAT_ROWS.map((row) => `${stat(row.key)} ${row.name}`).join(' · ')}`;
 }
 
 // Everything the group prints, as text, so a check can read it without a browser.
 function cardShelfLines() {
   const start = START;
+  const byKind = (kind) => POOL.filter((card) => card.kind === kind).length;
   const lines = [
-    `${BASE_CARDS.length} bodies · ${POOL.length} cards · ${Object.keys(SUITS).length} suits`,
+    `${BASE_CARDS.length} body · ${POOL.length} cards · ${byKind('stat')} stat, ${byKind('effect')} effect, ${byKind('element')} element`,
     ...BASE_CARDS.map(baseRow),
-    `start deck · ${start.base} · ${start.cards.length} cards`,
+    `start deck · ${start.cards.length} cards · no cards worn reads ${colourOfCards([]).primary}`,
+    ...POOL.map((card) => `${card.name} · ${card.hex} · ${card.aura ?? ''}${card.status ? ` · ${card.status}` : ''}${(card.passives ?? []).length ? ` · ${card.passives.join('+')}` : ''}`),
   ];
   const problems = shelfProblems();
   for (const problem of problems.slice(0, 6)) lines.push(`${problem.level === 'skip' ? 'skipped' : 'fixed'} · ${problem.where} ${problem.why}`);
@@ -25903,8 +26534,14 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   const events = [];
 
   const cardsCfg = () => CFG.cards ?? {};
-  const handSize = () => Number(cardsCfg().handSize ?? HAND_SIZE);
   const drawSeconds = () => Number(cardsCfg().drawSeconds ?? DRAW_SECONDS);
+  // The build's colour: the attached cards blended into one, faded over ~0.4 s when a card comes on or goes back
+  // (cards/colour.js). It is a readout of the build, and the VFX and particles are tinted from it.
+  const colour = createBuildColour({
+    fadeSeconds: Number(cardsCfg().colour?.fadeSeconds ?? 0.4),
+    weights: cardsCfg().colour?.weights,
+    none: cardsCfg().colour?.none,
+  });
 
   function announce(kind, text, amount = 0) {
     const event = { kind, text, amount, at: performance.now() };
@@ -25919,7 +26556,9 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   function arm({ base: chosen, cards = [], seed = Number(cardsCfg().seed ?? 1) } = {}) {
     if (!chosen) return null;
     base = chosen;
-    deck = createDeck({ base: chosen, cards, seed, handSize: handSize(), drawSeconds });
+    // The hand is the body's card plus the player's slots (cards/slots.js), so a slot count in the settings is
+    // what a drawn card has to fit into.
+    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds });
     started = false;
     down = false;
     refresh();
@@ -25930,8 +26569,11 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
   // a bigger hand cannot be used as a heal; a deck rebuilt at the shrine fills both pools.
   function refresh(carry = false) {
-    line = deriveLine(base, deck ? deck.hand : []);
+    line = deriveLine(base, deck ? deck.hand : [], cardsCfg().rules);
     stats = line.total;
+    // The build's colour follows what is attached right now, so attaching or putting a card back shifts the body
+    // over about 0.4 s and the VFX tinted from it shift with it.
+    colour.set((deck ? deck.hand : []).filter((card) => !card.base));
     vitals.set({ hp: stats.hp, armor: stats.armor }, carry);
     // The same rule for the breath: a card drawn mid-fight lifts the ceiling and carries what has been spent,
     // so a bigger tank is not a refill.
@@ -25957,6 +26599,7 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
 
   // One simulation tick. `dt` is the tick's own seconds, so the 30 s wait is 30 s whatever the frame rate.
   function tick(dt) {
+    colour.tick(dt);
     if (!deck || down) return;
     // The breath comes back whether or not the hand is moving, and whether or not anything is on its way: a
     // guard that was broken is only ever got back by standing off and waiting.
@@ -26032,6 +26675,9 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   return {
     vitals,
     stamina,
+    // The build's colour (cards/colour.js): `hex` what to draw now, `target` where it is going, `accent` the
+    // heaviest card's own colour. `set` is called by refresh(), `tick` from the fight's clock.
+    colour,
     arm,
     discard,
     hurt,
@@ -26350,10 +26996,10 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
-    const colour = SUITS[next.card.suit]?.colour ?? '#8a6fa8';
+    const colour = next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8';
     card.dataset.suit = next.card.suit ?? 'ash';
     title.textContent = next.card.name;
-    suit.textContent = `${SUITS[next.card.suit]?.name ?? 'Ash'} · ${next.card.base ? 'base' : 'drawn'}`;
+    suit.textContent = `${SUITS[next.card.suit]?.name ?? 'Card'} · ${next.card.base ? 'body' : 'attached'}`;
     // Two readings of the same card. A drawn card is its own mods on the left and where they leave the body on
     // the right; the base card is the body itself as it stands, with what the hand has changed beside each stat.
     head.textContent = next.card.base ? 'the body, as it stands now' : 'this card → in hand';
@@ -26535,7 +27181,7 @@ function createCardHud({ battle, onDiscard = null } = {}) {
     node.type = 'button';
     node.className = card.base ? 'card base' : 'card';
     node.dataset.suit = card.suit ?? 'ash';
-    node.style.setProperty('--tint', SUITS[card.suit]?.colour ?? '#8a6fa8');
+    node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
     node.innerHTML =
       '<span class="cn">' +
       `${card.name}</span>` +
@@ -26893,6 +27539,16 @@ let downFor = 0;
 const heroMods = {
   attack: () => battle?.attackScale() ?? 1,
   pace: () => battle?.paceScale() ?? 1,
+  // What the attached cards make of the body's crit (cards/stats.js): the resolver rolls it on every cut that
+  // lands, and the attack speed shortens the wait between cuts (characters/hero.js).
+  crit: () => battle?.stats ?? null,
+  attackSpeed: () => Number(battle?.stats?.as ?? 1),
+  // The roll's cooldown, as a share of the body's own: cards shorten or lengthen it (cards/stats.js `dodge`).
+  dodge: () => {
+    const line = battle?.line;
+    if (!line?.from?.dodge) return 1;
+    return Number(line.total.dodge ?? line.from.dodge) / line.from.dodge;
+  },
 };
 
 const players = CFG.players.map((entry, index) => {
@@ -27040,7 +27696,9 @@ const shrineMenu = createShrineMenu({
   onBegin: ({ base, cardIds }) => {
     const cards = cardIds.map((id) => cardById(id)).filter(Boolean);
     lastDeck = { base, cardIds: cardIds.slice() };
-    battle.arm({ base: cardById(base.id), cards });
+    // One body, and no classes: whatever the screen hands back, the line the fight builds on is the character's
+    // own, so a stale deck cannot carry an old body's stats in with it.
+    battle.arm({ base: cardById(base?.id ?? '') ?? startDeck().base, cards });
     cardHud.reset();
     // The clock does not start here. It starts when something comes for the hero: until then the hand is the
     // base card alone, and the deck waits face down.

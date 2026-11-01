@@ -96,7 +96,7 @@ export function createCardHud({ battle, onDiscard = null } = {}) {
     node.type = 'button';
     node.className = card.base ? 'card base' : 'card';
     node.dataset.suit = card.suit ?? 'ash';
-    node.style.setProperty('--tint', SUITS[card.suit]?.colour ?? '#8a6fa8');
+    node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
     node.innerHTML =
       '<span class="cn">' +
       `${card.name}</span>` +

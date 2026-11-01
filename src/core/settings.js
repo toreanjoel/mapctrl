@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 28;
+export const SETTINGS_VERSION = 29;
 const MIGRATIONS = [
   {
     version: 2,
@@ -117,6 +117,10 @@ const MIGRATIONS = [
   // shorter, and the roll is paid for out of the same pool (`rollCost`). A store saved with the 27 numbers
   // drops them and takes the code's.
   { version: 28, reset: ['vagrant.stamina'] },
+  // The card set is the twenty-card pool on one body, with a colour per card, three kinds instead of four suits
+  // and no classes. A store saved with the old four bodies and thirty cards drops the whole set and takes the
+  // code's, so a reload cannot play yesterday's cards against today's colours.
+  { version: 29, reset: ['cards.suits', 'cards.bases', 'cards.pool', 'cards.start'] },
 ];
 
 function forget(saved, path) {

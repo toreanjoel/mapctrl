@@ -6,6 +6,7 @@
 // its class in CFG.combat.classes.
 
 import { CFG } from '../config.js';
+import { critOf } from '../cards/stats.js';
 
 export function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
   function hit({ attacker, target, def, event = null, index = 0, angle = null }) {
@@ -17,7 +18,12 @@ export function createResolver({ hitstop, shake, punch, numbers, onGround = null
     const armor = target.armored ? CFG.dummies.armoredDamage : 1;
     // `attacker.attack` is what the deck puts behind the cut (characters/hero.js, cards/stats.js): 1 is the
     // move as it was authored, and an attacker without a deck — a Creep, a dummy — leaves it out entirely.
-    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor * Math.max(0.1, Number(attacker.attack ?? 1))));
+    // The crit is rolled here too, off the same line: a body carrying Keen Eye or Glass Blade sometimes doubles
+    // down, and the number over the target says so (`result.crit`).
+    const critStats = attacker.critStats ?? null;
+    const crit = critStats ? critOf(critStats) : { crit: false, share: 100 };
+    const critShare = crit.crit ? crit.share / 100 : 1;
+    const damage = Math.max(1, Math.round(def.damage * Number(e.damage ?? 1) * falloff * armor * Math.max(0.1, Number(attacker.attack ?? 1)) * critShare));
 
     const dx = target.position.x - attacker.position.x;
     const dz = target.position.z - attacker.position.z;
@@ -58,7 +64,7 @@ export function createResolver({ hitstop, shake, punch, numbers, onGround = null
     // A blow that stopped on the guard shows no number over the body: the guard is what it cost, and a number
     // there reads as a blow that landed (characters/hero.js answers a blocked hit with 0 damage and the pools
     // keep what they have — game/battle.js).
-    if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height);
+    if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height, { crit: crit.crit });
 
     // A perfect deflect (combat/deflect.js): the guard went up in the last moment, so the blade turns the
     // blow and the body behind it is thrown out of its swing — whatever it was doing, its arm is spent for a

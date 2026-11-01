@@ -15,8 +15,12 @@
 import { CFG } from '../config.js';
 import { deriveStats } from '../cards/stats.js';
 import { drawCards } from '../cards/deck.js';
-import { POOL } from '../cards/shelf.js';
+import { LIMITS, POOL } from '../cards/shelf.js';
+import { allowedFor, tierOf } from '../cards/slots.js';
+import { colourOf } from '../cards/colour.js';
 
+// The keys a level scales. `dr` is not one of them: it is a percentage, not a pool or a pace, so it is carried
+// by the type's own line and cards/stat.js adds it flat.
 const STAT_KEYS = ['hp', 'atk', 'speed', 'def', 'armor', 'stam'];
 
 function table() {
@@ -75,16 +79,21 @@ export function scaledBase(type, level) {
   return out;
 }
 
-// How many cards off the run's pool this foe brings, and how many its type says it may take.
+// How many cards off the run's pool this foe brings, and how many its tier allows (cards/slots.js). A basic
+// creep is zero: the tier is what stops enemies scaling past the player.
 export function enemyDeckSize(type) {
-  return Math.max(0, Math.floor(Number(type?.deckSize ?? 0)));
+  const tier = tierOf(type);
+  const wanted = Number(type?.deckSize ?? tier.slots);
+  return Math.max(0, Math.min(tier.slots, Math.floor(Number.isFinite(wanted) ? wanted : tier.slots)));
 }
 
 export function enemyCards(type, index = 0, level = 1) {
   const size = enemyDeckSize(type);
   if (!size) return [];
+  const tier = tierOf(type).name;
+  const allowed = allowedFor(tier, POOL, LIMITS);
   const seed = Number(table().seed ?? 1) + Math.floor(index) * 101 + clampLevel(level) * 7;
-  return drawCards(POOL, size, seed);
+  return drawCards(allowed.length ? allowed : POOL, size, seed);
 }
 
 // The whole line for one spot: what it is, what it is worth, and what it drew.
@@ -94,14 +103,23 @@ export function enemyLine(spot = {}, index = 0) {
   const scaled = scaledBase(type, level);
   const cards = enemyCards(type, index, level);
   const stats = deriveStats({ stats: scaled }, cards);
+  const tier = tierOf(type);
+  // The body's colour is its build read out: the same blend the player's own cards go through, so a creep
+  // carrying Ember reads warm before it swings (cards/colour.js).
+  const colour = colourOf(cards, CFG.cards?.colour);
   return {
     typeId,
     name: String(type?.name ?? typeId),
     model: String(type?.model ?? 'creep'),
     color: type?.color ?? null,
+    // What the body is tinted by: its cards' blend, or its type's own colour when it carries none.
+    buildColour: colour.primary,
+    accent: colour.accent,
     scale: Number(type?.scale ?? CFG.creep?.scale ?? 1),
     radius: Number(type?.radius ?? CFG.creep?.radius ?? 0.9),
     boss: Boolean(type?.boss),
+    tier: tier.name,
+    slots: tier.slots,
     level,
     deckSize: enemyDeckSize(type),
     fellBack,
@@ -114,6 +132,7 @@ export function enemyLine(spot = {}, index = 0) {
     maxHealth: Math.max(1, Math.round(Number(stats.hp ?? 1))),
     speed: Math.max(0.2, Number(stats.speed ?? 1)),
     def: Math.max(0, Number(stats.def ?? 0)),
+    dr: Math.max(0, Number(stats.dr ?? 0)),
     armor: Math.max(0, Math.round(Number(stats.armor ?? 0))),
   };
 }

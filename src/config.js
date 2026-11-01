@@ -1,8 +1,16 @@
 // Every tunable and every locked color for the test scene, taken from SPEC.md.
 
-// The card set ships as data (cards/pool.js) and lives here, in the settings, so it is in every export: the
-// four bodies, the pool a deck is drawn from, the suits they belong to, and the deck a run starts with.
-import { DEFAULT_BASES, DEFAULT_POOL, DEFAULT_START, DEFAULT_SUITS } from './cards/pool.js';
+// The card set ships as data (cards/starter.js) and lives here, in the settings, so it is in every export: the
+// one body, the pool a deck is drawn from, the suits they belong to, and the deck a run starts with.
+import {
+  DEFAULT_BASES,
+  DEFAULT_LIMITS,
+  DEFAULT_PASSIVES,
+  DEFAULT_POOL,
+  DEFAULT_START,
+  DEFAULT_STATUSES,
+  DEFAULT_SUITS,
+} from './cards/starter.js';
 
 // One literal behind both the palette and the live value, so the outline colour has one source.
 const OUTLINE_COLOR = '#12141A';
@@ -526,8 +534,12 @@ export const CFG = {
         color: '#C2456A',
         scale: 3.0,
         radius: 0.9,
+        // The tier is what stops an enemy scaling: a basic creep never gets a card, a card creep carries one or
+        // two, an elite two or three, and a boss plays by the player's rules (cards/slots.js). `slots` on a type
+        // wins over its tier's own, and `limits` in CFG.cards keeps the unfair cards off the small tiers.
+        tier: 'basic',
         deckSize: 0,
-        base: { hp: 120, atk: 11, speed: 2.2, def: 0, armor: 0, stam: 100 },
+        base: { hp: 120, atk: 11, speed: 2.2, def: 0, armor: 0, dr: 0, stam: 100 },
       },
       // Not placed yet: the line it would fight on is read by .nullrouter/tools/enemy-deck-check.mjs, and a
       // spot with `type: 'brute'` puts one in the room.
@@ -537,9 +549,11 @@ export const CFG = {
         color: '#7E3350',
         scale: 3.6,
         radius: 1.4,
+        tier: 'boss',
+        slots: 4,
         deckSize: 4,
         boss: true,
-        base: { hp: 220, atk: 16, speed: 1.8, def: 2, armor: 40, stam: 140 },
+        base: { hp: 220, atk: 16, speed: 1.8, def: 2, armor: 40, dr: 0, stam: 140 },
       },
     },
   },
@@ -643,6 +657,20 @@ export const CFG = {
     bases: DEFAULT_BASES,
     pool: DEFAULT_POOL,
     start: DEFAULT_START,
+    // The element effects and the effect cards' named passives, as data: what each does and how big, for the
+    // combat side when a status lands and for the VFX and particle systems (goals 15 and 16) when it is drawn.
+    statuses: DEFAULT_STATUSES,
+    passives: DEFAULT_PASSIVES,
+    // Which tier of foe may carry which card. Anything not named here works on any tier.
+    limits: DEFAULT_LIMITS,
+    // The bodies' slots. The player's hand is these slots; a foe's is its type's `slots`.
+    slots: 4,
+    // The build's colour (cards/colour.js): each kind's weight in the blend, the colour of a body carrying no
+    // cards, and how long the shift takes when a card is attached or put back.
+    colour: { weights: { element: 3, effect: 2, stat: 1 }, none: '#d8dee6', fadeSeconds: 0.4 },
+    // The floors a stack of deducts cannot go under, and the one cap: damage reduction tops out here however
+    // many cards push it.
+    rules: { floorShare: 0.25, drCap: 60, critCap: 100, minDodge: 0.4, minCritDamage: 100 },
   },
 
   // The shrine the deck is built at (world/hub/altar.js): the summit's own robed figure, grown to eleven

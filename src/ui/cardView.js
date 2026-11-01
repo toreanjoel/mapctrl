@@ -69,10 +69,10 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
-    const colour = SUITS[next.card.suit]?.colour ?? '#8a6fa8';
+    const colour = next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8';
     card.dataset.suit = next.card.suit ?? 'ash';
     title.textContent = next.card.name;
-    suit.textContent = `${SUITS[next.card.suit]?.name ?? 'Ash'} · ${next.card.base ? 'base' : 'drawn'}`;
+    suit.textContent = `${SUITS[next.card.suit]?.name ?? 'Card'} · ${next.card.base ? 'body' : 'attached'}`;
     // Two readings of the same card. A drawn card is its own mods on the left and where they leave the body on
     // the right; the base card is the body itself as it stands, with what the hand has changed beside each stat.
     head.textContent = next.card.base ? 'the body, as it stands now' : 'this card → in hand';

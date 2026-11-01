@@ -862,428 +862,492 @@
     "drawSeconds": 30,
     "deckSize": 20,
     "seed": 7,
+    "slots": 4,
+    "colour": {
+      "weights": {
+        "element": 3,
+        "effect": 2,
+        "stat": 1
+      },
+      "none": "#d8dee6",
+      "fadeSeconds": 0.4
+    },
+    "rules": {
+      "floorShare": 0.25,
+      "drCap": 60,
+      "critCap": 100,
+      "minDodge": 0.4,
+      "minCritDamage": 100
+    },
     "suits": {
-      "blade": {
-        "name": "Blade",
-        "colour": "#c25a48"
+      "stat": {
+        "name": "Stat",
+        "colour": "#9aa3ad",
+        "weight": 1
       },
-      "ward": {
-        "name": "Ward",
-        "colour": "#4f7fa8"
+      "effect": {
+        "name": "Effect",
+        "colour": "#c98d5a",
+        "weight": 2
       },
-      "step": {
-        "name": "Step",
-        "colour": "#7fa05a"
-      },
-      "ash": {
-        "name": "Ash",
-        "colour": "#8a6fa8"
+      "element": {
+        "name": "Element",
+        "colour": "#7fa0d8",
+        "weight": 3
       }
     },
     "bases": [
       {
         "id": "vagrant",
         "name": "The Vagrant",
-        "suit": "blade",
-        "text": "Even in all four. Nothing to lean on, nothing to lose.",
+        "text": "One body, and whatever it picks up.",
         "stats": {
-          "hp": 80,
+          "hp": 100,
           "atk": 10,
+          "as": 1,
           "speed": 1,
+          "dr": 0,
+          "crit": 5,
+          "critDmg": 150,
+          "dodge": 1,
+          "stam": 100,
           "def": 0,
-          "armor": 0,
-          "stam": 100
-        }
-      },
-      {
-        "id": "warden",
-        "name": "The Warden",
-        "suit": "ward",
-        "text": "Holds the door. Slow off the mark, hard to put down.",
-        "stats": {
-          "hp": 108,
-          "atk": 8,
-          "speed": 0.92,
-          "def": 2,
-          "armor": 18,
-          "stam": 130
-        }
-      },
-      {
-        "id": "binder",
-        "name": "The Binder",
-        "suit": "ash",
-        "text": "Bleeds for reach. Every cut of theirs is a little further in.",
-        "stats": {
-          "hp": 68,
-          "atk": 14,
-          "speed": 1.02,
-          "def": 0,
-          "armor": 4,
-          "stam": 88
-        }
-      },
-      {
-        "id": "reaver",
-        "name": "The Reaver",
-        "suit": "step",
-        "text": "First there, first to swing. Nothing spare anywhere else.",
-        "stats": {
-          "hp": 74,
-          "atk": 11,
-          "speed": 1.12,
-          "def": 0,
-          "armor": 0,
-          "stam": 110
-        }
+          "armor": 0
+        },
+        "suit": "stat"
       }
     ],
     "pool": [
       {
-        "id": "ironbark",
-        "name": "Ironbark Plate",
-        "suit": "ward",
-        "text": "Bark boiled hard and strapped on.",
+        "id": "heavyedge",
+        "name": "Heavy Edge",
+        "kind": "stat",
+        "hex": "#8E5B4A",
+        "text": "One long step, and everything behind it.",
         "mods": {
-          "hp": 14,
-          "spd": -3
-        }
+          "atk": 50,
+          "as": -20
+        },
+        "aura": "dust-ring",
+        "suit": "stat"
       },
       {
-        "id": "giledge",
-        "name": "Gilded Edge",
-        "suit": "blade",
-        "text": "A blade that costs more than the hand.",
+        "id": "quickhand",
+        "name": "Quickhand",
+        "kind": "stat",
+        "hex": "#F2E6A0",
+        "text": "There is no weight in the way, so there is no weight behind it.",
         "mods": {
-          "atk": 3,
-          "hp": -6
-        }
+          "as": 50,
+          "atk": -20
+        },
+        "aura": "arm-trail",
+        "suit": "stat"
       },
       {
-        "id": "swiftboots",
-        "name": "Swift Boots",
-        "suit": "step",
-        "text": "Light, and thin as paper.",
+        "id": "ironhide",
+        "name": "Iron Hide",
+        "kind": "stat",
+        "hex": "#7D8590",
+        "text": "Plated over everything soft. It does not hurry.",
         "mods": {
-          "spd": 8,
-          "def": -1
-        }
+          "dr": 15,
+          "hp": 20,
+          "spd": -20
+        },
+        "aura": "plate-hex",
+        "suit": "stat"
       },
       {
-        "id": "graveward",
-        "name": "Grave Ward",
-        "suit": "ash",
-        "text": "A name cut in the plate of it.",
+        "id": "vigor",
+        "name": "Vigor",
+        "kind": "stat",
+        "hex": "#6C9A6A",
+        "text": "More of you to spend. Less of it to swing.",
         "mods": {
-          "armor": 10,
-          "atk": -2
-        }
+          "hp": 50,
+          "atk": -10,
+          "spd": -10
+        },
+        "aura": "heart-pulse",
+        "suit": "stat"
       },
       {
-        "id": "longsinew",
-        "name": "Long Sinew",
-        "suit": "step",
-        "text": "Stretched for the reach, and paid for.",
+        "id": "fleetfoot",
+        "name": "Fleetfoot",
+        "kind": "stat",
+        "hex": "#B9A7E0",
+        "text": "Off the mark before the ground knows you were on it.",
         "mods": {
-          "atk": 2,
-          "spd": 3,
-          "hp": -8
-        }
+          "spd": 20,
+          "dodge": -30,
+          "atk": -20
+        },
+        "aura": "ankle-wisp",
+        "suit": "stat"
       },
       {
-        "id": "ashbulwark",
-        "name": "Ash Bulwark",
-        "suit": "ward",
-        "text": "Slab of the old wall, still smoking.",
+        "id": "keeneye",
+        "name": "Keen Eye",
+        "kind": "stat",
+        "hex": "#E8C35A",
+        "text": "Every seam, every gap, all at once.",
         "mods": {
-          "armor": 16,
-          "spd": -5
-        }
+          "crit": 15,
+          "critDmg": 50,
+          "dr": -10
+        },
+        "aura": "eye-glint",
+        "suit": "stat"
       },
       {
-        "id": "bleedingcut",
-        "name": "Bleeding Cut",
-        "suit": "blade",
-        "text": "You open yourself to open them.",
+        "id": "glassblade",
+        "name": "Glass Blade",
+        "kind": "stat",
+        "hex": "#E8F4F8",
+        "text": "It is the best edge you will ever hold. Hold it briefly.",
         "mods": {
-          "atk": 4,
-          "hp": -10
-        }
+          "atk": 60,
+          "crit": 5,
+          "hp": -40
+        },
+        "aura": "shard-orbit",
+        "suit": "stat"
       },
       {
-        "id": "pilgrims",
-        "name": "Pilgrim's Rest",
-        "suit": "ward",
-        "text": "Sit, eat, and go on slower than you came.",
-        "mods": {
-          "hp": 12,
-          "armor": 6,
-          "atk": -3
-        }
-      },
-      {
-        "id": "hollowbones",
-        "name": "Hollow Bones",
-        "suit": "step",
-        "text": "Almost nothing carrying itself.",
+        "id": "momentum",
+        "name": "Momentum",
+        "kind": "effect",
+        "hex": "#FF9E40",
+        "text": "Keep swinging and it keeps adding up, until something lands on you.",
         "mods": {
           "spd": 10,
-          "hp": -12,
-          "stam": -20
-        }
-      },
-      {
-        "id": "thickskin",
-        "name": "Thick Skin",
-        "suit": "ward",
-        "text": "Hide cured over a fire, and it weighs what hide weighs.",
-        "mods": {
-          "def": 2,
-          "hp": 8,
-          "spd": -3
-        }
-      },
-      {
-        "id": "whetstone",
-        "name": "Whetstone",
-        "suit": "blade",
-        "text": "Sit still a while and put an edge on it. It is worth the sitting.",
-        "mods": {
-          "atk": 2,
-          "spd": -2
-        }
-      },
-      {
-        "id": "heavygrip",
-        "name": "Heavy Grip",
-        "suit": "blade",
-        "text": "Both hands on it, then.",
-        "mods": {
-          "atk": 3,
-          "spd": -4
-        }
-      },
-      {
-        "id": "runnersheart",
-        "name": "Runner's Heart",
-        "suit": "step",
-        "text": "Beats through the plate it forgot to wear.",
-        "mods": {
-          "spd": 6,
-          "armor": -3
-        }
-      },
-      {
-        "id": "cairnmail",
-        "name": "Cairn Mail",
-        "suit": "ward",
-        "text": "Every stone a name. It is very heavy.",
-        "mods": {
-          "armor": 18,
-          "hp": -10
-        }
+          "dr": -10
+        },
+        "passives": [
+          "momentum"
+        ],
+        "aura": "chevron-rings",
+        "suit": "effect"
       },
       {
         "id": "secondwind",
         "name": "Second Wind",
-        "suit": "ash",
-        "text": "Breath comes back. The guard does not.",
+        "kind": "effect",
+        "hex": "#E0457B",
+        "text": "One room, one refusal.",
         "mods": {
-          "hp": 20,
-          "def": -2,
-          "stam": 30
-        }
+          "hp": -20
+        },
+        "passives": [
+          "secondwind"
+        ],
+        "aura": "shatter-ring",
+        "suit": "effect"
       },
       {
-        "id": "frayedcharm",
-        "name": "Frayed Charm",
-        "suit": "ash",
-        "text": "Something someone tied, once.",
+        "id": "thorns",
+        "name": "Thorns",
+        "kind": "effect",
+        "hex": "#4F7A3A",
+        "text": "Hit it and it hits back, in the same place.",
         "mods": {
-          "atk": 1,
-          "def": 1,
-          "spd": -4
-        }
+          "as": -20
+        },
+        "passives": [
+          "thorns"
+        ],
+        "aura": "bramble",
+        "suit": "effect"
       },
       {
-        "id": "rustedspite",
-        "name": "Rusted Spite",
-        "suit": "blade",
-        "text": "It still cuts. It takes some of you.",
+        "id": "laststand",
+        "name": "Last Stand",
+        "kind": "effect",
+        "hex": "#B3132E",
+        "text": "The last of you is the worst of you.",
         "mods": {
-          "atk": 5,
-          "hp": -14
-        }
+          "hp": -20
+        },
+        "passives": [
+          "laststand"
+        ],
+        "aura": "cracked-outline",
+        "suit": "effect"
       },
       {
-        "id": "bramblecloak",
-        "name": "Bramble Cloak",
-        "suit": "ward",
-        "text": "Thorn over thorn over the arm.",
+        "id": "riposte",
+        "name": "Riposte",
+        "kind": "effect",
+        "hex": "#C0C8FF",
+        "text": "Go through it, then answer.",
         "mods": {
-          "armor": 12,
-          "atk": -4
-        }
+          "dodge": 20
+        },
+        "passives": [
+          "riposte"
+        ],
+        "aura": "ghost-shape",
+        "suit": "effect"
       },
       {
-        "id": "stonefists",
-        "name": "Stone Fists",
-        "suit": "blade",
-        "text": "Set your feet, and pay for it.",
+        "id": "ember",
+        "name": "Ember",
+        "kind": "element",
+        "hex": "#FF4A1C",
+        "text": "Fire. It keeps burning after the blade is out.",
         "mods": {
-          "def": 2,
-          "atk": 2,
+          "dr": -10
+        },
+        "status": "burn",
+        "aura": "rising-embers",
+        "suit": "element"
+      },
+      {
+        "id": "frost",
+        "name": "Frost",
+        "kind": "element",
+        "hex": "#9BE7FF",
+        "text": "Ice. Slower and slower, then still, then it breaks.",
+        "mods": {
           "spd": -10,
-          "stam": 20
-        }
+          "as": -10
+        },
+        "status": "chill",
+        "aura": "cold-mist",
+        "suit": "element"
       },
       {
-        "id": "emberstride",
-        "name": "Ember Stride",
-        "suit": "step",
-        "text": "Burns off the harness as you go.",
+        "id": "storm",
+        "name": "Storm",
+        "kind": "element",
+        "hex": "#4D7CFF",
+        "text": "Lightning. It does not stop at the one you hit.",
         "mods": {
-          "spd": 7,
-          "armor": -6
-        }
+          "spd": 20,
+          "hp": -20
+        },
+        "status": "shock",
+        "aura": "arc-sparks",
+        "suit": "element"
       },
       {
-        "id": "vowsilence",
-        "name": "Vow of Silence",
-        "suit": "ash",
-        "text": "Nothing to say and nothing to cut.",
+        "id": "venom",
+        "name": "Venom",
+        "kind": "element",
+        "hex": "#7CFF3A",
+        "text": "Toxin. It stacks, and the stack is the weapon.",
         "mods": {
-          "def": 3,
-          "atk": -2
-        }
+          "atk": -10,
+          "hp": -10
+        },
+        "status": "toxin",
+        "aura": "green-vapour",
+        "suit": "element"
       },
       {
-        "id": "splitknuckle",
-        "name": "Split Knuckle",
-        "suit": "blade",
-        "text": "Hit them back with it.",
+        "id": "umbra",
+        "name": "Umbra",
+        "kind": "element",
+        "hex": "#7A2BE2",
+        "text": "Dark. What you take, you keep a little of.",
         "mods": {
-          "atk": 3,
-          "def": -1
-        }
+          "hp": -20
+        },
+        "status": "corrupt",
+        "aura": "life-motes",
+        "suit": "element"
       },
       {
-        "id": "lanternward",
-        "name": "Lantern Ward",
-        "suit": "ward",
-        "text": "A light kept for the walking home.",
+        "id": "radiance",
+        "name": "Radiance",
+        "kind": "element",
+        "hex": "#FFE38A",
+        "text": "Light. Every third cut, the sky answers.",
         "mods": {
-          "armor": 9,
-          "hp": 4,
-          "spd": -2
-        }
+          "as": -20
+        },
+        "status": "radiant",
+        "aura": "halo-sigils",
+        "suit": "element"
       },
       {
-        "id": "raggednerve",
-        "name": "Ragged Nerve",
-        "suit": "step",
-        "text": "Twitchy, and no thicker than that.",
+        "id": "dune",
+        "name": "Dune",
+        "kind": "element",
+        "hex": "#D9A55B",
+        "text": "Sand. It strips what was holding them together.",
         "mods": {
-          "spd": 5,
-          "hp": -3
-        }
+          "spd": -20
+        },
+        "status": "sunder",
+        "aura": "sand-swirl",
+        "suit": "element"
       },
       {
-        "id": "ossuary",
-        "name": "Ossuary",
-        "suit": "ward",
-        "text": "You carry what is left of the last one.",
+        "id": "gale",
+        "name": "Gale",
+        "kind": "element",
+        "hex": "#5EF2C0",
+        "text": "Wind. Nothing lands where it was aimed.",
         "mods": {
-          "hp": 22,
-          "spd": -6
-        }
-      },
-      {
-        "id": "tallowgrip",
-        "name": "Tallow Grip",
-        "suit": "ash",
-        "text": "Wax over the fingers.",
-        "mods": {
-          "atk": 1,
-          "armor": 4,
-          "spd": -2
-        }
-      },
-      {
-        "id": "thornbite",
-        "name": "Thornbite",
-        "suit": "blade",
-        "text": "The thorn goes in with it.",
-        "mods": {
-          "atk": 3,
-          "armor": 3,
-          "hp": -12
-        }
-      },
-      {
-        "id": "quietstep",
-        "name": "Quiet Step",
-        "suit": "step",
-        "text": "Nothing to hear but the ground.",
-        "mods": {
-          "spd": 5,
-          "def": 1,
-          "hp": -8
-        }
-      },
-      {
-        "id": "bulwarkoath",
-        "name": "Bulwark Oath",
-        "suit": "ward",
-        "text": "Sworn over a shield you cannot lift high.",
-        "mods": {
-          "armor": 8,
-          "def": 2,
-          "atk": -3
-        }
-      },
-      {
-        "id": "lastrite",
-        "name": "Last Rite",
-        "suit": "ash",
-        "text": "Said over you, not by you.",
-        "mods": {
-          "hp": 10,
-          "atk": 2,
-          "armor": -4
-        }
+          "spd": 10,
+          "atk": -20
+        },
+        "status": "gust",
+        "aura": "wind-ribbons",
+        "suit": "element"
       }
     ],
     "start": {
-      "base": "vagrant",
       "cards": [
-        "ironbark",
-        "giledge",
-        "swiftboots",
-        "graveward",
-        "longsinew",
-        "ashbulwark",
-        "bleedingcut",
-        "pilgrims",
-        "hollowbones",
-        "thickskin",
-        "whetstone",
-        "heavygrip",
-        "runnersheart",
-        "cairnmail",
+        "heavyedge",
+        "quickhand",
+        "ironhide",
+        "vigor",
+        "fleetfoot",
+        "keeneye",
+        "glassblade",
+        "momentum",
         "secondwind",
-        "frayedcharm",
-        "rustedspite",
-        "bramblecloak",
-        "stonefists",
-        "emberstride"
+        "thorns",
+        "laststand",
+        "riposte",
+        "ember",
+        "frost",
+        "storm",
+        "venom",
+        "umbra",
+        "radiance",
+        "dune",
+        "gale"
+      ]
+    },
+    "statuses": {
+      "burn": {
+        "name": "Burn",
+        "kind": "damage-over-time",
+        "seconds": 3,
+        "share": 30,
+        "text": "hits deal 30% extra damage over 3 s"
+      },
+      "chill": {
+        "name": "Chill",
+        "kind": "slow",
+        "perStack": 5,
+        "stacks": 4,
+        "freezeSeconds": 1.5,
+        "shatterShare": 100,
+        "text": "each hit slows 5%; 4 stacks freeze for 1.5 s, and the next hit shatters for +100%"
+      },
+      "shock": {
+        "name": "Shock",
+        "kind": "chain",
+        "stacks": 3,
+        "targets": 2,
+        "share": 50,
+        "text": "3 stacks discharge, chaining 50% attack to 2 nearby enemies"
+      },
+      "toxin": {
+        "name": "Toxin",
+        "kind": "damage-over-time",
+        "stacks": 5,
+        "sharePerSecond": 4,
+        "amplify": 15,
+        "text": "stacks to 5, each dealing 4% attack per second; at 5 the target takes +15%"
+      },
+      "corrupt": {
+        "name": "Corrupt",
+        "kind": "leech",
+        "healShare": 8,
+        "text": "heals for 8% of damage dealt"
+      },
+      "radiant": {
+        "name": "Radiant",
+        "kind": "burst",
+        "every": 3,
+        "share": 150,
+        "text": "every 3rd hit on the same target calls a pillar for 150% attack"
+      },
+      "sunder": {
+        "name": "Sunder",
+        "kind": "strip",
+        "perHit": 5,
+        "stacks": 3,
+        "knockback": 1.4,
+        "text": "hits strip 5% of the target's DR, 3 stacks; knock back harder"
+      },
+      "gust": {
+        "name": "Gust",
+        "kind": "push",
+        "knockback": 1.6,
+        "radius": 3.2,
+        "push": 0.8,
+        "text": "harder knockback; a dodge releases a gust that pushes enemies away"
+      }
+    },
+    "passives": {
+      "momentum": {
+        "name": "Momentum",
+        "window": 2,
+        "perHit": 5,
+        "maxStacks": 6,
+        "resetsOn": "hurt",
+        "text": "each hit within 2 s of the last adds +5% attack, up to 6 stacks; all stacks drop when you take damage"
+      },
+      "secondwind": {
+        "name": "Second Wind",
+        "reviveShare": 30,
+        "invulnerable": 1,
+        "per": "room",
+        "text": "once per room a lethal hit revives you at 30% health with 1 s of invulnerability"
+      },
+      "thorns": {
+        "name": "Thorns",
+        "reflect": 30,
+        "kind": "melee",
+        "text": "reflects 30% of melee damage taken back to the attacker"
+      },
+      "laststand": {
+        "name": "Last Stand",
+        "below": 30,
+        "atk": 40,
+        "as": 30,
+        "text": "below 30% health: +40% attack and +30% attack speed"
+      },
+      "riposte": {
+        "name": "Riposte",
+        "crit": 100,
+        "share": 50,
+        "on": "dodge",
+        "text": "dodging through an attack makes your next hit a guaranteed crit with +50% damage"
+      }
+    },
+    "limits": {
+      "riposte": [
+        "boss"
+      ],
+      "secondwind": [
+        "elite",
+        "boss"
+      ],
+      "thorns": [
+        "elite",
+        "boss"
+      ],
+      "umbra": [
+        "elite",
+        "boss"
+      ],
+      "laststand": [
+        "boss"
       ]
     }
   },
   "altar": {
-    "x": 12,
-    "z": 12.9,
-    "yaw": -1.431169985,
+    "x": 11.3,
+    "z": 12.3,
+    "yaw": -0.7679448699999999,
     "clearance": 2.8,
     "scale": 1,
     "seed": 4409,

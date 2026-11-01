@@ -14,6 +14,8 @@ import { CFG } from '../config.js';
 import { createDeck, HAND_SIZE, DRAW_SECONDS } from '../cards/deck.js';
 import { createVitals, createStamina } from './vitals.js';
 import { deriveLine, takeDamage, attackScale } from '../cards/stats.js';
+import { createBuildColour } from '../cards/colour.js';
+import { playerSlots } from '../cards/slots.js';
 
 // How long a card or a drop of health is called out on screen, in seconds of real time.
 const EVENT_LIFE = 2.4;
@@ -35,8 +37,14 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   const events = [];
 
   const cardsCfg = () => CFG.cards ?? {};
-  const handSize = () => Number(cardsCfg().handSize ?? HAND_SIZE);
   const drawSeconds = () => Number(cardsCfg().drawSeconds ?? DRAW_SECONDS);
+  // The build's colour: the attached cards blended into one, faded over ~0.4 s when a card comes on or goes back
+  // (cards/colour.js). It is a readout of the build, and the VFX and particles are tinted from it.
+  const colour = createBuildColour({
+    fadeSeconds: Number(cardsCfg().colour?.fadeSeconds ?? 0.4),
+    weights: cardsCfg().colour?.weights,
+    none: cardsCfg().colour?.none,
+  });
 
   function announce(kind, text, amount = 0) {
     const event = { kind, text, amount, at: performance.now() };
@@ -51,7 +59,9 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   function arm({ base: chosen, cards = [], seed = Number(cardsCfg().seed ?? 1) } = {}) {
     if (!chosen) return null;
     base = chosen;
-    deck = createDeck({ base: chosen, cards, seed, handSize: handSize(), drawSeconds });
+    // The hand is the body's card plus the player's slots (cards/slots.js), so a slot count in the settings is
+    // what a drawn card has to fit into.
+    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds });
     started = false;
     down = false;
     refresh();
@@ -62,8 +72,11 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
   // a bigger hand cannot be used as a heal; a deck rebuilt at the shrine fills both pools.
   function refresh(carry = false) {
-    line = deriveLine(base, deck ? deck.hand : []);
+    line = deriveLine(base, deck ? deck.hand : [], cardsCfg().rules);
     stats = line.total;
+    // The build's colour follows what is attached right now, so attaching or putting a card back shifts the body
+    // over about 0.4 s and the VFX tinted from it shift with it.
+    colour.set((deck ? deck.hand : []).filter((card) => !card.base));
     vitals.set({ hp: stats.hp, armor: stats.armor }, carry);
     // The same rule for the breath: a card drawn mid-fight lifts the ceiling and carries what has been spent,
     // so a bigger tank is not a refill.
@@ -89,6 +102,7 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
 
   // One simulation tick. `dt` is the tick's own seconds, so the 30 s wait is 30 s whatever the frame rate.
   function tick(dt) {
+    colour.tick(dt);
     if (!deck || down) return;
     // The breath comes back whether or not the hand is moving, and whether or not anything is on its way: a
     // guard that was broken is only ever got back by standing off and waiting.
@@ -164,6 +178,9 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   return {
     vitals,
     stamina,
+    // The build's colour (cards/colour.js): `hex` what to draw now, `target` where it is going, `accent` the
+    // heaviest card's own colour. `set` is called by refresh(), `tick` from the fight's clock.
+    colour,
     arm,
     discard,
     hurt,

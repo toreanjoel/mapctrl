@@ -278,6 +278,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     get attack() {
       return Number(mods?.attack?.() ?? 1);
     },
+    // What the cards make of the crit (cards/stats.js critOf): the resolver rolls it on every cut that lands and
+    // reads `null` as "no crit", so a body with no deck is exactly the body there was before cards.
+    get critStats() {
+      return mods?.crit?.() ?? null;
+    },
     // `phasing` true passes through every body; 'enemies' (the roll) through the enemies only.
     push(dx, dz, phasing) {
       state.position.x += dx;
@@ -440,10 +445,25 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       state.velocity.set(0, 0, 0);
       spendForMove(Number(rules.rollCost ?? 0));
     } else spendForMove(Number(LIGHTS.has(id) ? rules.attackCost ?? 0 : rules.attackHeavyCost ?? 0));
-    state.cooldowns[id] = def.cooldown ?? 0;
+    state.cooldowns[id] = cooldownOf(id, def.cooldown ?? 0);
     if (!LIGHTS.has(id)) chain = null;
     chainTimer = CFG.combat.comboWindow;
     return true;
+  }
+
+  // The wait before a move can start again, with the cards' own hand on it: attack speed (swings a second, so 1.5
+  // takes two thirds of the wait) for the cuts and the finisher, and the roll's own cooldown for the dodge
+  // (cards/stats.js, `dodge` in the settings' body line). Nothing else is stretched — the moves are the moves.
+  function cooldownOf(id, seconds) {
+    const base = Math.max(0, Number(seconds) || 0);
+    if (!base) return base;
+    if (id === 'roll') {
+      const scale = Math.max(0.05, Number(mods?.dodge?.() ?? 1));
+      return base * scale;
+    }
+    if (!LIGHTS.has(id) && id !== 'special') return base;
+    const speed = Math.max(0.25, Number(mods?.attackSpeed?.() ?? 1));
+    return base / speed;
   }
 
   // Everything a press may start this tick, in order: the roll, the string and the next cut. A press that
