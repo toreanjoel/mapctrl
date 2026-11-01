@@ -143,17 +143,22 @@ export const CFG = {
     // A blow that lands is the heaviest thing that happens to the pool — a third of it from one Creep blow, and
     // `hitRegenDelay` seconds before any of it comes back — because a body that just took one has had the wind
     // knocked out of it, not merely paid for a guard it held.
+    //
+    // `regenDelay` is deliberately longer than one swing of the Creep's (`creep.cooldown` plus the clip's 2.5 s:
+    // 3.1 s at the shipped numbers), so a held guard can never pay for itself between blows. That is the whole
+    // point of the pool: standing behind the blade under pressure empties it in about five blows, and the breath
+    // only comes back when you break off. A deflect (a tenth of a block) is what buys the opening.
     stamina: {
       max: 100,
-      regen: 14,
-      regenDelay: 0.7,
-      blockCost: 8,
-      blockPerDamage: 0.55,
+      regen: 26,
+      regenDelay: 3.4,
+      blockCost: 14,
+      blockPerDamage: 0.8,
       deflectCost: 2,
       deflectPerDamage: 0.15,
       hitCost: 16,
       hitPerDamage: 1,
-      hitRegenDelay: 1.5,
+      hitRegenDelay: 3.0,
       heavyScale: 1.3,
       recoverShare: 0.35,
       breakStun: 20,
@@ -546,7 +551,10 @@ export const CFG = {
     aggro: 7,
     leash: 16,
     reach: 3.0,
-    cooldown: 1.6,
+    // The stand-off after a swing: the clip runs its 2.5 s (the blow lands at 1.3 s of it) and then `cooldown`
+    // seconds pass before the next one, so a blow comes every 3.1 s. The breath's `regenDelay` is longer than
+    // that on purpose (vagrant.stamina) — blocking a blow must never be cheaper than the wait for the next.
+    cooldown: 0.6,
     stagger: 1.4,
     // How it answers a hit, on the hit tick, every hit: an additive flinch over whatever it is doing and a
     // lean away from the cut (radians). `poise` is how much hit poise it takes before a hit interrupts what

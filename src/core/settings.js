@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 26;
+export const SETTINGS_VERSION = 27;
 const MIGRATIONS = [
   {
     version: 2,
@@ -108,6 +108,10 @@ const MIGRATIONS = [
   // A spot now says what stands on it (a type from CFG.enemies and a level) and the body's worth moved out of
   // the creep block into the enemy line, so a store saved with bare spots takes the code's own again.
   { version: 26, reset: ['creep.spots'] },
+  // The guard could never actually run out: the breath came back faster than the Creep swung, so holding block
+  // was free. The refill now waits longer than one swing, a block costs a fifth of the pool, and the Creep
+  // swings twice as often. A store saved with the old numbers drops them and takes the code's.
+  { version: 27, reset: ['vagrant.stamina', 'creep.cooldown'] },
 ];
 
 function forget(saved, path) {
