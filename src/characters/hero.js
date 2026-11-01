@@ -167,6 +167,21 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     return { took, broken: false };
   }
 
+  // A move spending the pool without the guard's break: a cut that empties the breath does not blow the body
+  // open the way a blocked blow does (there is nothing to break — no blade is up), it simply leaves nothing in
+  // the pool, so the guard cannot be raised until the breath is back. The refill waits `regenDelay`, the same
+  // as a held guard's, so swinging is never free between blows.
+  function spendForMove(cost) {
+    const breath = pool();
+    if (!breath || !(cost > 0)) return 0;
+    const rules = stats.stamina ?? {};
+    const took = breath.spend(cost, rules.regenDelay);
+    state.staminaSpent += took;
+    state.lastCost = took;
+    state.staminaBroken = breath.broken === true;
+    return took;
+  }
+
   // The body taking a blow (CFG.vagrant.react, characters/vagrantModel.js): one react clip played over the whole
   // body while the blow holds it. A flinch is the clip's first doubling cut short; a stagger plays most of it;
   // a body going down holds it doubled over (`held`) for as long as it is down.
@@ -415,6 +430,10 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     if (!runner.start(id, owner, { angle, distance, lead })) return false;
     // The roll's scripted travel is its whole movement; every other move keeps momentum.
     if (id === 'roll') state.velocity.set(0, 0, 0);
+    else {
+      const rules = stats.stamina ?? {};
+      spendForMove(Number(LIGHTS.has(id) ? rules.attackCost ?? 0 : rules.attackHeavyCost ?? 0));
+    }
     state.cooldowns[id] = def.cooldown ?? 0;
     if (!LIGHTS.has(id)) chain = null;
     chainTimer = CFG.combat.comboWindow;

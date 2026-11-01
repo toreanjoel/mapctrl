@@ -156,6 +156,12 @@ export const CFG = {
       blockPerDamage: 0.8,
       deflectCost: 2,
       deflectPerDamage: 0.15,
+      // Swinging costs breath too: every cut in the string takes `attackCost`, a finisher or the special takes
+      // `attackHeavyCost`. A body that spends its wind on cuts cannot block with what is left — that trade is
+      // the point of the pool, so a cut is paid for even when it misses. The roll is free: it is the answer to
+      // a blow, not a way to out-swing the pool.
+      attackCost: 7,
+      attackHeavyCost: 12,
       hitCost: 16,
       hitPerDamage: 1,
       hitRegenDelay: 3.0,

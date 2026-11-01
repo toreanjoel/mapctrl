@@ -240,6 +240,8 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: '… + per damage', path: 'vagrant.stamina.deflectPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'A blow landing costs', path: 'vagrant.stamina.hitCost', min: 0, max: 40, step: 1, decimals: 0 }),
     slider({ label: '… + per damage', path: 'vagrant.stamina.hitPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'A cut costs', path: 'vagrant.stamina.attackCost', min: 0, max: 30, step: 1, decimals: 0 }),
+    slider({ label: 'A finisher costs', path: 'vagrant.stamina.attackHeavyCost', min: 0, max: 40, step: 1, decimals: 0 }),
     slider({ label: 'Heavy blow ×', path: 'vagrant.stamina.heavyScale', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
     slider({ label: 'Comes back (per second)', path: 'vagrant.stamina.regen', min: 0, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 6, step: 0.05, decimals: 2 }),

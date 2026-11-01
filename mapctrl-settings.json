@@ -159,6 +159,8 @@
       "blockPerDamage": 0.8,
       "deflectCost": 2,
       "deflectPerDamage": 0.15,
+      "attackCost": 7,
+      "attackHeavyCost": 12,
       "hitCost": 16,
       "hitPerDamage": 1,
       "hitRegenDelay": 3.0,

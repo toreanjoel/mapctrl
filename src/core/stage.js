@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CFG, PALETTE } from '../config.js';
 import { setOutlineViewport } from '../render/outline.js';
+import { showBootNote } from './bootNotice.js';
 
 export function createStage(container) {
   // The canvas carries no geometry of its own any more — the grade pass is the last thing drawn into
@@ -53,6 +54,22 @@ export function createStage(container) {
   }
 
   window.addEventListener('resize', resize);
+  // A dropped GPU context leaves the canvas black while the HUD keeps drawing, which reads as the game having
+  // gone dark. Nothing used to hear it: the loss is held off (so the browser may hand the context back), the
+  // frame loop is stopped while it is gone, and both ends say what happened — the console always, the screen
+  // once. Every buffer and material is three's to re-upload on the way back, so nothing here is rebuilt by hand.
+  let lost = false;
+  renderer.domElement.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    lost = true;
+    console.warn('stage: the GPU context was lost — the frame is black until it comes back');
+    showBootNote('the GPU dropped the picture — waiting for it to come back (reload if it does not)', 'warn');
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    console.warn('stage: the GPU context is back');
+    resize();
+  });
   // The first resolution is set here, once `listeners` exists: the pixel ratio decides the size, and the
   // size has to be handed to whatever is listening.
   syncQuality();
@@ -65,6 +82,10 @@ export function createStage(container) {
     syncQuality,
     get ratio() {
       return applied;
+    },
+    // Whether the GPU context is currently gone: the frame is not being drawn while it is.
+    get lost() {
+      return lost;
     },
     onResize(listener) {
       listeners.push(listener);

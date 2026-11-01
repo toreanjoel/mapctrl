@@ -1149,6 +1149,12 @@ const CFG = {
       blockPerDamage: 0.8,
       deflectCost: 2,
       deflectPerDamage: 0.15,
+      // Swinging costs breath too: every cut in the string takes `attackCost`, a finisher or the special takes
+      // `attackHeavyCost`. A body that spends its wind on cuts cannot block with what is left — that trade is
+      // the point of the pool, so a cut is paid for even when it misses. The roll is free: it is the answer to
+      // a blow, not a way to out-swing the pool.
+      attackCost: 7,
+      attackHeavyCost: 12,
       hitCost: 16,
       hitPerDamage: 1,
       hitRegenDelay: 3.0,
@@ -2699,6 +2705,42 @@ function addSkinnedOutline(mesh) {
   return mesh;
 }
 
+// src/core/bootNotice.js
+// The boot's own line on screen, before there is a HUD to say anything: which config the run started from,
+// or why the named one did not load. It sits above the loader and takes itself away.
+
+const NOTE_LIFE = 9000;
+
+const NOTE_COLORS = { ok: '#9ad0a0', warn: '#e8c07a', info: '#d8d8d8' };
+
+let noteTimer = 0;
+
+// `tone` is ok, warn or info. Safe to call where there is no document (the checks run the boot in node).
+function showBootNote(text, tone = 'info') {
+  if (typeof document === 'undefined' || !document.body) return;
+  let line = document.getElementById('boot-note');
+  if (!line) {
+    line = document.createElement('div');
+    line.id = 'boot-note';
+    line.style.cssText = [
+      'position: fixed', 'left: 14px', 'bottom: 14px', 'max-width: min(560px, 80vw)',
+      'padding: 6px 10px', 'border-radius: 4px', 'z-index: 6',
+      'font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace',
+      'background: rgba(14, 15, 20, 0.86)', 'transition: opacity 0.6s ease-out',
+    ].join('; ');
+    document.body.appendChild(line);
+  }
+  line.textContent = text;
+  line.style.color = NOTE_COLORS[tone] ?? NOTE_COLORS.info;
+  line.style.opacity = '1';
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => {
+    if (!line.isConnected) return;
+    line.style.opacity = '0';
+    setTimeout(() => line.remove(), 700);
+  }, NOTE_LIFE);
+}
+
 // src/core/stage.js
 // Renderer, scene, background and resize fan-out; cameras are owned by camera/camera.js. Fog lives in
 // the post chain now (render/passes/atmosphere.js), so the scene carries none of its own.
@@ -2751,6 +2793,22 @@ function createStage(container) {
   }
 
   window.addEventListener('resize', resize);
+  // A dropped GPU context leaves the canvas black while the HUD keeps drawing, which reads as the game having
+  // gone dark. Nothing used to hear it: the loss is held off (so the browser may hand the context back), the
+  // frame loop is stopped while it is gone, and both ends say what happened — the console always, the screen
+  // once. Every buffer and material is three's to re-upload on the way back, so nothing here is rebuilt by hand.
+  let lost = false;
+  renderer.domElement.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    lost = true;
+    console.warn('stage: the GPU context was lost — the frame is black until it comes back');
+    showBootNote('the GPU dropped the picture — waiting for it to come back (reload if it does not)', 'warn');
+  });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    console.warn('stage: the GPU context is back');
+    resize();
+  });
   // The first resolution is set here, once `listeners` exists: the pixel ratio decides the size, and the
   // size has to be handed to whatever is listening.
   syncQuality();
@@ -2763,6 +2821,10 @@ function createStage(container) {
     syncQuality,
     get ratio() {
       return applied;
+    },
+    // Whether the GPU context is currently gone: the frame is not being drawn while it is.
+    get lost() {
+      return lost;
     },
     onResize(listener) {
       listeners.push(listener);
@@ -18584,6 +18646,10 @@ const postOrder = ['atmosphere', 'bloom', 'dof', 'grade'];
 const POST_FPS_LOW = 50;
 const POST_FPS_HIGH = 58;
 const POST_STEP_SAMPLES = 20;
+// How long a failed chain waits before it tries its buffers again, in milliseconds. Long enough that a driver
+// out of memory is not hammered every frame, short enough that a transient failure costs a second of plain
+// frame rather than the rest of the run.
+const POST_RETRY_MS = 1000;
 
 function postAdaptSteps(current, fps, floor = 12, ceiling = 24) {
   const low = Math.max(1, Math.round(Number(floor) || 12));
@@ -18671,6 +18737,12 @@ function createPost({ renderer, scene, lights = null }) {
   let targets = null;
   let size = { width: 1, height: 1 };
   let warned = false;
+  // A failure is not the end of the chain: the buffers are rebuilt `RETRY_MS` after it went wrong, so a frame
+  // that could not be allocated once — a resize landing mid-frame, a driver dropping a target under memory
+  // pressure — costs one plain frame instead of the rest of the run. Anything the chain throws is named, so a
+  // black picture has a line in the console saying which pass did it.
+  let failedAt = -Infinity;
+  let failing = null;
   let steps = Number(CFG.post.shafts.steps) || 24;
   let lastFps = 0;
   const fpsSamples = [];
@@ -18691,13 +18763,38 @@ function createPost({ renderer, scene, lights = null }) {
     frameTriangles += Number(info.triangles) || 0;
   }
 
-  // A target that cannot be allocated is not fatal: drop the chain and draw the plain frame.
-  function fallback(error) {
+  // A target that cannot be allocated is not fatal: drop the chain and draw the plain frame, then try the
+  // chain again after a moment (`build`). `where` is the pass or step that raised, which is the one thing that
+  // makes a black picture diagnosable.
+  function fallback(error, where = 'setup') {
     targets?.dispose?.();
     targets = null;
-    if (warned) return;
+    failedAt = performance.now();
+    failing = where;
+    if (warned) {
+      console.warn(`post: ${where} failed again — plain frame — ${error?.message ?? error}`);
+      return;
+    }
     warned = true;
-    console.warn(`post: offscreen targets unavailable, drawing straight to the canvas — ${error?.message ?? error}`);
+    console.warn(`post: ${where} failed, drawing straight to the canvas — ${error?.message ?? error}`);
+    showBootNote(`the picture\'s effect chain failed (${where}) — drawing the plain frame`, 'warn');
+  }
+
+  // Whether the chain's buffers are due another try: once, `RETRY_MS` after the last failure.
+  function rebuildDue(now = performance.now()) {
+    return !targets && now - failedAt > POST_RETRY_MS;
+  }
+
+  function build() {
+    try {
+      targets = createTargets(renderer);
+      targets.resize(size.width, size.height);
+      failing = null;
+      return true;
+    } catch (error) {
+      fallback(error, 'setup');
+      return false;
+    }
   }
 
   function resize(width, height) {
@@ -18706,7 +18803,7 @@ function createPost({ renderer, scene, lights = null }) {
     try {
       targets.resize(size.width, size.height);
     } catch (error) {
-      fallback(error);
+      fallback(error, 'resize');
     }
   }
 
@@ -18736,6 +18833,7 @@ function createPost({ renderer, scene, lights = null }) {
     frameCalls = 0;
     frameTriangles = 0;
     lastCamera = camera ?? lastCamera;
+    if (!targets && rebuildDue()) build();
     if (!targets) {
       api.mode = 'plain';
       api.chain = [];
@@ -18750,6 +18848,8 @@ function createPost({ renderer, scene, lights = null }) {
 
     api.mode = 'chain';
     api.chain = [];
+    // What the chain was doing if it throws: the pass it had reached.
+    let where = 'scene';
     try {
       renderer.setRenderTarget(targets.scene);
       renderer.render(scene, camera);
@@ -18776,6 +18876,7 @@ function createPost({ renderer, scene, lights = null }) {
       let halfTurn = 0;
 
       for (const name of running) {
+        where = name;
         const pass = passes.get(name);
         // The texture the pass started with: a composite stage reads it as well as the running one.
         const source = color;
@@ -18806,7 +18907,7 @@ function createPost({ renderer, scene, lights = null }) {
         api.chain.push(name);
       }
     } catch (error) {
-      fallback(error);
+      fallback(error, where);
       api.mode = 'plain';
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
@@ -18864,12 +18965,8 @@ function createPost({ renderer, scene, lights = null }) {
     },
   };
 
-  try {
-    targets = createTargets(renderer);
-    targets.resize(size.width, size.height);
-  } catch (error) {
-    fallback(error);
-  }
+  // The first attempt decides whether there is a chain at all; a failure here is retried like any other.
+  build();
 
   return api;
 }
@@ -18988,6 +19085,20 @@ function createFollowCamera(rig, { ring = null } = {}) {
   const still = new THREE.Vector3();
   let distance = CFG.camera.distance;
   let primed = false;
+  let saidSo = false;
+
+  // A number that is not finite would ride into the camera's matrix and take the whole picture with it: every
+  // vertex lands off screen, and because the frame only ever eases toward its target, nothing brings it back —
+  // the window goes black with the HUD still drawing. So an unreadable body position is dropped here, the frame
+  // holds at the middle of the ground, and the console says which happened.
+  function readable(point) {
+    if (Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z)) return true;
+    if (!saidSo) {
+      saidSo = true;
+      console.warn(`follow: the body's position is not a number (${point.x}, ${point.y}, ${point.z}) — the camera is holding at the middle`);
+    }
+    return false;
+  }
 
   function reset() {
     primed = false;
@@ -18997,26 +19108,33 @@ function createFollowCamera(rig, { ring = null } = {}) {
   // A distance change from the panel eases in rather than jumping.
   function update(dt, point, facing, offset = still) {
     const cam = CFG.camera;
+    const live = Boolean(point) && readable(point);
     const wanted = THREE.MathUtils.clamp(cam.distance, cam.distanceMin, cam.distanceMax);
     distance += (wanted - distance) * (1 - Math.exp(-dt / 0.12));
 
-    // The focus rides the ground the body stands on. The floor is flat at zero, so nothing moves — but a
-    // body lifted by anything (a step, a future slope) takes the frame with it instead of climbing out of
-    // the top of it.
-    const lift = Math.max(0, Number(point.y) || 0);
-    desired.set(
-      point.x + Math.sin(facing) * cam.lookAhead,
-      cam.focusHeight + lift,
-      point.z + Math.cos(facing) * cam.lookAhead,
-    );
+    if (live) {
+      // The focus rides the ground the body stands on. The floor is flat at zero, so nothing moves — but a
+      // body lifted by anything (a step, a future slope) takes the frame with it instead of climbing out of
+      // the top of it.
+      const lift = Math.max(0, Number(point.y) || 0);
+      desired.set(
+        point.x + Math.sin(facing) * cam.lookAhead,
+        cam.focusHeight + lift,
+        point.z + Math.cos(facing) * cam.lookAhead,
+      );
 
-    // Held inside the summit: past the edge the body keeps walking and the frame does not.
-    const hold = cam.edgeHold ?? {};
-    if (hold.enabled !== false) {
-      const at = summitClamp(desired.x, desired.z, cam, ring, Number(hold.inset ?? 0.6));
-      desired.x = at.x;
-      desired.z = at.z;
+      // Held inside the summit: past the edge the body keeps walking and the frame does not.
+      const hold = cam.edgeHold ?? {};
+      if (hold.enabled !== false) {
+        const at = summitClamp(desired.x, desired.z, cam, ring, Number(hold.inset ?? 0.6));
+        desired.x = at.x;
+        desired.z = at.z;
+      }
+    } else if (!primed) {
+      // Nothing to follow yet and no frame to hold: the middle of the ground.
+      desired.set(0, Number(cam.focusHeight) || 0, 0);
     }
+    // (A frame that is already primed keeps its own focus: the last good one.)
 
     if (!primed) {
       target.copy(desired);
@@ -20971,6 +21089,21 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     return { took, broken: false };
   }
 
+  // A move spending the pool without the guard's break: a cut that empties the breath does not blow the body
+  // open the way a blocked blow does (there is nothing to break — no blade is up), it simply leaves nothing in
+  // the pool, so the guard cannot be raised until the breath is back. The refill waits `regenDelay`, the same
+  // as a held guard's, so swinging is never free between blows.
+  function spendForMove(cost) {
+    const breath = pool();
+    if (!breath || !(cost > 0)) return 0;
+    const rules = stats.stamina ?? {};
+    const took = breath.spend(cost, rules.regenDelay);
+    state.staminaSpent += took;
+    state.lastCost = took;
+    state.staminaBroken = breath.broken === true;
+    return took;
+  }
+
   // The body taking a blow (CFG.vagrant.react, characters/vagrantModel.js): one react clip played over the whole
   // body while the blow holds it. A flinch is the clip's first doubling cut short; a stagger plays most of it;
   // a body going down holds it doubled over (`held`) for as long as it is down.
@@ -21219,6 +21352,10 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     if (!runner.start(id, owner, { angle, distance, lead })) return false;
     // The roll's scripted travel is its whole movement; every other move keeps momentum.
     if (id === 'roll') state.velocity.set(0, 0, 0);
+    else {
+      const rules = stats.stamina ?? {};
+      spendForMove(Number(LIGHTS.has(id) ? rules.attackCost ?? 0 : rules.attackHeavyCost ?? 0));
+    }
     state.cooldowns[id] = def.cooldown ?? 0;
     if (!LIGHTS.has(id)) chain = null;
     chainTimer = CFG.combat.comboWindow;
@@ -23619,6 +23756,8 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: '… + per damage', path: 'vagrant.stamina.deflectPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'A blow landing costs', path: 'vagrant.stamina.hitCost', min: 0, max: 40, step: 1, decimals: 0 }),
     slider({ label: '… + per damage', path: 'vagrant.stamina.hitPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'A cut costs', path: 'vagrant.stamina.attackCost', min: 0, max: 30, step: 1, decimals: 0 }),
+    slider({ label: 'A finisher costs', path: 'vagrant.stamina.attackHeavyCost', min: 0, max: 40, step: 1, decimals: 0 }),
     slider({ label: 'Heavy blow ×', path: 'vagrant.stamina.heavyScale', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
     slider({ label: 'Comes back (per second)', path: 'vagrant.stamina.regen', min: 0, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 6, step: 0.05, decimals: 2 }),
@@ -24636,42 +24775,6 @@ function configName(search) {
   if (!name) return { error: 'it names no file' };
   if (!FILE_NAME.test(name)) return { error: `“${name}” is not a settings file name` };
   return { name };
-}
-
-// src/core/bootNotice.js
-// The boot's own line on screen, before there is a HUD to say anything: which config the run started from,
-// or why the named one did not load. It sits above the loader and takes itself away.
-
-const NOTE_LIFE = 9000;
-
-const NOTE_COLORS = { ok: '#9ad0a0', warn: '#e8c07a', info: '#d8d8d8' };
-
-let noteTimer = 0;
-
-// `tone` is ok, warn or info. Safe to call where there is no document (the checks run the boot in node).
-function showBootNote(text, tone = 'info') {
-  if (typeof document === 'undefined' || !document.body) return;
-  let line = document.getElementById('boot-note');
-  if (!line) {
-    line = document.createElement('div');
-    line.id = 'boot-note';
-    line.style.cssText = [
-      'position: fixed', 'left: 14px', 'bottom: 14px', 'max-width: min(560px, 80vw)',
-      'padding: 6px 10px', 'border-radius: 4px', 'z-index: 6',
-      'font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace',
-      'background: rgba(14, 15, 20, 0.86)', 'transition: opacity 0.6s ease-out',
-    ].join('; ');
-    document.body.appendChild(line);
-  }
-  line.textContent = text;
-  line.style.color = NOTE_COLORS[tone] ?? NOTE_COLORS.info;
-  line.style.opacity = '1';
-  clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => {
-    if (!line.isConnected) return;
-    line.style.opacity = '0';
-    setTimeout(() => line.remove(), 700);
-  }, NOTE_LIFE);
 }
 
 // src/core/boot.js

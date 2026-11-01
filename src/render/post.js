@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { createTargets } from './targets.js';
+import { showBootNote } from '../core/bootNotice.js';
 import { createAtmospherePass } from './passes/atmosphere.js';
 import { createBloomPass } from './passes/bloom.js';
 import { createDofPass } from './passes/dof.js';
@@ -19,6 +20,10 @@ export const postOrder = ['atmosphere', 'bloom', 'dof', 'grade'];
 export const POST_FPS_LOW = 50;
 export const POST_FPS_HIGH = 58;
 export const POST_STEP_SAMPLES = 20;
+// How long a failed chain waits before it tries its buffers again, in milliseconds. Long enough that a driver
+// out of memory is not hammered every frame, short enough that a transient failure costs a second of plain
+// frame rather than the rest of the run.
+export const POST_RETRY_MS = 1000;
 
 export function postAdaptSteps(current, fps, floor = 12, ceiling = 24) {
   const low = Math.max(1, Math.round(Number(floor) || 12));
@@ -106,6 +111,12 @@ export function createPost({ renderer, scene, lights = null }) {
   let targets = null;
   let size = { width: 1, height: 1 };
   let warned = false;
+  // A failure is not the end of the chain: the buffers are rebuilt `RETRY_MS` after it went wrong, so a frame
+  // that could not be allocated once — a resize landing mid-frame, a driver dropping a target under memory
+  // pressure — costs one plain frame instead of the rest of the run. Anything the chain throws is named, so a
+  // black picture has a line in the console saying which pass did it.
+  let failedAt = -Infinity;
+  let failing = null;
   let steps = Number(CFG.post.shafts.steps) || 24;
   let lastFps = 0;
   const fpsSamples = [];
@@ -126,13 +137,38 @@ export function createPost({ renderer, scene, lights = null }) {
     frameTriangles += Number(info.triangles) || 0;
   }
 
-  // A target that cannot be allocated is not fatal: drop the chain and draw the plain frame.
-  function fallback(error) {
+  // A target that cannot be allocated is not fatal: drop the chain and draw the plain frame, then try the
+  // chain again after a moment (`build`). `where` is the pass or step that raised, which is the one thing that
+  // makes a black picture diagnosable.
+  function fallback(error, where = 'setup') {
     targets?.dispose?.();
     targets = null;
-    if (warned) return;
+    failedAt = performance.now();
+    failing = where;
+    if (warned) {
+      console.warn(`post: ${where} failed again — plain frame — ${error?.message ?? error}`);
+      return;
+    }
     warned = true;
-    console.warn(`post: offscreen targets unavailable, drawing straight to the canvas — ${error?.message ?? error}`);
+    console.warn(`post: ${where} failed, drawing straight to the canvas — ${error?.message ?? error}`);
+    showBootNote(`the picture\'s effect chain failed (${where}) — drawing the plain frame`, 'warn');
+  }
+
+  // Whether the chain's buffers are due another try: once, `RETRY_MS` after the last failure.
+  function rebuildDue(now = performance.now()) {
+    return !targets && now - failedAt > POST_RETRY_MS;
+  }
+
+  function build() {
+    try {
+      targets = createTargets(renderer);
+      targets.resize(size.width, size.height);
+      failing = null;
+      return true;
+    } catch (error) {
+      fallback(error, 'setup');
+      return false;
+    }
   }
 
   function resize(width, height) {
@@ -141,7 +177,7 @@ export function createPost({ renderer, scene, lights = null }) {
     try {
       targets.resize(size.width, size.height);
     } catch (error) {
-      fallback(error);
+      fallback(error, 'resize');
     }
   }
 
@@ -171,6 +207,7 @@ export function createPost({ renderer, scene, lights = null }) {
     frameCalls = 0;
     frameTriangles = 0;
     lastCamera = camera ?? lastCamera;
+    if (!targets && rebuildDue()) build();
     if (!targets) {
       api.mode = 'plain';
       api.chain = [];
@@ -185,6 +222,8 @@ export function createPost({ renderer, scene, lights = null }) {
 
     api.mode = 'chain';
     api.chain = [];
+    // What the chain was doing if it throws: the pass it had reached.
+    let where = 'scene';
     try {
       renderer.setRenderTarget(targets.scene);
       renderer.render(scene, camera);
@@ -211,6 +250,7 @@ export function createPost({ renderer, scene, lights = null }) {
       let halfTurn = 0;
 
       for (const name of running) {
+        where = name;
         const pass = passes.get(name);
         // The texture the pass started with: a composite stage reads it as well as the running one.
         const source = color;
@@ -241,7 +281,7 @@ export function createPost({ renderer, scene, lights = null }) {
         api.chain.push(name);
       }
     } catch (error) {
-      fallback(error);
+      fallback(error, where);
       api.mode = 'plain';
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
@@ -299,12 +339,8 @@ export function createPost({ renderer, scene, lights = null }) {
     },
   };
 
-  try {
-    targets = createTargets(renderer);
-    targets.resize(size.width, size.height);
-  } catch (error) {
-    fallback(error);
-  }
+  // The first attempt decides whether there is a chain at all; a failure here is retried like any other.
+  build();
 
   return api;
 }
