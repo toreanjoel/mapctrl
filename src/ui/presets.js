@@ -165,10 +165,10 @@ export function createPresets({ refresh }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'mapctrl-settings.json';
+    link.download = 'settings.json';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
-    flash('exported mapctrl-settings.json');
+    flash('exported settings.json');
   }
 
   const picker = document.createElement('input');
