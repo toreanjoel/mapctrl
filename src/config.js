@@ -201,9 +201,15 @@ export const CFG = {
       deathTicks: 26,
       deathHold: 0.47,
       deathFall: 78,
+      // How far over to one side it goes as it falls, so it is a body going down and not a plank on a hinge.
+      deathSide: 8,
       downSeconds: 2.5,
       reviveShare: 0.5,
       riseTicks: 22,
+      // Getting up off the ground: a beat gathering itself for `riseGather` of the rise, then a push up that
+      // overshoots upright by `riseOver` before it settles. Only used while the get-up slot has no clip.
+      riseGather: 0.18,
+      riseOver: 0.04,
     },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
@@ -231,8 +237,13 @@ export const CFG = {
         stagger: 'standing react large gut.fbx',
         // No death clip has been made for this body yet, so the slot is empty and the role falls back to the
         // react clip (assets/paths.js HERO_CLIP_FALLBACK), held while the body goes down. A file dropped into
-        // assets/vagrant/anims/ and named here takes over with nothing else to change.
+        // assets/vagrant/anims/ and named here takes over with nothing else to change. The same goes for the
+        // two the fall really wants: `knockdown` (a body going over) and `getup` (a body pushing itself up),
+        // both pending on the asset session. While they are empty the body is tipped over by code
+        // (characters/hero.js, CFG.vagrant.react.deathFall/deathSide and the rise curves).
         death: '',
+        knockdown: '',
+        getup: '',
       },
       // How fast the walking clips play, and the body with it: the run's rate also scales the speed the body
       // moves at, so a planted foot stays planted at any rate. The moves' clips are timed by their frame data
@@ -377,29 +388,15 @@ export const CFG = {
   },
 
   vfx: {
-    // The sword trail (vfx/bladeTrail.js): a ribbon the blade sweeps from `from` of its length to the tip,
-    // through the active frames and the first `follow` ticks of the recovery, each sample lasting `life`
-    // seconds; `step` is the most degrees one stretch of it swings before it is cut finer.
-    bladeTrail: { enabled: true, life: 0.2, follow: 7, from: 0.3, opacity: 0.9, step: 6, skip: [] },
-    // The flat streak on the ground plane, the whole hitbox arc at once. `onBlade` false leaves it off for
-    // every move the sword trail draws, so a cut's swipe follows the blade's own angle, not the floor's.
-    slash: {
-      enabled: true,
-      onBlade: false,
-      life: 0.22,
-      thickness: 0.14,
-      opacity: 0.75,
-      lift: 1.05,
-      liftPerStrength: 0.1,
-    },
     // The blade smear a cut leaves (vfx/smear.js): three flat bands swept along the path of the blade tip, drawn in
-    // the build's own ramp (vfx/slashRamp.js) and lit by one real point light at the head. `swingMs` is how long the
-    // head takes to cover the path and `trail` how far the tail lags behind it, so a cut lasts swingMs × (1 + trail).
-    // `width` is the widest the smear gets, in metres. `replaceTrail` stands the sword-trail ribbon down while this
-    // draws, so the two do not stack; both are switches, so the two can be compared from the panel.
+    // the build's own ramp (vfx/slashRamp.js) and lit by one real point light at the head. This is the only slash
+    // there is: the old flat streak and the sword-trail ribbon are gone, so a cut is one swipe in one colour.
+    // `swingMs` is how long the head takes to cover the path and `trail` how far the tail lags behind it, so a cut
+    // lasts swingMs × (1 + trail). `width` is the widest the smear gets, in metres. `tip` follows the blade's own
+    // pose each frame, so the swipe is where the sword went; with it off the path is the move's hitbox arc instead.
     smear: {
       enabled: true,
-      replaceTrail: true,
+      tip: true,
       swingMs: 160,
       trail: 0.6,
       ease: 'out',
@@ -407,9 +404,19 @@ export const CFG = {
       height: 1.05,
       drop: 0.45,
       spacing: 0.04,
+      // Reading the blade's own tip: a read closer than `tipStep` metres to the last is the same pose and is
+      // dropped, a read further than `tipJump` means the clip was cut to another pose (the path starts again),
+      // and the blade's path is drawn instead of the move's arc once it is `tipLength` metres long. Without
+      // these a guard's tremor and the blade coming home would scribble the smear across the body.
+      tipStep: 0.02,
+      tipJump: 0.9,
+      tipLength: 0.3,
       opacity: 1,
       edgeLift: 0.12,
       dropIn: 0.27,
+      // Each band sits this far above the one behind it, so the three never share a depth and the edges do not
+      // shimmer against each other (millimetres; the bands are near-horizontal).
+      bandLift: 0.006,
       arcs: true,
       // A wisp of the ground smoke every `every` seconds, just inside the smear, tinted `share` of the way to the
       // ramp's smoke colour. Sparse on purpose: a cut, not a fire.

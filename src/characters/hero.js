@@ -33,6 +33,29 @@ function phaseShare(frames, frame) {
 }
 
 // The nearest living target inside a cone round `angle`, within `range`, or null.
+// How a body goes over and how it comes back, as shapes rather than clocks. Falling: it holds, gives, then
+// drops and settles a hair past flat. Rising: a beat gathering itself on the ground, then a push up to the
+// feet that overshoots upright slightly before it settles. Both end exactly on 0 and 1 so a fall that hands
+// over to a rise has no jump in it. Used only while no real knocked-down clip is in its slot.
+export function toppleCurve(p) {
+  const k = Math.max(0, Math.min(1, Number(p) || 0));
+  if (k < 0.75) return ((k / 0.75) ** 2.4) * 1.04;    // it balances, gives, then drops
+  return 1.04 - ((k - 0.75) / 0.25) * 0.04;           // lands a little past flat and settles back
+}
+
+export function riseCurve(p, gather = 0.18, over = 0.04) {
+  const k = Math.max(0, Math.min(1, Number(p) || 0));
+  if (k >= 1) return 1;                              // exactly upright, no float dust left over
+  const hold = Math.max(0, Math.min(0.6, Number(gather) || 0));
+  if (k <= hold) return 0;                            // a beat on the ground
+  const t = (k - hold) / (1 - hold);
+  const up = t * t * (3 - 2 * t);                     // it pushes itself up onto its feet
+  const past = Math.max(0, Math.min(0.3, Number(over) || 0));
+  // The last stretch of the push carries it a hair past upright and back down, rather than stopping dead.
+  if (past <= 0 || up <= 1 - past) return up;
+  return 1 + past * Math.sin(Math.PI * ((up - (1 - past)) / past));
+}
+
 function magnetTarget(position, angle, magnet, targets) {
   if (!magnet || !(magnet.range > 0)) return null;
   const half = (Number(magnet.cone ?? 60) * HERO_DEG) / 2;
@@ -98,6 +121,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     staggers: 0,
     down: 0,
     dead: false,
+    // The role the fall rides on — 'knockdown' once the asset session's clip is in its slot, else 'death' (the
+    // react clip held, with the body tipped over by code) — and how far over it has gone, 0 to 1, which is the
+    // eased shape of `down` rather than its clock.
+    downRole: 'death',
+    downTilt: 0,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -229,8 +257,16 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     }
   }
 
-  // Down and out: the body goes down over `deathTicks` (a share the render reads), the react clip held at
-  // `deathHold`, and comes back up over `riseTicks` once the fight says it may (game/battle.js `down`).
+  // Whether a role is playing a clip of its own (characters/vagrantModel.js `reactOwn`). Until it is, the body
+  // is tipped over by code below.
+  function ownClip(role) {
+    return Boolean(rig.userData.reactOwn?.(role));
+  }
+
+  // Down and out: the body goes down over `deathTicks` (a share the render reads) and comes back up over
+  // `riseTicks` once the fight says it may (game/battle.js `down`). With the asset session's knocked-down clip
+  // in its slot the clip is the whole fall and the rise plays the get-up clip; without one the react clip is
+  // held doubled over and the body is tipped over by code, on the curves above.
   function tickDown(dt) {
     const rules = reactRules();
     const ticks = dt * CFG.combat.fps;
@@ -239,16 +275,25 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       state.dead = true;
       runner.stop();
       state.velocity.set(0, 0, 0);
-      startReact(1e9, 'death', Number(rules.deathHold ?? 0.47));
+      state.downRole = ownClip('knockdown') ? 'knockdown' : 'death';
+      // A real knocked-down clip runs; the stand-in is held at the frame the gut reaction doubles the body.
+      startReact(1e9, state.downRole, state.downRole === 'death' ? Number(rules.deathHold ?? 0.47) : null);
     } else if (!out && state.dead) {
       state.dead = false;
-      // Up again: the pose lets go of the body over its blendOut as it rises.
-      react.ticks = Math.min(react.ticks, Math.max(1, Number(rules.blendOut ?? 6)));
+      // Up again. A real get-up clip is played from its first frame over the rise; without one the pose lets go
+      // of the body over its blendOut while the body pushes itself upright.
+      if (ownClip('getup')) startReact(Math.max(1, Number(rules.riseTicks ?? 22)), 'getup');
+      else react.ticks = Math.min(react.ticks, Math.max(1, Number(rules.blendOut ?? 6)));
     }
     const goal = state.dead ? 1 : 0;
     const span = Math.max(1, Number((state.dead ? rules.deathTicks : rules.riseTicks) ?? 20));
     const step = ticks / span;
     state.down = goal > state.down ? Math.min(goal, state.down + step) : Math.max(goal, state.down - step);
+    // The shape of that clock, which is what the body is tipped by: a topple while it is going down and a push
+    // up off the ground on the way back. Zero when a real clip is carrying the fall.
+    const byCode = state.downRole !== 'knockdown';
+    state.downTilt = !byCode ? 0
+      : state.dead ? toppleCurve(state.down) : 1 - riseCurve(1 - state.down, rules.riseGather, rules.riseOver);
   }
 
   // The flash on whichever body is showing (the rigged model once it has loaded).
@@ -746,8 +791,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     rig.userData.roll?.(state.roll);
     // Going down: the body tips forward about its feet, `deathFall` degrees over `deathTicks`, and lies there
     // until it is up again. The react clip has it doubled over while it falls, so the two read together.
-    const fall = Number(reactRules().deathFall ?? 78) * HERO_DEG * state.down;
+    // Tipped over by code only while no knocked-down clip is in play: the eased topple, and a lean to one side
+    // so it is not a plank hinging on its feet. A real clip is the whole of it.
+    const fall = Number(reactRules().deathFall ?? 78) * HERO_DEG * state.downTilt;
     rig.rotation.x += fall;
+    rig.rotation.z = Number(reactRules().deathSide ?? 8) * HERO_DEG * state.downTilt;
     const playing = runner.def;
     rig.userData.animate?.({
       dt,

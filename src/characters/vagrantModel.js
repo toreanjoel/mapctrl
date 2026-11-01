@@ -556,7 +556,7 @@ export function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring =
   // it the blow has the body and how much of the body it has — so a flinch cut short, a stagger played through
   // and a body held doubled over while it goes down are the same clip at different times and weights.
   const reacts = {};
-  for (const role of ['stagger', 'death']) {
+  for (const role of ['stagger', 'death', 'knockdown', 'getup']) {
     const clip = findClip(gltf.animations, names[role]);
     if (!clip) continue;
     // `death` falls back to the same file as `stagger` (HERO_CLIP_FALLBACK), so each role gets its own action
@@ -566,6 +566,13 @@ export function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring =
     reacts[role] = { role, clip, action };
   }
   rig.userData.reactSeconds = Object.fromEntries(Object.entries(reacts).map(([role, entry]) => [role, entry.clip.duration]));
+  // Whether a role is playing a clip of its own or a fallback: `knockdown` and `getup` answer false until the
+  // asset session's files are in their slots, and the body tips itself over only while they are false
+  // (characters/hero.js). A slot with a real file switches the fall off with no other change.
+  rig.userData.reactOwn = (role) => {
+    const slot = slots.report.find((entry) => entry.role === role);
+    return Boolean(slot?.clip) && slot.fellBack !== true;
+  };
 
   // The fist takes the blade: the stand-in's hand group moves onto the bone, set in the grip frame the
   // fingers give (gripFrame) and counter-scaled so the blade keeps its size in metres. The fingers are curled
@@ -594,8 +601,9 @@ export function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring =
       });
     }
   }
-  // The blade's two ends in world space, for the sword trail (vfx/bladeTrail.js): `from` of the length up
-  // from the pommel, and the tip. The blade runs along the fist's +y with its grip at the origin.
+  // The blade's two ends in world space, for the blade smear (vfx/smear.js reads this every frame of a cut):
+  // `from` of the length up from the pommel, and the tip. The blade runs along the fist's +y with the grip at
+  // the origin.
   rig.userData.bladeEnds = (base, tip, from = 0.3) => {
     const length = Number(CFG.vagrant.blade?.length ?? 0.95);
     const grip = Number(CFG.vagrant.blade?.grip ?? 0.1);

@@ -18,12 +18,14 @@ const SMEAR_BANDS = ['deep', 'main', 'core'];
 const MAX_VERTICES = 2048;
 const MAX_INDICES = 8192;
 
-export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null }) {
+export function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, cfg = null }) {
   const rules = () => cfg ?? CFG.vfx?.smear ?? {};
 
   // One mesh per band: flat, untextured, unlit, opaque, no depth write. Drawn late among the opaque geometry so it
-  // sits over the body without being sorted as glass.
-  const banded = SMEAR_BANDS.map((band) => {
+  // sits over the body without being sorted as glass. Each band is nudged a hair in front of the one behind it
+  // (polygon offset, plus a millimetre of height in the writer) so three overlapping ribbons never share a depth:
+  // sharing one is what made the edges crawl.
+  const banded = SMEAR_BANDS.map((band, i) => {
     const geometry = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(new Float32Array(MAX_VERTICES * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const index = new THREE.BufferAttribute(new Uint16Array(MAX_INDICES), 1).setUsage(THREE.DynamicDrawUsage);
@@ -36,6 +38,9 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
       depthWrite: false,
       transparent: false,
       toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: 2 - i,
+      polygonOffsetUnits: 2 - i,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
@@ -76,7 +81,20 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
     return buildSlashRamp(readLook(), rules().colours ?? {});
   }
 
-  // A cut begins: the tip's path is fixed here, from the move's own reach and arc, so the head can lead it.
+  // One read of the blade tip in world space, or null when it cannot be read: no blade yet (the model loads
+  // asynchronously), or `tip` switched off. The smear asks once at the start of a cut to decide what it draws,
+  // then once a frame while that cut runs.
+  function readTip() {
+    if (rules().tip === false || typeof tip !== 'function') return null;
+    const read = tip();
+    if (!Array.isArray(read) || read.length < 3) return null;
+    const point = [Number(read[0]), Number(read[1]), Number(read[2])];
+    return point.every((value) => Number.isFinite(value)) ? point : null;
+  }
+
+  // A cut begins: the fallback path is fixed here, from the move's own reach and arc, so the head can lead it if
+  // the blade cannot be read. The blade's own tip is sampled as the cut runs (see update) and takes over the
+  // moment there is enough of it to draw.
   function start(spec = {}) {
     const rule = rules();
     if (rule.enabled === false) return false;
@@ -91,19 +109,72 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
       shape: spec.shape ?? 'arc',
       reach: Number(spec.reach ?? 1),
     };
-    const path = resamplePath(pathFor(options), Number(rule.spacing ?? 0.04));
+    const spacing = Number(rule.spacing ?? 0.04);
+    const path = resamplePath(pathFor(options), spacing);
+    // Whether this cut is drawn from the blade's own pose or from the move's arc is settled once, here, and
+    // never changes inside the swing: switching source halfway through showed as a band jumping to the other
+    // side of the body, which is the artefact this decides against. A blade that cannot be read yet (a model
+    // still loading) settles the whole swing on the arc.
+    const first = readTip();
     swing = {
       t: 0,
-      path,
-      length: pathLength(path),
+      // The fallback path: where the move reaches, from its own hitbox.
+      fallback: path,
+      // Where the blade tip has actually been since the active frame, in world space, in the order it went.
+      live: first ? [first] : [],
+      byTip: Boolean(first),
+      // The path being drawn, and its length: the blade's own sweep once there is enough of it to draw, else
+      // nothing (a live swing waits for the tip), or the move's arc.
+      drawn: first ? null : path,
+      drawnLength: first ? 0 : pathLength(path),
       origin: [options.x, Number(spec.y ?? 0) + options.height * 0.55, options.z],
       swingMs: Math.max(30, Number(spec.swingMs ?? rule.swingMs ?? 160)),
       trail: Math.max(0, Number(rule.trail ?? 0.6)),
       ease: rule.ease ?? 'out',
       width: Math.max(0, Number(rule.width ?? 0.8)) * (0.85 + 0.15 * Math.min(2, Math.max(0, Number(spec.strength ?? 1)))),
+      spacing: Math.max(0.01, spacing),
+      // How close two reads of the tip must be before one is dropped (the guard's own tremor), how far apart
+      // they may be before the blade has been cut to another pose, and how much path is needed to draw the
+      // blade's own sweep instead of the move's arc.
+      minStep: Math.max(0.001, Number(rule.tipStep ?? 0.02)),
+      maxJump: Math.max(0.1, Number(rule.tipJump ?? 0.9)),
+      minLength: Math.max(0.05, Number(rule.tipLength ?? 0.3)),
       smokeAt: 0,
     };
     return true;
+  }
+
+  // The blade tip's own path through the cut. Two rules make it a swipe and not a scribble: a read within
+  // `minStep` of the last is the same pose (the guard's tremor, a clip that has slowed), so it is dropped; and a
+  // read that steps back along the way the tip was going is the blade coming home at the end of the swing, so
+  // nothing after it is taken. A jump too big to be a swing means the clip was cut to another pose: the path
+  // starts again from there.
+  function sampleTip() {
+    if (!swing.byTip) return;
+    const point = readTip();
+    const live = swing.live;
+    if (point) {
+      const last = live[live.length - 1];
+      if (!last) live.push(point);
+      else {
+        const dx = point[0] - last[0];
+        const dz = point[2] - last[2];
+        const step = Math.hypot(dx, point[1] - last[1], dz);
+        if (step > swing.maxJump) live.length = 0;
+        if (step >= swing.minStep) {
+          const before = live.length > 1 ? live[live.length - 2] : null;
+          const back = before
+            ? (last[0] - before[0]) * dx + (last[2] - before[2]) * dz < -0.2 * step * Math.hypot(last[0] - before[0], last[2] - before[2])
+            : false;
+          if (!back) live.push(point);
+        }
+      }
+    }
+    const swept = live.length > 1 ? pathLength(live) : 0;
+    if (live.length >= 5 && swept >= swing.minLength) {
+      swing.drawn = resamplePath(live, swing.spacing);
+      swing.drawnLength = pathLength(swing.drawn);
+    }
   }
 
   // A cut landing: the light goes to the contact point for a moment. No ring, no sprite.
@@ -121,7 +192,7 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
     };
   }
 
-  function writeBand(entry, ribbons) {
+  function writeBand(entry, ribbons, lift = 0) {
     const position = entry.position.array;
     const indices = entry.index.array;
     let vertices = 0;
@@ -133,10 +204,10 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
         const k = (vertices + i) * 6;
         const inner = ribbon.inner[i];
         position[k] = outer[0];
-        position[k + 1] = outer[1];
+        position[k + 1] = outer[1] + lift;
         position[k + 2] = outer[2];
         position[k + 3] = inner[0];
-        position[k + 4] = inner[1];
+        position[k + 4] = inner[1] + lift;
         position[k + 5] = inner[2];
       });
       for (let i = 0; i < ribbon.outer.length - 1; i += 1) {
@@ -228,11 +299,14 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
     }
 
     swing.t += Math.max(0, dt) * 1000;
-    const { head, tail, done } = smearProgress(
+    sampleTip();
+    // The timing is a share of the path, so the same clock sweeps the blade's own path and the fallback arc:
+    // the head runs ahead and the tail lags by `trail` of it, and the whole thing drains towards the tip.
+    const { head: headShare, tail: tailShare, done } = smearProgress(
       swing.t,
       swing.swingMs,
       { trail: swing.trail, ease: swing.ease },
-      swing.length,
+      1,
     );
     if (done) {
       swing = null;
@@ -243,8 +317,21 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
       }
       return;
     }
+    const length = swing.drawnLength;
+    // A live swing whose blade has not swept `tipLength` yet has nothing to draw: wait for it rather than
+    // painting a band across the body from the arc it is not using.
+    if (!swing.drawn || !(length > 0)) {
+      hide();
+      if (!hitFlash) {
+        light.intensity = 0;
+        light.visible = false;
+      }
+      return;
+    }
+    const head = headShare * length;
+    const tail = tailShare * length;
 
-    const geo = buildSmear(swing.path, head, tail, {
+    const geo = buildSmear(swing.drawn, head, tail, {
       width: swing.width,
       origin: swing.origin,
       edgeLift: [Number(rule.edgeLift ?? 0.12), Number(rule.dropIn ?? 0.27)],
@@ -252,14 +339,17 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
     });
 
     // Back to front: deep (with its broken tail), then main, then the blade's edge.
-    writeBand(banded[0], geo.ribbons.filter((r) => r.band === 'deep'));
-    writeBand(banded[1], geo.ribbons.filter((r) => r.band === 'main'));
-    writeBand(banded[2], geo.ribbons.filter((r) => r.band === 'core'));
+    // Each band a hair above the one behind it as well as polygon-offset, so three ribbons lying on the same
+    // plane never fight over a depth and the edges stay crisp after the pixel pass.
+    const lift = Math.max(0, Number(rule.bandLift ?? 0));
+    for (let i = 0; i < banded.length; i += 1) {
+      writeBand(banded[i], geo.ribbons.filter((r) => r.band === banded[i].band), lift * i);
+    }
     writeArcs(geo);
 
     // The light rides the head only while the head is still moving.
     if (rule.light?.enabled !== false) {
-      const moving = head < swing.length - 1e-3;
+      const moving = headShare < 1 - 1e-3;
       light.position.set(geo.head[0], geo.head[1], geo.head[2]);
       light.color.set(ramp.light.color);
       light.distance = Number(rule.light?.distance ?? 6);
@@ -273,7 +363,7 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
     const smoke = rule.smoke ?? {};
     const every = Math.max(0.02, Number(smoke.every ?? 0.09));
     swing.smokeAt += Math.max(0, dt);
-    if (dust && smoke.enabled !== false && swing.smokeAt >= every && head > swing.length * 0.2) {
+    if (dust && smoke.enabled !== false && swing.smokeAt >= every && headShare > 0.2) {
       swing.smokeAt = 0;
       const back = Math.min(0.45, Math.max(0.1, Number(smoke.inset ?? 0.3)));
       const x = geo.head[0] + (swing.origin[0] - geo.head[0]) * back;
@@ -310,6 +400,14 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, cfg = 
     },
     get meshes() {
       return banded.map((entry) => entry.mesh);
+    },
+    // The path being drawn this swing (the blade's own, or the move's arc when the blade cannot be read), and
+    // which of the two it is. A check reads these; nothing in the game does.
+    get path() {
+      return swing ? swing.drawn : null;
+    },
+    get byTip() {
+      return Boolean(swing?.byTip);
     },
   };
 }

@@ -29,7 +29,14 @@ export function creepClip(role) {
 // A slot whose file is not there is not a hole: the role falls back to the clip it plays today
 // (HERO_CLIP_FALLBACK, which is also the list tried when a config says nothing about a role), so a missing
 // file never leaves the body in a T-pose. What resolved is kept as a report the panel and the HUD read.
-export const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger', 'death'];
+export const HERO_CLIP_ROLES = [
+  'idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll',
+  'stagger', 'death',
+  // Going down and getting up: the two clips the body really wants — a knocked-down fall and a push back to
+  // the feet. Neither exists yet, so both fall back to the react clip and the fall is tipped over by code
+  // (characters/hero.js). A file in either slot takes over the moment it is there, with no code change.
+  'knockdown', 'getup',
+];
 
 export const HERO_CLIP_FALLBACK = {
   idle: 'standing_idle',
@@ -44,6 +51,10 @@ export const HERO_CLIP_FALLBACK = {
   stagger: 'standing_react_large_gut',
   // No death clip exists yet: the body goes down on the react clip, held (CFG.vagrant.react.deathHold).
   death: ['stand_death', 'death', 'standing_react_large_gut'],
+  // Waiting on the asset session: a real knocked-down fall, and a real getting-up. Until they are in their
+  // slots the react clip stands in and hero.js tips the body over itself.
+  knockdown: ['knockdown', 'knocked_down', 'stand_death', 'standing_react_large_gut'],
+  getup: ['getup', 'get_up', 'standing_up', 'standing_react_large_gut'],
 };
 
 // A clip file's name as the game knows it: what a role's own file is called once it is loaded.

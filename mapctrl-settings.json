@@ -177,9 +177,12 @@
       "deathTicks": 26,
       "deathHold": 0.47,
       "deathFall": 78,
+      "deathSide": 8,
       "downSeconds": 2.5,
       "reviveShare": 0.5,
-      "riseTicks": 22
+      "riseTicks": 22,
+      "riseGather": 0.18,
+      "riseOver": 0.04
     },
     "blade": {
       "length": 0.95,

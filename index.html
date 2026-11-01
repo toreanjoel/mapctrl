@@ -1322,9 +1322,15 @@ const CFG = {
       deathTicks: 26,
       deathHold: 0.47,
       deathFall: 78,
+      // How far over to one side it goes as it falls, so it is a body going down and not a plank on a hinge.
+      deathSide: 8,
       downSeconds: 2.5,
       reviveShare: 0.5,
       riseTicks: 22,
+      // Getting up off the ground: a beat gathering itself for `riseGather` of the rise, then a push up that
+      // overshoots upright by `riseOver` before it settles. Only used while the get-up slot has no clip.
+      riseGather: 0.18,
+      riseOver: 0.04,
     },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
@@ -1352,8 +1358,13 @@ const CFG = {
         stagger: 'standing react large gut.fbx',
         // No death clip has been made for this body yet, so the slot is empty and the role falls back to the
         // react clip (assets/paths.js HERO_CLIP_FALLBACK), held while the body goes down. A file dropped into
-        // assets/vagrant/anims/ and named here takes over with nothing else to change.
+        // assets/vagrant/anims/ and named here takes over with nothing else to change. The same goes for the
+        // two the fall really wants: `knockdown` (a body going over) and `getup` (a body pushing itself up),
+        // both pending on the asset session. While they are empty the body is tipped over by code
+        // (characters/hero.js, CFG.vagrant.react.deathFall/deathSide and the rise curves).
         death: '',
+        knockdown: '',
+        getup: '',
       },
       // How fast the walking clips play, and the body with it: the run's rate also scales the speed the body
       // moves at, so a planted foot stays planted at any rate. The moves' clips are timed by their frame data
@@ -1498,29 +1509,15 @@ const CFG = {
   },
 
   vfx: {
-    // The sword trail (vfx/bladeTrail.js): a ribbon the blade sweeps from `from` of its length to the tip,
-    // through the active frames and the first `follow` ticks of the recovery, each sample lasting `life`
-    // seconds; `step` is the most degrees one stretch of it swings before it is cut finer.
-    bladeTrail: { enabled: true, life: 0.2, follow: 7, from: 0.3, opacity: 0.9, step: 6, skip: [] },
-    // The flat streak on the ground plane, the whole hitbox arc at once. `onBlade` false leaves it off for
-    // every move the sword trail draws, so a cut's swipe follows the blade's own angle, not the floor's.
-    slash: {
-      enabled: true,
-      onBlade: false,
-      life: 0.22,
-      thickness: 0.14,
-      opacity: 0.75,
-      lift: 1.05,
-      liftPerStrength: 0.1,
-    },
     // The blade smear a cut leaves (vfx/smear.js): three flat bands swept along the path of the blade tip, drawn in
-    // the build's own ramp (vfx/slashRamp.js) and lit by one real point light at the head. `swingMs` is how long the
-    // head takes to cover the path and `trail` how far the tail lags behind it, so a cut lasts swingMs × (1 + trail).
-    // `width` is the widest the smear gets, in metres. `replaceTrail` stands the sword-trail ribbon down while this
-    // draws, so the two do not stack; both are switches, so the two can be compared from the panel.
+    // the build's own ramp (vfx/slashRamp.js) and lit by one real point light at the head. This is the only slash
+    // there is: the old flat streak and the sword-trail ribbon are gone, so a cut is one swipe in one colour.
+    // `swingMs` is how long the head takes to cover the path and `trail` how far the tail lags behind it, so a cut
+    // lasts swingMs × (1 + trail). `width` is the widest the smear gets, in metres. `tip` follows the blade's own
+    // pose each frame, so the swipe is where the sword went; with it off the path is the move's hitbox arc instead.
     smear: {
       enabled: true,
-      replaceTrail: true,
+      tip: true,
       swingMs: 160,
       trail: 0.6,
       ease: 'out',
@@ -1528,9 +1525,19 @@ const CFG = {
       height: 1.05,
       drop: 0.45,
       spacing: 0.04,
+      // Reading the blade's own tip: a read closer than `tipStep` metres to the last is the same pose and is
+      // dropped, a read further than `tipJump` means the clip was cut to another pose (the path starts again),
+      // and the blade's path is drawn instead of the move's arc once it is `tipLength` metres long. Without
+      // these a guard's tremor and the blade coming home would scribble the smear across the body.
+      tipStep: 0.02,
+      tipJump: 0.9,
+      tipLength: 0.3,
       opacity: 1,
       edgeLift: 0.12,
       dropIn: 0.27,
+      // Each band sits this far above the one behind it, so the three never share a depth and the edges do not
+      // shimmer against each other (millimetres; the bands are near-horizontal).
+      bandLift: 0.006,
       arcs: true,
       // A wisp of the ground smoke every `every` seconds, just inside the smear, tinted `share` of the way to the
       // ramp's smoke colour. Sparse on purpose: a cut, not a fire.
@@ -4216,7 +4223,14 @@ function creepClip(role) {
 // A slot whose file is not there is not a hole: the role falls back to the clip it plays today
 // (HERO_CLIP_FALLBACK, which is also the list tried when a config says nothing about a role), so a missing
 // file never leaves the body in a T-pose. What resolved is kept as a report the panel and the HUD read.
-const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger', 'death'];
+const HERO_CLIP_ROLES = [
+  'idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll',
+  'stagger', 'death',
+  // Going down and getting up: the two clips the body really wants — a knocked-down fall and a push back to
+  // the feet. Neither exists yet, so both fall back to the react clip and the fall is tipped over by code
+  // (characters/hero.js). A file in either slot takes over the moment it is there, with no code change.
+  'knockdown', 'getup',
+];
 
 const HERO_CLIP_FALLBACK = {
   idle: 'standing_idle',
@@ -4231,6 +4245,10 @@ const HERO_CLIP_FALLBACK = {
   stagger: 'standing_react_large_gut',
   // No death clip exists yet: the body goes down on the react clip, held (CFG.vagrant.react.deathHold).
   death: ['stand_death', 'death', 'standing_react_large_gut'],
+  // Waiting on the asset session: a real knocked-down fall, and a real getting-up. Until they are in their
+  // slots the react clip stands in and hero.js tips the body over itself.
+  knockdown: ['knockdown', 'knocked_down', 'stand_death', 'standing_react_large_gut'],
+  getup: ['getup', 'get_up', 'standing_up', 'standing_react_large_gut'],
 };
 
 // A clip file's name as the game knows it: what a role's own file is called once it is loaded.
@@ -17347,7 +17365,7 @@ function createMoveset(character = 'vagrant') {
 const createVagrantMoves = () => createMoveset('vagrant');
 
 // src/render/arc.js
-// Flat ring-segment geometry in the XZ plane, centred on +Z: even bands for debug arcs, a tapered ribbon for slashes.
+// Flat ring-segment geometry in the XZ plane, centred on +Z: even bands, for debug arcs.
 
 function arcGeometry(inner, outer, arcDegrees, segments = 28) {
   const arc = Math.min(arcDegrees, 360) * (Math.PI / 180);
@@ -17373,36 +17391,6 @@ function arcGeometry(inner, outer, arcDegrees, segments = 28) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return geometry;
-}
-
-// Crescent ribbon: thickness swells toward the middle, uv.x runs along the arc and uv.y across it.
-function slashRibbon(radius, thickness, arcDegrees, segments = 48) {
-  const arc = Math.min(arcDegrees, 360) * (Math.PI / 180);
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-
-  for (let i = 0; i <= segments; i++) {
-    const u = i / segments;
-    const angle = -arc / 2 + arc * u;
-    const sin = Math.sin(angle);
-    const cos = Math.cos(angle);
-    const width = thickness * (0.4 + 0.6 * Math.pow(Math.sin(Math.PI * u), 0.5));
-    positions.push(sin * radius, 0, cos * radius);
-    positions.push(sin * (radius - width), 0, cos * (radius - width));
-    uvs.push(u, 1, u, 0);
-  }
-
-  for (let i = 0; i < segments; i++) {
-    const a = i * 2;
-    indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
   return geometry;
 }
 
@@ -20743,7 +20731,7 @@ function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring = null }
   // it the blow has the body and how much of the body it has — so a flinch cut short, a stagger played through
   // and a body held doubled over while it goes down are the same clip at different times and weights.
   const reacts = {};
-  for (const role of ['stagger', 'death']) {
+  for (const role of ['stagger', 'death', 'knockdown', 'getup']) {
     const clip = findClip(gltf.animations, names[role]);
     if (!clip) continue;
     // `death` falls back to the same file as `stagger` (HERO_CLIP_FALLBACK), so each role gets its own action
@@ -20753,6 +20741,13 @@ function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring = null }
     reacts[role] = { role, clip, action };
   }
   rig.userData.reactSeconds = Object.fromEntries(Object.entries(reacts).map(([role, entry]) => [role, entry.clip.duration]));
+  // Whether a role is playing a clip of its own or a fallback: `knockdown` and `getup` answer false until the
+  // asset session's files are in their slots, and the body tips itself over only while they are false
+  // (characters/hero.js). A slot with a real file switches the fall off with no other change.
+  rig.userData.reactOwn = (role) => {
+    const slot = slots.report.find((entry) => entry.role === role);
+    return Boolean(slot?.clip) && slot.fellBack !== true;
+  };
 
   // The fist takes the blade: the stand-in's hand group moves onto the bone, set in the grip frame the
   // fingers give (gripFrame) and counter-scaled so the blade keeps its size in metres. The fingers are curled
@@ -20781,8 +20776,9 @@ function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring = null }
       });
     }
   }
-  // The blade's two ends in world space, for the sword trail (vfx/bladeTrail.js): `from` of the length up
-  // from the pommel, and the tip. The blade runs along the fist's +y with its grip at the origin.
+  // The blade's two ends in world space, for the blade smear (vfx/smear.js reads this every frame of a cut):
+  // `from` of the length up from the pommel, and the tip. The blade runs along the fist's +y with the grip at
+  // the origin.
   rig.userData.bladeEnds = (base, tip, from = 0.3) => {
     const length = Number(CFG.vagrant.blade?.length ?? 0.95);
     const grip = Number(CFG.vagrant.blade?.grip ?? 0.1);
@@ -21727,6 +21723,29 @@ function phaseShare(frames, frame) {
 }
 
 // The nearest living target inside a cone round `angle`, within `range`, or null.
+// How a body goes over and how it comes back, as shapes rather than clocks. Falling: it holds, gives, then
+// drops and settles a hair past flat. Rising: a beat gathering itself on the ground, then a push up to the
+// feet that overshoots upright slightly before it settles. Both end exactly on 0 and 1 so a fall that hands
+// over to a rise has no jump in it. Used only while no real knocked-down clip is in its slot.
+function toppleCurve(p) {
+  const k = Math.max(0, Math.min(1, Number(p) || 0));
+  if (k < 0.75) return ((k / 0.75) ** 2.4) * 1.04;    // it balances, gives, then drops
+  return 1.04 - ((k - 0.75) / 0.25) * 0.04;           // lands a little past flat and settles back
+}
+
+function riseCurve(p, gather = 0.18, over = 0.04) {
+  const k = Math.max(0, Math.min(1, Number(p) || 0));
+  if (k >= 1) return 1;                              // exactly upright, no float dust left over
+  const hold = Math.max(0, Math.min(0.6, Number(gather) || 0));
+  if (k <= hold) return 0;                            // a beat on the ground
+  const t = (k - hold) / (1 - hold);
+  const up = t * t * (3 - 2 * t);                     // it pushes itself up onto its feet
+  const past = Math.max(0, Math.min(0.3, Number(over) || 0));
+  // The last stretch of the push carries it a hair past upright and back down, rather than stopping dead.
+  if (past <= 0 || up <= 1 - past) return up;
+  return 1 + past * Math.sin(Math.PI * ((up - (1 - past)) / past));
+}
+
 function magnetTarget(position, angle, magnet, targets) {
   if (!magnet || !(magnet.range > 0)) return null;
   const half = (Number(magnet.cone ?? 60) * HERO_DEG) / 2;
@@ -21792,6 +21811,11 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     staggers: 0,
     down: 0,
     dead: false,
+    // The role the fall rides on — 'knockdown' once the asset session's clip is in its slot, else 'death' (the
+    // react clip held, with the body tipped over by code) — and how far over it has gone, 0 to 1, which is the
+    // eased shape of `down` rather than its clock.
+    downRole: 'death',
+    downTilt: 0,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -21923,8 +21947,16 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     }
   }
 
-  // Down and out: the body goes down over `deathTicks` (a share the render reads), the react clip held at
-  // `deathHold`, and comes back up over `riseTicks` once the fight says it may (game/battle.js `down`).
+  // Whether a role is playing a clip of its own (characters/vagrantModel.js `reactOwn`). Until it is, the body
+  // is tipped over by code below.
+  function ownClip(role) {
+    return Boolean(rig.userData.reactOwn?.(role));
+  }
+
+  // Down and out: the body goes down over `deathTicks` (a share the render reads) and comes back up over
+  // `riseTicks` once the fight says it may (game/battle.js `down`). With the asset session's knocked-down clip
+  // in its slot the clip is the whole fall and the rise plays the get-up clip; without one the react clip is
+  // held doubled over and the body is tipped over by code, on the curves above.
   function tickDown(dt) {
     const rules = reactRules();
     const ticks = dt * CFG.combat.fps;
@@ -21933,16 +21965,25 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       state.dead = true;
       runner.stop();
       state.velocity.set(0, 0, 0);
-      startReact(1e9, 'death', Number(rules.deathHold ?? 0.47));
+      state.downRole = ownClip('knockdown') ? 'knockdown' : 'death';
+      // A real knocked-down clip runs; the stand-in is held at the frame the gut reaction doubles the body.
+      startReact(1e9, state.downRole, state.downRole === 'death' ? Number(rules.deathHold ?? 0.47) : null);
     } else if (!out && state.dead) {
       state.dead = false;
-      // Up again: the pose lets go of the body over its blendOut as it rises.
-      react.ticks = Math.min(react.ticks, Math.max(1, Number(rules.blendOut ?? 6)));
+      // Up again. A real get-up clip is played from its first frame over the rise; without one the pose lets go
+      // of the body over its blendOut while the body pushes itself upright.
+      if (ownClip('getup')) startReact(Math.max(1, Number(rules.riseTicks ?? 22)), 'getup');
+      else react.ticks = Math.min(react.ticks, Math.max(1, Number(rules.blendOut ?? 6)));
     }
     const goal = state.dead ? 1 : 0;
     const span = Math.max(1, Number((state.dead ? rules.deathTicks : rules.riseTicks) ?? 20));
     const step = ticks / span;
     state.down = goal > state.down ? Math.min(goal, state.down + step) : Math.max(goal, state.down - step);
+    // The shape of that clock, which is what the body is tipped by: a topple while it is going down and a push
+    // up off the ground on the way back. Zero when a real clip is carrying the fall.
+    const byCode = state.downRole !== 'knockdown';
+    state.downTilt = !byCode ? 0
+      : state.dead ? toppleCurve(state.down) : 1 - riseCurve(1 - state.down, rules.riseGather, rules.riseOver);
   }
 
   // The flash on whichever body is showing (the rigged model once it has loaded).
@@ -22440,8 +22481,11 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     rig.userData.roll?.(state.roll);
     // Going down: the body tips forward about its feet, `deathFall` degrees over `deathTicks`, and lies there
     // until it is up again. The react clip has it doubled over while it falls, so the two read together.
-    const fall = Number(reactRules().deathFall ?? 78) * HERO_DEG * state.down;
+    // Tipped over by code only while no knocked-down clip is in play: the eased topple, and a lean to one side
+    // so it is not a plank hinging on its feet. A real clip is the whole of it.
+    const fall = Number(reactRules().deathFall ?? 78) * HERO_DEG * state.downTilt;
     rig.rotation.x += fall;
+    rig.rotation.z = Number(reactRules().deathSide ?? 8) * HERO_DEG * state.downTilt;
     const playing = runner.def;
     rig.userData.animate?.({
       dt,
@@ -22564,101 +22608,6 @@ function createDamageNumbers() {
       const scale = 1 + 0.45 * (1 - t) ** 4 + t * 0.12;
       item.element.style.transform = `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
       item.element.style.opacity = String(Math.min(1, (1 - t) * 2.2));
-    }
-  }
-
-  return { spawn, update };
-}
-
-// src/shaders/slash.js
-// Slash streak shader: one thin arc lit evenly along its length, soft at the edges, fading out.
-
-const slashVertex = `
-  varying vec2 vUv;
-
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const slashFragment = `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  uniform float uFade;
-  varying vec2 vUv;
-
-  void main() {
-    float across = smoothstep(0.0, 0.55, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
-    float ends = smoothstep(0.0, 0.05, vUv.x) * smoothstep(1.0, 0.95, vUv.x);
-    float amount = across * ends * uOpacity * uFade;
-    if (amount < 0.002) discard;
-    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3 * across) * amount, amount);
-  }
-`;
-
-function slashMaterial(color, opacity = 1) {
-  return new THREE.ShaderMaterial({
-    vertexShader: slashVertex,
-    fragmentShader: slashFragment,
-    uniforms: {
-      uColor: { value: new THREE.Color(color) },
-      uOpacity: { value: opacity },
-      uFade: { value: 1 },
-    },
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    toneMapped: false,
-  });
-}
-
-function setSlash(material, fade) {
-  material.uniforms.uFade.value = fade;
-}
-
-// src/vfx/slash.js
-// Team-tinted slash streaks: the full hitbox arc as one light ribbon that fades.
-
-function createSlashes(scene) {
-  const live = [];
-
-  // The whole cut shows at once as a thin streak, then fades where it was made.
-  function spawn({ x, y = 0, z, facing, radius, arc, color, strength = 1 }) {
-    const cfg = CFG.vfx.slash;
-    if (!cfg.enabled) return;
-
-    const geometry = slashRibbon(radius, radius * cfg.thickness * (0.85 + strength * 0.15), arc);
-    const material = slashMaterial(color, cfg.opacity);
-
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.y = cfg.lift + cfg.liftPerStrength * (strength - 1);
-
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, z);
-    pivot.rotation.y = facing;
-    pivot.add(mesh);
-    scene.add(pivot);
-
-    live.push({ pivot, mesh, life: cfg.life, max: cfg.life });
-  }
-
-  function update(dt) {
-    for (let i = live.length - 1; i >= 0; i--) {
-      const item = live[i];
-      item.life -= dt;
-      if (item.life <= 0) {
-        scene.remove(item.pivot);
-        item.mesh.geometry.dispose();
-        item.mesh.material.dispose();
-        live.splice(i, 1);
-        continue;
-      }
-
-      const t = 1 - item.life / item.max;
-      setSlash(item.mesh.material, (1 - t) * (1 - t));
-      item.mesh.scale.setScalar(1 + t * 0.05);
     }
   }
 
@@ -22940,196 +22889,6 @@ function createDashTrail(dust, { look = null } = {}) {
         cfg.size * (0.8 + Math.random() * 0.4),
       );
       dust.streak({ x: state.position.x, y: state.position.y, z: state.position.z, dirX, dirZ, color: glow() });
-    },
-  };
-}
-
-// src/shaders/bladeTrail.js
-// Sword trail shader: a ribbon from part-way up the blade to its tip, hottest at the tip and at the newest
-// edge, fading with each sample's age.
-
-const trailVertex = `
-  attribute float aFade;
-  varying vec2 vUv;
-  varying float vFade;
-
-  void main() {
-    vUv = uv;
-    vFade = aFade;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const trailFragment = `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying vec2 vUv;
-  varying float vFade;
-
-  void main() {
-    // Across: soft toward the base, a bright edge at the tip. Along: the age fade, squared so the tail thins.
-    float across = smoothstep(0.0, 0.6, vUv.y);
-    float edge = smoothstep(0.75, 1.0, vUv.y);
-    float amount = across * vFade * vFade * uOpacity;
-    if (amount < 0.002) discard;
-    vec3 colour = mix(uColor, vec3(1.0), clamp(0.25 + 0.6 * edge * vFade, 0.0, 1.0));
-    gl_FragColor = vec4(colour * amount, amount);
-  }
-`;
-
-function bladeTrailMaterial(color, opacity = 1) {
-  return new THREE.ShaderMaterial({
-    vertexShader: trailVertex,
-    fragmentShader: trailFragment,
-    uniforms: {
-      uColor: { value: new THREE.Color(color) },
-      uOpacity: { value: opacity },
-    },
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    toneMapped: false,
-  });
-}
-
-// The trail's colour follows the body's build, so the tail of a cut is the heaviest card's own colour and shifts
-// with the blend when a card is attached (vfx/look.js).
-function setBladeTrailColor(material, color) {
-  material?.uniforms?.uColor?.value?.set(color);
-}
-
-// src/vfx/bladeTrail.js
-// Sword trail: a ribbon swept by the blade itself through a cut's active frames and the first ticks of its
-// follow-through. The blade's pose is sampled every update; between two samples the ribbon is swung round
-// the chest on an arc rather than cut straight across, so a strike that covers half a circle in one tick
-// still reads as a curve. It ages on the body's own clock, so it hangs in the air through hitstop.
-
-const TRAIL_MAX = 128;
-const TRAIL_DEG = Math.PI / 180;
-
-function createBladeTrail(scene, rig, color) {
-  const positions = new Float32Array(TRAIL_MAX * 6);
-  const uvs = new Float32Array(TRAIL_MAX * 4);
-  const fades = new Float32Array(TRAIL_MAX * 2);
-  const index = [];
-  for (let i = 0; i < TRAIL_MAX - 1; i++) {
-    const a = i * 2;
-    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('aFade', new THREE.BufferAttribute(fades, 1).setUsage(THREE.DynamicDrawUsage));
-  geometry.setIndex(index);
-  const material = bladeTrailMaterial(color, 1);
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 5;
-  mesh.visible = false;
-  scene.add(mesh);
-
-  const samples = [];
-  const base = new THREE.Vector3();
-  const tip = new THREE.Vector3();
-  const last = { base: new THREE.Vector3(), tip: new THREE.Vector3(), ready: false };
-  const pivot = new THREE.Vector3();
-  let joined = false;
-  let recoveryAt = null;
-
-  // A point swung `t` of the way from `from` to `to` about the pivot: the direction turned, the reach lerped.
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const turn = new THREE.Quaternion();
-  const part = new THREE.Quaternion();
-  function swing(from, to, t, out) {
-    a.copy(from).sub(pivot);
-    b.copy(to).sub(pivot);
-    const ra = a.length();
-    const rb = b.length();
-    if (ra < 1e-4 || rb < 1e-4) return out.copy(from).lerp(to, t);
-    turn.setFromUnitVectors(a.divideScalar(ra), b.divideScalar(rb));
-    part.identity().slerp(turn, t);
-    return out.copy(a).applyQuaternion(part).multiplyScalar(ra + (rb - ra) * t).add(pivot);
-  }
-
-  function push(newBase, newTip, step) {
-    const prev = samples[samples.length - 1];
-    if (prev && joined) {
-      a.copy(prev.tip).sub(pivot).normalize();
-      b.copy(newTip).sub(pivot).normalize();
-      const angle = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
-      const n = Math.min(16, Math.max(1, Math.ceil(angle / (step * TRAIL_DEG))));
-      for (let i = 1; i < n && samples.length < TRAIL_MAX - 1; i++) {
-        const t = i / n;
-        const s = { base: new THREE.Vector3(), tip: new THREE.Vector3(), age: prev.age * (1 - t) };
-        swing(prev.base, newBase, t, s.base);
-        swing(prev.tip, newTip, t, s.tip);
-        samples.push(s);
-      }
-    }
-    samples.push({ base: newBase.clone(), tip: newTip.clone(), age: 0 });
-    while (samples.length > TRAIL_MAX) samples.shift();
-  }
-
-  function draw(life) {
-    const count = samples.length;
-    mesh.visible = count >= 2;
-    if (!mesh.visible) return;
-    for (let i = 0; i < count; i++) {
-      const s = samples[i];
-      s.base.toArray(positions, i * 6);
-      s.tip.toArray(positions, i * 6 + 3);
-      const u = i / (count - 1);
-      uvs.set([u, 0, u, 1], i * 4);
-      const fade = Math.max(0, 1 - s.age / life);
-      fades[i * 2] = fade;
-      fades[i * 2 + 1] = fade;
-    }
-    geometry.setDrawRange(0, (count - 1) * 6);
-    geometry.attributes.position.needsUpdate = true;
-    geometry.attributes.uv.needsUpdate = true;
-    geometry.attributes.aFade.needsUpdate = true;
-  }
-
-  return {
-    // The ribbon's colour, so a caller can keep it on the body's build (shaders/bladeTrail.js setBladeTrailColor).
-    material,
-    update(dt, state) {
-      const cfg = CFG.vfx.bladeTrail ?? {};
-      const life = Math.max(0.02, Number(cfg.life ?? 0.14));
-      for (const s of samples) s.age += dt;
-      while (samples.length && samples[0].age >= life) samples.shift();
-
-      const ends = rig.userData.bladeEnds;
-      if (!ends) return draw(life);
-      ends(base, tip, Number(cfg.from ?? 0.3));
-      rig.getWorldPosition(pivot);
-      pivot.y += Number(CFG.vagrant.height ?? 2.3) * 0.6;
-
-      // Armed through the active frames and the first `follow` ticks of the recovery, for every move but
-      // the roll and those `skip` names (a move with no blade in it).
-      if (state.phase === 'recovery') recoveryAt ??= state.frame;
-      else recoveryAt = null;
-      const blade = state.move && state.move !== 'roll' && !(cfg.skip ?? []).includes(state.move);
-      const armed = cfg.enabled !== false && blade
-        && (state.phase === 'active' || (state.phase === 'recovery' && state.frame - recoveryAt < Number(cfg.follow ?? 5)));
-      if (armed) {
-        // The first sample of a cut is the pose the blade left the wind-up from.
-        if (!joined && last.ready) {
-          samples.length = 0;
-          push(last.base, last.tip, 1);
-          joined = true;
-        }
-        push(base, tip, Number(cfg.step ?? 6));
-      } else {
-        joined = false;
-      }
-      last.base.copy(base);
-      last.tip.copy(tip);
-      last.ready = true;
-      material.uniforms.uOpacity.value = Number(cfg.opacity ?? 0.9);
-      draw(life);
     },
   };
 }
@@ -23521,12 +23280,14 @@ const SMEAR_BANDS = ['deep', 'main', 'core'];
 const MAX_VERTICES = 2048;
 const MAX_INDICES = 8192;
 
-function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null }) {
+function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, cfg = null }) {
   const rules = () => cfg ?? CFG.vfx?.smear ?? {};
 
   // One mesh per band: flat, untextured, unlit, opaque, no depth write. Drawn late among the opaque geometry so it
-  // sits over the body without being sorted as glass.
-  const banded = SMEAR_BANDS.map((band) => {
+  // sits over the body without being sorted as glass. Each band is nudged a hair in front of the one behind it
+  // (polygon offset, plus a millimetre of height in the writer) so three overlapping ribbons never share a depth:
+  // sharing one is what made the edges crawl.
+  const banded = SMEAR_BANDS.map((band, i) => {
     const geometry = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(new Float32Array(MAX_VERTICES * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const index = new THREE.BufferAttribute(new Uint16Array(MAX_INDICES), 1).setUsage(THREE.DynamicDrawUsage);
@@ -23539,6 +23300,9 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
       depthWrite: false,
       transparent: false,
       toneMapped: false,
+      polygonOffset: true,
+      polygonOffsetFactor: 2 - i,
+      polygonOffsetUnits: 2 - i,
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
@@ -23579,7 +23343,20 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
     return buildSlashRamp(readLook(), rules().colours ?? {});
   }
 
-  // A cut begins: the tip's path is fixed here, from the move's own reach and arc, so the head can lead it.
+  // One read of the blade tip in world space, or null when it cannot be read: no blade yet (the model loads
+  // asynchronously), or `tip` switched off. The smear asks once at the start of a cut to decide what it draws,
+  // then once a frame while that cut runs.
+  function readTip() {
+    if (rules().tip === false || typeof tip !== 'function') return null;
+    const read = tip();
+    if (!Array.isArray(read) || read.length < 3) return null;
+    const point = [Number(read[0]), Number(read[1]), Number(read[2])];
+    return point.every((value) => Number.isFinite(value)) ? point : null;
+  }
+
+  // A cut begins: the fallback path is fixed here, from the move's own reach and arc, so the head can lead it if
+  // the blade cannot be read. The blade's own tip is sampled as the cut runs (see update) and takes over the
+  // moment there is enough of it to draw.
   function start(spec = {}) {
     const rule = rules();
     if (rule.enabled === false) return false;
@@ -23594,19 +23371,72 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
       shape: spec.shape ?? 'arc',
       reach: Number(spec.reach ?? 1),
     };
-    const path = resamplePath(pathFor(options), Number(rule.spacing ?? 0.04));
+    const spacing = Number(rule.spacing ?? 0.04);
+    const path = resamplePath(pathFor(options), spacing);
+    // Whether this cut is drawn from the blade's own pose or from the move's arc is settled once, here, and
+    // never changes inside the swing: switching source halfway through showed as a band jumping to the other
+    // side of the body, which is the artefact this decides against. A blade that cannot be read yet (a model
+    // still loading) settles the whole swing on the arc.
+    const first = readTip();
     swing = {
       t: 0,
-      path,
-      length: pathLength(path),
+      // The fallback path: where the move reaches, from its own hitbox.
+      fallback: path,
+      // Where the blade tip has actually been since the active frame, in world space, in the order it went.
+      live: first ? [first] : [],
+      byTip: Boolean(first),
+      // The path being drawn, and its length: the blade's own sweep once there is enough of it to draw, else
+      // nothing (a live swing waits for the tip), or the move's arc.
+      drawn: first ? null : path,
+      drawnLength: first ? 0 : pathLength(path),
       origin: [options.x, Number(spec.y ?? 0) + options.height * 0.55, options.z],
       swingMs: Math.max(30, Number(spec.swingMs ?? rule.swingMs ?? 160)),
       trail: Math.max(0, Number(rule.trail ?? 0.6)),
       ease: rule.ease ?? 'out',
       width: Math.max(0, Number(rule.width ?? 0.8)) * (0.85 + 0.15 * Math.min(2, Math.max(0, Number(spec.strength ?? 1)))),
+      spacing: Math.max(0.01, spacing),
+      // How close two reads of the tip must be before one is dropped (the guard's own tremor), how far apart
+      // they may be before the blade has been cut to another pose, and how much path is needed to draw the
+      // blade's own sweep instead of the move's arc.
+      minStep: Math.max(0.001, Number(rule.tipStep ?? 0.02)),
+      maxJump: Math.max(0.1, Number(rule.tipJump ?? 0.9)),
+      minLength: Math.max(0.05, Number(rule.tipLength ?? 0.3)),
       smokeAt: 0,
     };
     return true;
+  }
+
+  // The blade tip's own path through the cut. Two rules make it a swipe and not a scribble: a read within
+  // `minStep` of the last is the same pose (the guard's tremor, a clip that has slowed), so it is dropped; and a
+  // read that steps back along the way the tip was going is the blade coming home at the end of the swing, so
+  // nothing after it is taken. A jump too big to be a swing means the clip was cut to another pose: the path
+  // starts again from there.
+  function sampleTip() {
+    if (!swing.byTip) return;
+    const point = readTip();
+    const live = swing.live;
+    if (point) {
+      const last = live[live.length - 1];
+      if (!last) live.push(point);
+      else {
+        const dx = point[0] - last[0];
+        const dz = point[2] - last[2];
+        const step = Math.hypot(dx, point[1] - last[1], dz);
+        if (step > swing.maxJump) live.length = 0;
+        if (step >= swing.minStep) {
+          const before = live.length > 1 ? live[live.length - 2] : null;
+          const back = before
+            ? (last[0] - before[0]) * dx + (last[2] - before[2]) * dz < -0.2 * step * Math.hypot(last[0] - before[0], last[2] - before[2])
+            : false;
+          if (!back) live.push(point);
+        }
+      }
+    }
+    const swept = live.length > 1 ? pathLength(live) : 0;
+    if (live.length >= 5 && swept >= swing.minLength) {
+      swing.drawn = resamplePath(live, swing.spacing);
+      swing.drawnLength = pathLength(swing.drawn);
+    }
   }
 
   // A cut landing: the light goes to the contact point for a moment. No ring, no sprite.
@@ -23624,7 +23454,7 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
     };
   }
 
-  function writeBand(entry, ribbons) {
+  function writeBand(entry, ribbons, lift = 0) {
     const position = entry.position.array;
     const indices = entry.index.array;
     let vertices = 0;
@@ -23636,10 +23466,10 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
         const k = (vertices + i) * 6;
         const inner = ribbon.inner[i];
         position[k] = outer[0];
-        position[k + 1] = outer[1];
+        position[k + 1] = outer[1] + lift;
         position[k + 2] = outer[2];
         position[k + 3] = inner[0];
-        position[k + 4] = inner[1];
+        position[k + 4] = inner[1] + lift;
         position[k + 5] = inner[2];
       });
       for (let i = 0; i < ribbon.outer.length - 1; i += 1) {
@@ -23731,11 +23561,14 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
     }
 
     swing.t += Math.max(0, dt) * 1000;
-    const { head, tail, done } = smearProgress(
+    sampleTip();
+    // The timing is a share of the path, so the same clock sweeps the blade's own path and the fallback arc:
+    // the head runs ahead and the tail lags by `trail` of it, and the whole thing drains towards the tip.
+    const { head: headShare, tail: tailShare, done } = smearProgress(
       swing.t,
       swing.swingMs,
       { trail: swing.trail, ease: swing.ease },
-      swing.length,
+      1,
     );
     if (done) {
       swing = null;
@@ -23746,8 +23579,21 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
       }
       return;
     }
+    const length = swing.drawnLength;
+    // A live swing whose blade has not swept `tipLength` yet has nothing to draw: wait for it rather than
+    // painting a band across the body from the arc it is not using.
+    if (!swing.drawn || !(length > 0)) {
+      hide();
+      if (!hitFlash) {
+        light.intensity = 0;
+        light.visible = false;
+      }
+      return;
+    }
+    const head = headShare * length;
+    const tail = tailShare * length;
 
-    const geo = buildSmear(swing.path, head, tail, {
+    const geo = buildSmear(swing.drawn, head, tail, {
       width: swing.width,
       origin: swing.origin,
       edgeLift: [Number(rule.edgeLift ?? 0.12), Number(rule.dropIn ?? 0.27)],
@@ -23755,14 +23601,17 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
     });
 
     // Back to front: deep (with its broken tail), then main, then the blade's edge.
-    writeBand(banded[0], geo.ribbons.filter((r) => r.band === 'deep'));
-    writeBand(banded[1], geo.ribbons.filter((r) => r.band === 'main'));
-    writeBand(banded[2], geo.ribbons.filter((r) => r.band === 'core'));
+    // Each band a hair above the one behind it as well as polygon-offset, so three ribbons lying on the same
+    // plane never fight over a depth and the edges stay crisp after the pixel pass.
+    const lift = Math.max(0, Number(rule.bandLift ?? 0));
+    for (let i = 0; i < banded.length; i += 1) {
+      writeBand(banded[i], geo.ribbons.filter((r) => r.band === banded[i].band), lift * i);
+    }
     writeArcs(geo);
 
     // The light rides the head only while the head is still moving.
     if (rule.light?.enabled !== false) {
-      const moving = head < swing.length - 1e-3;
+      const moving = headShare < 1 - 1e-3;
       light.position.set(geo.head[0], geo.head[1], geo.head[2]);
       light.color.set(ramp.light.color);
       light.distance = Number(rule.light?.distance ?? 6);
@@ -23776,7 +23625,7 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
     const smoke = rule.smoke ?? {};
     const every = Math.max(0.02, Number(smoke.every ?? 0.09));
     swing.smokeAt += Math.max(0, dt);
-    if (dust && smoke.enabled !== false && swing.smokeAt >= every && head > swing.length * 0.2) {
+    if (dust && smoke.enabled !== false && swing.smokeAt >= every && headShare > 0.2) {
       swing.smokeAt = 0;
       const back = Math.min(0.45, Math.max(0.1, Number(smoke.inset ?? 0.3)));
       const x = geo.head[0] + (swing.origin[0] - geo.head[0]) * back;
@@ -23813,6 +23662,14 @@ function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null })
     },
     get meshes() {
       return banded.map((entry) => entry.mesh);
+    },
+    // The path being drawn this swing (the blade's own, or the move's arc when the blade cannot be read), and
+    // which of the two it is. A check reads these; nothing in the game does.
+    get path() {
+      return swing ? swing.drawn : null;
+    },
+    get byTip() {
+      return Boolean(swing?.byTip);
     },
   };
 }
@@ -26767,11 +26624,10 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
   }
 
   panel.group('Effects').add(
-    toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),
-    toggle({ label: 'Flat slash on sword cuts too', path: 'vfx.slash.onBlade' }),
     // The blade smear a cut leaves (vfx/smear.js, vfx/slashRamp.js): bands on the tip's path, in the body's ramp.
+    // It is the only slash there is — the old flat streak and the sword-trail ribbon are gone.
     toggle({ label: 'Blade smear', path: 'vfx.smear.enabled' }),
-    toggle({ label: 'Smear instead of the sword trail', path: 'vfx.smear.replaceTrail' }),
+    toggle({ label: 'Smear follows the blade tip', path: 'vfx.smear.tip' }),
     slider({ label: 'Smear swing (ms)', path: 'vfx.smear.swingMs', min: 60, max: 400, step: 10, decimals: 0 }),
     slider({ label: 'Smear trail (share)', path: 'vfx.smear.trail', min: 0, max: 1.2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
@@ -26785,12 +26641,6 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
     slider({ label: 'Ramp stack boost', path: 'vfx.smear.colours.stackBoost', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Ramp hue shift', path: 'vfx.smear.colours.hueShift', min: 0, max: 40, step: 1, decimals: 0 }),
     slider({ label: 'Ramp fade (s)', path: 'vfx.smear.colours.fadeSeconds', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
-    toggle({ label: 'Sword trail', path: 'vfx.bladeTrail.enabled' }),
-    slider({ label: 'Sword trail life (s)', path: 'vfx.bladeTrail.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
-    slider({ label: 'Sword trail follow (ticks)', path: 'vfx.bladeTrail.follow', min: 0, max: 20, step: 1, decimals: 0 }),
-    slider({ label: 'Slash life (s)', path: 'vfx.slash.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
-    slider({ label: 'Slash thickness', path: 'vfx.slash.thickness', min: 0.05, max: 0.8, step: 0.01, decimals: 2 }),
-    slider({ label: 'Slash opacity', path: 'vfx.slash.opacity', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
     toggle({ label: 'Dash dust', path: 'vfx.dust.enabled' }),
     slider({ label: 'Dust life (s)', path: 'vfx.dust.life', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
     slider({ label: 'Dust size', path: 'vfx.dust.size', min: 0.05, max: 0.6, step: 0.01, decimals: 2 }),
@@ -28844,7 +28694,6 @@ const creeps = createCreeps(stage.scene, {
   gust: (wind) => grass.gust(wind),
 });
 const numbers = createDamageNumbers();
-const slashes = createSlashes(stage.scene);
 const dust = createDust(stage.scene);
 // The ground's answer to a blow (vfx/groundForce.js): one ring of force in the turf wherever an impact
 // lands — blades bent away, smoke shoved out, a breath of dust. Every impact below goes through it.
@@ -28914,11 +28763,21 @@ const players = CFG.players.map((entry, index) => {
   // The smear a cut leaves (vfx/smear.js): swept along the blade tip's own path and drawn in the body's ramp, so a
   // card attached mid-fight changes the cut's colour a fade later. `weight` is how much the body is carrying, which
   // the ramp reads to raise its chroma and its light.
+  // Read the blade's two ends into these every frame while a cut sweeps, so nothing is allocated in the loop.
+  const tipBase = new THREE.Vector3();
+  const tipEnd = new THREE.Vector3();
   const smear = createSmear({
     scene: stage.scene,
     look,
     dust,
     weight: () => Number(battle?.colour?.weight ?? 1) || 1,
+    // The blade tip's own pose, read every frame while a cut sweeps, so the bands follow the sword rather than a
+    // guessed arc (vfx/smear.js). Null until the model is mounted, which falls back to the move's arc.
+    tip: () => {
+      if (CFG.vfx.smear?.tip === false || !rig.userData.bladeEnds) return null;
+      rig.userData.bladeEnds(tipBase, tipEnd, 0.3);
+      return [tipEnd.x, tipEnd.y, tipEnd.z];
+    },
   });
   // Each footstep of the rigged model puts a small round gust through the grass where the foot lands.
   rig.userData.onStep = (at) => {
@@ -28977,11 +28836,10 @@ const players = CFG.players.map((entry, index) => {
       for (let d = pathStep; pathStep > 0 && d < ahead - pathStep * 0.5; d += pathStep) {
         grass.gust({ x: state.position.x + Math.sin(way) * d, z: state.position.z + Math.cos(way) * d, radius: CFG.gust.pathRadius ?? 1, strength: 0.6, arc: 360 });
       }
-      const trail = CFG.vfx.bladeTrail ?? {};
-      const bladed = trail.enabled !== false && !(trail.skip ?? []).includes(def.id);
-      // The banded smear (vfx/smear.js) is the cut's own swipe: it starts on the active frame and sweeps the tip's
-      // path from the move's reach and arc. A cut keeps a sword trail too when `replaceTrail` is off, but by
-      // default the two do not stack.
+      // The banded smear (vfx/smear.js) is the cut's own swipe, and it is the only slash there is: it starts on the
+      // active frame and follows the blade tip's own pose, so the bands sweep exactly where the sword went — a
+      // backhand cut comes out a backhand. The reach and arc below are only the fallback path, for a body whose
+      // blade cannot be read (a model still loading, or the smear's `tip` switched off).
       smear.start({
         x: land.x,
         y: state.position.y,
@@ -28993,20 +28851,10 @@ const players = CFG.players.map((entry, index) => {
         swingMs: Number(def.frames?.active ?? 10) * (1000 / 60),
         strength: def.hit === 'heavy' ? 1.4 : 1,
       });
-      if (def.hitbox.shape !== 'line' && (!bladed || CFG.vfx.slash.onBlade)) slashes.spawn({
-        x: land.x,
-        y: state.position.y,
-        z: land.z,
-        facing: state.facing,
-        radius: def.hitbox.radius,
-        arc: def.hitbox.arc,
-        color: look.core,
-        strength: def.hit === 'heavy' ? 1.4 : 1,
-      });
       // The cut stirs the grass: a gust at the body's feet, as wide as the move reaches, aimed the way the
       // body was facing and as wide as the move's own arc — so the blades in front of the swing move and
-      // the ones behind the character are left standing. It is pushed whatever the slash effect is set to
-      // — the grass answers the attack, not the effect.
+      // the ones behind the character are left standing. It is pushed whatever the smear is set to —
+      // the grass answers the attack, not the effect.
       grass.gust({
         x: land.x,
         z: land.z,
@@ -29040,7 +28888,6 @@ const players = CFG.players.map((entry, index) => {
     aura,
     smear,
     trail: createDashTrail(dust, { look }),
-    blade: createBladeTrail(stage.scene, rig, look.edge),
   };
 });
 
@@ -29189,7 +29036,7 @@ stage.start(() => {
 
 // Each frame is drawn at the screen's own rate, so the picture is as smooth as the display. The stutter
 // that sells an impact is the simulation's: hitstop freezes the bodies (core/hitstop.js, core/bodyTime.js)
-// while the camera shake, flash and blade trail keep running over the frozen pose.
+// while the camera shake, flash and the smear already in the air keep running over the frozen pose.
 
 // `dt` is the frame's game time (null while held with no step queued), `real` the clock's own.
 let wasReading = false;
@@ -29288,16 +29135,14 @@ function simulate(tickDt) {
     // attached mid-fight reaches the band at the chest, the trail tail, the roll smoke and the aura as the blend
     // fades over its 0.4 s.
     player.rig.userData.recolour?.(player.look.core, player.look.glow);
-    setBladeTrailColor(player.blade.material, player.look.edge);
     player.aura.setCard(auraNameOf(battle?.deck?.hand?.filter((card) => !card.base) ?? []));
     player.aura.update(dt);
     const own = player.hero.time.take(dt);
     if (own > 0) {
       player.hero.update(own, player.control, player.aim);
       player.trail.update(own, player.hero.state);
-      // The sword trail's ribbon stands down while the banded smear draws, so a cut is one swipe and not two.
-      const smeared = CFG.vfx.smear?.enabled !== false && CFG.vfx.smear?.replaceTrail !== false;
-      if (!smeared) player.blade.update(own, player.hero.state);
+      // The smear is the cut's only swipe: the blade tip is read inside it (vfx/smear.js), so there is no second
+      // ribbon to disagree with it about which way the sword went.
       player.smear.update(own);
       stirSmoke(player, own);
     }
@@ -29325,7 +29170,6 @@ function simulate(tickDt) {
     downFor = 0;
   }
   numbers.update(dt, cameras.active());
-  slashes.update(dt);
   dust.update(dt);
   smokeStir().update(dt);
 

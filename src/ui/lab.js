@@ -397,11 +397,10 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
   }
 
   panel.group('Effects').add(
-    toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),
-    toggle({ label: 'Flat slash on sword cuts too', path: 'vfx.slash.onBlade' }),
     // The blade smear a cut leaves (vfx/smear.js, vfx/slashRamp.js): bands on the tip's path, in the body's ramp.
+    // It is the only slash there is — the old flat streak and the sword-trail ribbon are gone.
     toggle({ label: 'Blade smear', path: 'vfx.smear.enabled' }),
-    toggle({ label: 'Smear instead of the sword trail', path: 'vfx.smear.replaceTrail' }),
+    toggle({ label: 'Smear follows the blade tip', path: 'vfx.smear.tip' }),
     slider({ label: 'Smear swing (ms)', path: 'vfx.smear.swingMs', min: 60, max: 400, step: 10, decimals: 0 }),
     slider({ label: 'Smear trail (share)', path: 'vfx.smear.trail', min: 0, max: 1.2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
@@ -415,12 +414,6 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     slider({ label: 'Ramp stack boost', path: 'vfx.smear.colours.stackBoost', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Ramp hue shift', path: 'vfx.smear.colours.hueShift', min: 0, max: 40, step: 1, decimals: 0 }),
     slider({ label: 'Ramp fade (s)', path: 'vfx.smear.colours.fadeSeconds', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
-    toggle({ label: 'Sword trail', path: 'vfx.bladeTrail.enabled' }),
-    slider({ label: 'Sword trail life (s)', path: 'vfx.bladeTrail.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
-    slider({ label: 'Sword trail follow (ticks)', path: 'vfx.bladeTrail.follow', min: 0, max: 20, step: 1, decimals: 0 }),
-    slider({ label: 'Slash life (s)', path: 'vfx.slash.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
-    slider({ label: 'Slash thickness', path: 'vfx.slash.thickness', min: 0.05, max: 0.8, step: 0.01, decimals: 2 }),
-    slider({ label: 'Slash opacity', path: 'vfx.slash.opacity', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
     toggle({ label: 'Dash dust', path: 'vfx.dust.enabled' }),
     slider({ label: 'Dust life (s)', path: 'vfx.dust.life', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
     slider({ label: 'Dust size', path: 'vfx.dust.size', min: 0.05, max: 0.6, step: 0.01, decimals: 2 }),
