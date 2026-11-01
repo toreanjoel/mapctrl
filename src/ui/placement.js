@@ -4,9 +4,11 @@
 // sliders like any other tuning value — CFG.altar.x / .z / .yaw and CFG.dummies.spots[i].x / .z. They come
 // back from the settings file, they go out in an export, and they are what the summit is built from.
 //
-// The shrine is a piece of the hub: a drag rebuilds the summit once the slider settles (hub/index.js reads
-// placement.js's spotSignature), because the ground is levelled under the plinth and the plants keep clear of
-// it. A dummy is a body of its own, so it moves live through dummies.move(), ring and ground included.
+// The shrine is a piece of the hub: a drag moves the piece on the spot (altar.place, so the plinth, the mass a
+// body is stopped by, the camera's station and the spot it is offered from all follow the slider), and the
+// summit is rebuilt once the slider settles (hub/index.js reads placement.js's spotSignature) because the ground
+// is levelled under the plinth and the plants keep clear of it. A dummy is a body of its own, so it moves live
+// through dummies.move(), ring and ground included.
 
 import { CFG, DEFAULTS } from '../config.js';
 import { button, heading, note, slider } from './fields.js';
@@ -24,7 +26,7 @@ export function placementLines(spots = CFG.dummies?.spots ?? [], altar = CFG.alt
   ];
 }
 
-export function createPlacementLab({ panel, dummies = null }) {
+export function createPlacementLab({ panel, dummies = null, hub = null }) {
   // The shrine: three numbers and the note that says what a drag costs.
   const shrine = panel.group('Scene · shrine');
   const shrineStatus = note('', 'status');
@@ -33,18 +35,25 @@ export function createPlacementLab({ panel, dummies = null }) {
     CFG.altar.z = Number(DEFAULTS.altar?.z ?? CFG.altar.z);
     CFG.altar.yaw = Number(DEFAULTS.altar?.yaw ?? CFG.altar.yaw);
     panel.refresh();
-    drawShrine();
+    moveShrine();
   };
   shrine.add(
-    slider({ label: 'X (m)', path: 'altar.x', min: -20, max: 20, step: 0.1, decimals: 1, onChange: drawShrine }),
-    slider({ label: 'Z (m)', path: 'altar.z', min: -20, max: 20, step: 0.1, decimals: 1, onChange: drawShrine }),
+    slider({ label: 'X (m)', path: 'altar.x', min: -20, max: 20, step: 0.1, decimals: 1, onChange: moveShrine }),
+    slider({ label: 'Z (m)', path: 'altar.z', min: -20, max: 20, step: 0.1, decimals: 1, onChange: moveShrine }),
     // Facing, in degrees: the figure turns to look at the number, and the camera station turns with it. The
     // scale is π/180 as a number, so the panel check can divide the stored radian by it.
-    slider({ label: 'Facing (°)', path: 'altar.yaw', min: -180, max: 180, step: 1, decimals: 0, scale: 0.0174532925, onChange: drawShrine }),
+    slider({ label: 'Facing (°)', path: 'altar.yaw', min: -180, max: 180, step: 1, decimals: 0, scale: 0.0174532925, onChange: moveShrine }),
     button({ label: 'Put the shrine back', tone: 'wide', onClick: putShrine }),
     shrineStatus,
-    note('Where the deck\'s shrine stands on the summit. The ground is levelled under it and the plants keep clear of it, so the summit rebuilds once the slider settles (a moment after you let go). Facing 0 looks to +z, 90 to +x.'),
+    note('Where the deck\'s shrine stands on the summit. The piece moves with the slider; the ground is levelled under it and the plants keep clear of it, so the summit is rebuilt once the slider settles (a moment after you let go). Facing 0 looks to +z, 90 to +x.'),
   );
+
+  // The built shrine, if the summit is up: the panel moves the piece itself, so a drag is answered on the tick
+  // it happens rather than after the rebuild.
+  function moveShrine() {
+    hub?.()?.altar?.place({ x: Number(CFG.altar.x), z: Number(CFG.altar.z), yaw: Number(CFG.altar.yaw) });
+    drawShrine();
+  }
 
   function drawShrine() {
     shrineStatus.textContent = placementLines(undefined, CFG.altar)[0];

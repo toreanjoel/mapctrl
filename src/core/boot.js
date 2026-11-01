@@ -5,7 +5,7 @@
 // it always was. A file that is missing, unreadable or not a settings object falls back to the store, and the
 // answer says so, so the boot can tell the player why the room is not the one they asked for.
 
-import { applyNamed, restore } from './settings.js';
+import { applyNamed, layerStore, restore } from './settings.js';
 import { configName } from './configName.js';
 import { showBootNote } from './bootNotice.js';
 
@@ -67,8 +67,13 @@ export async function bootConfig({ search, read = fetchText } = {}) {
   const config = readConfig(fetched.text);
   if (config.error) return fallBack(`${address.name} ${config.error}`);
 
-  const { applied, unknown } = applyNamed(config.data);
-  const note = `started from ${address.name} — ${applied.length} values${unknown.length ? `, ${unknown.length} this version has no place for` : ''}`;
+  const { applied, unknown } = applyNamed(config.data, address.name);
+  // Dragged values survive a refresh: they are layered on the file while that file is the same one they were
+  // dragged on and has not been edited since. An edited file wins over them.
+  const layered = layerStore();
+  const note = `started from ${address.name} — ${applied.length} values`
+    + `${layered ? ' with this browser\'s changes since' : ''}`
+    + `${unknown.length ? `, ${unknown.length} this version has no place for` : ''}`;
   say(note, 'ok');
-  return { source: 'config', name: address.name, applied, unknown, restored: false, note };
+  return { source: 'config', name: address.name, applied, unknown, restored: layered, layered, note };
 }

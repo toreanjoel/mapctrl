@@ -11153,22 +11153,62 @@ function createAltar() {
     scale,
   };
 
+  // Where the piece stands right now. The panel moves it while the slider is dragged: the geometry is built
+  // once, so a move is the group's own transform plus the three things other systems read off it — the mass a
+  // body is stopped by, the camera's station and the spot a body is offered the shrine from. The summit bakes
+  // the move in afterwards (ground levelled under it, plants kept clear), which is the hub's rebuild.
+  const now = { x, y: y0, z, yaw };
+  const face = { x: front.x, z: front.z };
+
+  function place(next = {}) {
+    const nx = Number(next.x ?? now.x);
+    const nz = Number(next.z ?? now.z);
+    const nyaw = Number.isFinite(Number(next.yaw)) ? Number(next.yaw) : now.yaw;
+    if (!Number.isFinite(nx) || !Number.isFinite(nz)) return { ...now };
+    now.x = nx;
+    now.z = nz;
+    now.yaw = nyaw;
+    now.y = heightAt(nx, nz) ?? 0;
+    face.x = Math.sin(nyaw);
+    face.z = Math.cos(nyaw);
+    group.position.set(now.x, now.y, now.z);
+    group.rotation.y = now.yaw;
+    // The footprint, turned with the piece.
+    const halfX = (Math.abs(Math.cos(nyaw)) * half * 2 + Math.abs(Math.sin(nyaw)) * half * 1.75) / 2;
+    const halfZ = (Math.abs(Math.sin(nyaw)) * half * 2 + Math.abs(Math.cos(nyaw)) * half * 1.75) / 2;
+    boxes[0].minX = now.x - halfX;
+    boxes[0].maxX = now.x + halfX;
+    boxes[0].minZ = now.z - halfZ;
+    boxes[0].maxZ = now.z + halfZ;
+    station.position = { x: now.x + face.x * stand, y: now.y + figureTop * 0.42, z: now.z + face.z * stand };
+    station.target = { x: now.x, y: now.y + figureTop * 0.48, z: now.z };
+    anchor.x = now.x;
+    anchor.y = now.y;
+    anchor.z = now.z;
+    anchor.yaw = now.yaw;
+    anchor.front = { x: face.x, z: face.z };
+    return { ...now };
+  }
+
   return {
     group,
     boxes,
     station,
     anchor,
     stats,
+    spot: () => ({ ...now }),
+    // Moves the piece without rebuilding the summit: the panel's live drag.
+    place,
     // The fires are the shrine's own; the hub's day is not theirs to keep.
     update(dt) {
       for (const fire of fires) fire.update?.(dt);
     },
     // How far a point is from the shrine's front, and whether it is in reach and in front of the figure.
     offers(point) {
-      const dx = point.x - x;
-      const dz = point.z - z;
+      const dx = point.x - now.x;
+      const dz = point.z - now.z;
       const distance = Math.hypot(dx, dz);
-      const facing = distance > 0 ? (dx * front.x + dz * front.z) / distance : 1;
+      const facing = distance > 0 ? (dx * face.x + dz * face.z) / distance : 1;
       return distance <= reach && facing > 0.05;
     },
   };
@@ -23146,6 +23186,10 @@ const DELAY = 300;
 
 let timer = 0;
 let restored = false;
+// The named config this run started from and the exact data it carried. The browser's store is layered on top
+// of the file only while the file has not changed since that store was saved: a panel drag then survives a
+// refresh, and a hand-edited file still wins over whatever was dragged before it was edited.
+let named = null;
 
 // `?defaults` in the page's address loads the code's own values and leaves the browser's store alone — read
 // nothing, write nothing — so a look can be checked against the spec without touching anyone's tuning.
@@ -23182,6 +23226,8 @@ function adopt(target, saved, prefix = '') {
 
 // Puts the last stashed settings in CFG; call before anything reads config.
 function restore() {
+  // No file this time, so nothing for the store to be layered on.
+  named = null;
   if (DEFAULTS_ONLY) return false;
   const store = readStore();
   const saved = store.current;
@@ -23226,11 +23272,36 @@ function changed(before, after, prefix = '', into = []) {
 // A named config file (`?config=<file>`) is applied the way the store is — only keys the spec still
 // defines, matched types, never a value the code owns — and before the scene is built, so it is the run's
 // start. Returns what it set and which top-level keys it carried that CFG has no place for.
-function applyNamed(data) {
+function applyNamed(data, name = null) {
   const before = snapshot(CFG);
   adopt(CFG, data);
+  named = name ? { name, base: snapshot(data) } : null;
   const unknown = Object.keys(data).filter((key) => !(key in CFG));
   return { applied: changed(before, CFG), unknown };
+}
+
+// The same object with its keys in one order, so two copies of one settings file compare equal however
+// their editors ordered them.
+function sorted(value) {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const key of Object.keys(value).sort()) out[key] = sorted(value[key]);
+  return out;
+}
+
+const sameJson = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+// The values a panel drag left behind, when this run started from the same file and that file has not been
+// edited since. Layered on the file after applyNamed, so the run starts from what was dragged last time.
+function layerStore() {
+  if (DEFAULTS_ONLY || !named) return false;
+  const store = readStore();
+  if (store.from !== named.name) return false;
+  if (!store.current || !store.base || !sameJson(store.base, named.base)) return false;
+  adopt(CFG, store.current);
+  restored = true;
+  return true;
 }
 
 // Saves CFG to the browser, delayed so a slider drag writes once.
@@ -23245,6 +23316,15 @@ function flush() {
   const store = readStore();
   store.current = snapshot(CFG);
   store.version = SETTINGS_VERSION;
+  // What the store was dragged on top of, so the next boot can tell a file that was edited since from one
+  // that was not.
+  if (named) {
+    store.from = named.name;
+    store.base = named.base;
+  } else {
+    delete store.from;
+    delete store.base;
+  }
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {
@@ -24218,9 +24298,11 @@ function createCardShelfLab({ panel }) {
 // sliders like any other tuning value — CFG.altar.x / .z / .yaw and CFG.dummies.spots[i].x / .z. They come
 // back from the settings file, they go out in an export, and they are what the summit is built from.
 //
-// The shrine is a piece of the hub: a drag rebuilds the summit once the slider settles (hub/index.js reads
-// placement.js's spotSignature), because the ground is levelled under the plinth and the plants keep clear of
-// it. A dummy is a body of its own, so it moves live through dummies.move(), ring and ground included.
+// The shrine is a piece of the hub: a drag moves the piece on the spot (altar.place, so the plinth, the mass a
+// body is stopped by, the camera's station and the spot it is offered from all follow the slider), and the
+// summit is rebuilt once the slider settles (hub/index.js reads placement.js's spotSignature) because the ground
+// is levelled under the plinth and the plants keep clear of it. A dummy is a body of its own, so it moves live
+// through dummies.move(), ring and ground included.
 
 // The dummy rows of CFG.dummies.spots the panel can move. A settings file with more spots than this keeps the
 // extras where it puts them.
@@ -24235,7 +24317,7 @@ function placementLines(spots = CFG.dummies?.spots ?? [], altar = CFG.altar ?? {
   ];
 }
 
-function createPlacementLab({ panel, dummies = null }) {
+function createPlacementLab({ panel, dummies = null, hub = null }) {
   // The shrine: three numbers and the note that says what a drag costs.
   const shrine = panel.group('Scene · shrine');
   const shrineStatus = note('', 'status');
@@ -24244,18 +24326,25 @@ function createPlacementLab({ panel, dummies = null }) {
     CFG.altar.z = Number(DEFAULTS.altar?.z ?? CFG.altar.z);
     CFG.altar.yaw = Number(DEFAULTS.altar?.yaw ?? CFG.altar.yaw);
     panel.refresh();
-    drawShrine();
+    moveShrine();
   };
   shrine.add(
-    slider({ label: 'X (m)', path: 'altar.x', min: -20, max: 20, step: 0.1, decimals: 1, onChange: drawShrine }),
-    slider({ label: 'Z (m)', path: 'altar.z', min: -20, max: 20, step: 0.1, decimals: 1, onChange: drawShrine }),
+    slider({ label: 'X (m)', path: 'altar.x', min: -20, max: 20, step: 0.1, decimals: 1, onChange: moveShrine }),
+    slider({ label: 'Z (m)', path: 'altar.z', min: -20, max: 20, step: 0.1, decimals: 1, onChange: moveShrine }),
     // Facing, in degrees: the figure turns to look at the number, and the camera station turns with it. The
     // scale is π/180 as a number, so the panel check can divide the stored radian by it.
-    slider({ label: 'Facing (°)', path: 'altar.yaw', min: -180, max: 180, step: 1, decimals: 0, scale: 0.0174532925, onChange: drawShrine }),
+    slider({ label: 'Facing (°)', path: 'altar.yaw', min: -180, max: 180, step: 1, decimals: 0, scale: 0.0174532925, onChange: moveShrine }),
     button({ label: 'Put the shrine back', tone: 'wide', onClick: putShrine }),
     shrineStatus,
-    note('Where the deck\'s shrine stands on the summit. The ground is levelled under it and the plants keep clear of it, so the summit rebuilds once the slider settles (a moment after you let go). Facing 0 looks to +z, 90 to +x.'),
+    note('Where the deck\'s shrine stands on the summit. The piece moves with the slider; the ground is levelled under it and the plants keep clear of it, so the summit is rebuilt once the slider settles (a moment after you let go). Facing 0 looks to +z, 90 to +x.'),
   );
+
+  // The built shrine, if the summit is up: the panel moves the piece itself, so a drag is answered on the tick
+  // it happens rather than after the rebuild.
+  function moveShrine() {
+    hub?.()?.altar?.place({ x: Number(CFG.altar.x), z: Number(CFG.altar.z), yaw: Number(CFG.altar.yaw) });
+    drawShrine();
+  }
 
   function drawShrine() {
     shrineStatus.textContent = placementLines(undefined, CFG.altar)[0];
@@ -24732,8 +24821,8 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
   );
 
   // Where the shrine and the dummies stand: the pieces of the world that are placed by hand. The shrine's
-  // group is a piece of the hub and rebuilds the summit when it moves; a dummy moves at once.
-  createPlacementLab({ panel, dummies });
+  // piece moves with the slider and the summit rebuilds after it settles; a dummy moves at once.
+  createPlacementLab({ panel, dummies, hub: () => (rooms?.hub ?? null) });
 
   panel.group('Time').add(
     segmented({
@@ -25055,10 +25144,15 @@ async function bootConfig({ search, read = fetchText } = {}) {
   const config = readConfig(fetched.text);
   if (config.error) return fallBack(`${address.name} ${config.error}`);
 
-  const { applied, unknown } = applyNamed(config.data);
-  const note = `started from ${address.name} — ${applied.length} values${unknown.length ? `, ${unknown.length} this version has no place for` : ''}`;
+  const { applied, unknown } = applyNamed(config.data, address.name);
+  // Dragged values survive a refresh: they are layered on the file while that file is the same one they were
+  // dragged on and has not been edited since. An edited file wins over them.
+  const layered = layerStore();
+  const note = `started from ${address.name} — ${applied.length} values`
+    + `${layered ? ' with this browser\'s changes since' : ''}`
+    + `${unknown.length ? `, ${unknown.length} this version has no place for` : ''}`;
   say(note, 'ok');
-  return { source: 'config', name: address.name, applied, unknown, restored: false, note };
+  return { source: 'config', name: address.name, applied, unknown, restored: layered, layered, note };
 }
 
 // src/debug/timeControl.js

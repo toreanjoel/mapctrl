@@ -411,8 +411,8 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
   );
 
   // Where the shrine and the dummies stand: the pieces of the world that are placed by hand. The shrine's
-  // group is a piece of the hub and rebuilds the summit when it moves; a dummy moves at once.
-  createPlacementLab({ panel, dummies });
+  // piece moves with the slider and the summit rebuilds after it settles; a dummy moves at once.
+  createPlacementLab({ panel, dummies, hub: () => (rooms?.hub ?? null) });
 
   panel.group('Time').add(
     segmented({

@@ -228,22 +228,62 @@ export function createAltar() {
     scale,
   };
 
+  // Where the piece stands right now. The panel moves it while the slider is dragged: the geometry is built
+  // once, so a move is the group's own transform plus the three things other systems read off it — the mass a
+  // body is stopped by, the camera's station and the spot a body is offered the shrine from. The summit bakes
+  // the move in afterwards (ground levelled under it, plants kept clear), which is the hub's rebuild.
+  const now = { x, y: y0, z, yaw };
+  const face = { x: front.x, z: front.z };
+
+  function place(next = {}) {
+    const nx = Number(next.x ?? now.x);
+    const nz = Number(next.z ?? now.z);
+    const nyaw = Number.isFinite(Number(next.yaw)) ? Number(next.yaw) : now.yaw;
+    if (!Number.isFinite(nx) || !Number.isFinite(nz)) return { ...now };
+    now.x = nx;
+    now.z = nz;
+    now.yaw = nyaw;
+    now.y = heightAt(nx, nz) ?? 0;
+    face.x = Math.sin(nyaw);
+    face.z = Math.cos(nyaw);
+    group.position.set(now.x, now.y, now.z);
+    group.rotation.y = now.yaw;
+    // The footprint, turned with the piece.
+    const halfX = (Math.abs(Math.cos(nyaw)) * half * 2 + Math.abs(Math.sin(nyaw)) * half * 1.75) / 2;
+    const halfZ = (Math.abs(Math.sin(nyaw)) * half * 2 + Math.abs(Math.cos(nyaw)) * half * 1.75) / 2;
+    boxes[0].minX = now.x - halfX;
+    boxes[0].maxX = now.x + halfX;
+    boxes[0].minZ = now.z - halfZ;
+    boxes[0].maxZ = now.z + halfZ;
+    station.position = { x: now.x + face.x * stand, y: now.y + figureTop * 0.42, z: now.z + face.z * stand };
+    station.target = { x: now.x, y: now.y + figureTop * 0.48, z: now.z };
+    anchor.x = now.x;
+    anchor.y = now.y;
+    anchor.z = now.z;
+    anchor.yaw = now.yaw;
+    anchor.front = { x: face.x, z: face.z };
+    return { ...now };
+  }
+
   return {
     group,
     boxes,
     station,
     anchor,
     stats,
+    spot: () => ({ ...now }),
+    // Moves the piece without rebuilding the summit: the panel's live drag.
+    place,
     // The fires are the shrine's own; the hub's day is not theirs to keep.
     update(dt) {
       for (const fire of fires) fire.update?.(dt);
     },
     // How far a point is from the shrine's front, and whether it is in reach and in front of the figure.
     offers(point) {
-      const dx = point.x - x;
-      const dz = point.z - z;
+      const dx = point.x - now.x;
+      const dz = point.z - now.z;
       const distance = Math.hypot(dx, dz);
-      const facing = distance > 0 ? (dx * front.x + dz * front.z) / distance : 1;
+      const facing = distance > 0 ? (dx * face.x + dz * face.z) / distance : 1;
       return distance <= reach && facing > 0.05;
     },
   };

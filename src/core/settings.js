@@ -132,6 +132,10 @@ const DELAY = 300;
 
 let timer = 0;
 let restored = false;
+// The named config this run started from and the exact data it carried. The browser's store is layered on top
+// of the file only while the file has not changed since that store was saved: a panel drag then survives a
+// refresh, and a hand-edited file still wins over whatever was dragged before it was edited.
+let named = null;
 
 // `?defaults` in the page's address loads the code's own values and leaves the browser's store alone — read
 // nothing, write nothing — so a look can be checked against the spec without touching anyone's tuning.
@@ -168,6 +172,8 @@ function adopt(target, saved, prefix = '') {
 
 // Puts the last stashed settings in CFG; call before anything reads config.
 export function restore() {
+  // No file this time, so nothing for the store to be layered on.
+  named = null;
   if (DEFAULTS_ONLY) return false;
   const store = readStore();
   const saved = store.current;
@@ -212,11 +218,36 @@ function changed(before, after, prefix = '', into = []) {
 // A named config file (`?config=<file>`) is applied the way the store is — only keys the spec still
 // defines, matched types, never a value the code owns — and before the scene is built, so it is the run's
 // start. Returns what it set and which top-level keys it carried that CFG has no place for.
-export function applyNamed(data) {
+export function applyNamed(data, name = null) {
   const before = snapshot(CFG);
   adopt(CFG, data);
+  named = name ? { name, base: snapshot(data) } : null;
   const unknown = Object.keys(data).filter((key) => !(key in CFG));
   return { applied: changed(before, CFG), unknown };
+}
+
+// The same object with its keys in one order, so two copies of one settings file compare equal however
+// their editors ordered them.
+function sorted(value) {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const key of Object.keys(value).sort()) out[key] = sorted(value[key]);
+  return out;
+}
+
+const sameJson = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+// The values a panel drag left behind, when this run started from the same file and that file has not been
+// edited since. Layered on the file after applyNamed, so the run starts from what was dragged last time.
+export function layerStore() {
+  if (DEFAULTS_ONLY || !named) return false;
+  const store = readStore();
+  if (store.from !== named.name) return false;
+  if (!store.current || !store.base || !sameJson(store.base, named.base)) return false;
+  adopt(CFG, store.current);
+  restored = true;
+  return true;
 }
 
 // Saves CFG to the browser, delayed so a slider drag writes once.
@@ -231,6 +262,15 @@ export function flush() {
   const store = readStore();
   store.current = snapshot(CFG);
   store.version = SETTINGS_VERSION;
+  // What the store was dragged on top of, so the next boot can tell a file that was edited since from one
+  // that was not.
+  if (named) {
+    store.from = named.name;
+    store.base = named.base;
+  } else {
+    delete store.from;
+    delete store.base;
+  }
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(store));
   } catch {
