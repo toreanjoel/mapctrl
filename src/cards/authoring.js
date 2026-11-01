@@ -1,0 +1,224 @@
+// Authoring: what a card set written into the settings is allowed to be, checked before a run starts.
+//
+// The shelf is data now (CFG.cards, carried in the exported settings file), and anything a person types into
+// a JSON file is going to be wrong somewhere: an id that names no card, a stat called `armour`, a base with no
+// health. So nothing downstream ever reads the file directly — cards/shelf.js runs it through here first, and
+// what comes out is a shelf the rest of the game can trust: ids unique across bases and pool, every mod a
+// number on a stat the game actually reads, every base with six stats inside their floors, and a starting deck
+// that only names cards that exist.
+//
+// Nothing is thrown away silently. Every entry that was dropped, clamped or filled in leaves a `problem`
+// behind, and the shelf logs it once (console) — the run carries on with what is valid, because a card set is
+// something to experiment with, and one typo must not stop the room from opening.
+
+// The code's own shelf: the fallback for anything the settings do not say, and the seed of an export.
+import { DEFAULT_BASES, DEFAULT_POOL, DEFAULT_SUITS } from './pool.js';
+
+// The stats a base card is written in (cards/stats.js reads exactly these) and the mods a pool card may add.
+export const BASE_STATS = ['hp', 'atk', 'speed', 'def', 'armor', 'stam'];
+export const MOD_STATS = ['hp', 'atk', 'spd', 'def', 'armor', 'stam'];
+
+// Below these a base cannot be played: a body with no health, no cut, no pace, or a guard that breaks on its
+// first block. The same floors cards/stats.js clamps the totals to.
+const FLOOR = { hp: 1, atk: 1, speed: 0.2, def: 0, armor: 0, stam: 25 };
+
+// How many decimals each stat is kept to, so a file written with 10.329999 does not read back that way.
+const ROUND = { hp: 0, atk: 2, speed: 4, def: 2, armor: 0, stam: 0 };
+const round = (key, value) => Math.round(value * 10 ** ROUND[key]) / 10 ** ROUND[key];
+
+const textOf = (value, fallback = '') => (typeof value === 'string' ? value.trim() : fallback);
+const idOf = (value) => {
+  const id = textOf(value).toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : '';
+};
+const numberOr = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+// One line for the console, the panel and a check: "start deck emberfang is not in the pool".
+export function problemText(problem) {
+  return `${problem.where} ${problem.why}`;
+}
+
+// The raw `cards` block of the settings in, a shelf out. `problems` is every entry that was skipped, clamped
+// or filled in, in the order they were read.
+export function readShelf(raw = {}) {
+  const problems = [];
+  const skip = (where, why) => problems.push({ level: 'skip', where, why });
+  const fix = (where, why) => problems.push({ level: 'fix', where, why });
+  const block = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+
+  // ---- the suits ---------------------------------------------------------------------------------
+  const suits = {};
+  for (const [key, suit] of Object.entries(DEFAULT_SUITS)) suits[key] = { ...suit };
+  const rawSuits = block.suits;
+  if (rawSuits !== undefined && (!rawSuits || typeof rawSuits !== 'object' || Array.isArray(rawSuits))) {
+    fix('suits', 'is not a table of suits, the code\'s four are used');
+  } else if (rawSuits) {
+    for (const [key, value] of Object.entries(rawSuits)) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        skip(`suit ${key}`, 'is not an object with a name and a colour');
+        continue;
+      }
+      const name = textOf(value.name, suits[key]?.name ?? key);
+      const colour = textOf(value.colour);
+      if (!colour) fix(`suit ${key}`, `has no colour, took ${suits[key]?.colour ?? DEFAULT_SUITS.ash.colour}`);
+      suits[key] = { name, colour: colour || suits[key]?.colour || DEFAULT_SUITS.ash.colour };
+    }
+  }
+  const suitOf = (id, value) => {
+    const suit = textOf(value);
+    if (suits[suit]) return suit;
+    fix(`card ${id}`, `suit ${suit || '(none)'} is not a suit, took ash`);
+    return 'ash';
+  };
+
+  // ---- the base cards ----------------------------------------------------------------------------
+  const bases = [];
+  const baseIds = new Set();
+  let rawBases = block.bases;
+  if (rawBases !== undefined && !Array.isArray(rawBases)) {
+    fix('bases', 'is not a list, the code\'s four are used');
+    rawBases = undefined;
+  }
+  const baseList = rawBases ?? DEFAULT_BASES;
+  const fallbackStats = DEFAULT_BASES[0].stats;
+  baseList.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      skip(`base #${index + 1}`, 'is not a card');
+      return;
+    }
+    const id = idOf(entry.id);
+    if (!id) {
+      skip(`base #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
+      return;
+    }
+    if (baseIds.has(id)) {
+      skip(`base ${id}`, 'the id is used twice');
+      return;
+    }
+    const source = entry.stats && typeof entry.stats === 'object' && !Array.isArray(entry.stats) ? entry.stats : null;
+    if (!source) fix(`base ${id}`, `has no stats, the ${DEFAULT_BASES[0].id}'s are used`);
+    const stats = {};
+    for (const key of BASE_STATS) {
+      const given = numberOr(source?.[key]);
+      if (given === null) {
+        if (source) fix(`base ${id}`, `${key} is missing, took ${fallbackStats[key]}`);
+        stats[key] = fallbackStats[key];
+        continue;
+      }
+      const held = Math.max(FLOOR[key], given);
+      if (held !== given) fix(`base ${id}`, `${key} ${given} is under the floor, held at ${FLOOR[key]}`);
+      stats[key] = round(key, held);
+    }
+    for (const key of Object.keys(source ?? {})) {
+      if (!BASE_STATS.includes(key)) fix(`base ${id}`, `dropped stat ${key} (the stats are ${BASE_STATS.join(', ')})`);
+    }
+    baseIds.add(id);
+    bases.push({
+      id,
+      name: textOf(entry.name, id),
+      suit: suitOf(id, entry.suit),
+      text: textOf(entry.text),
+      stats,
+    });
+  });
+  if (!bases.length) {
+    fix('bases', 'none of them could be read, the code\'s four are used');
+    for (const base of DEFAULT_BASES) bases.push({ ...base, stats: { ...base.stats } });
+    for (const base of bases) baseIds.add(base.id);
+  }
+
+  // ---- the pool ----------------------------------------------------------------------------------
+  const pool = [];
+  const poolIds = new Set();
+  let rawPool = block.pool;
+  if (rawPool !== undefined && !Array.isArray(rawPool)) {
+    fix('pool', 'is not a list, the code\'s thirty are used');
+    rawPool = undefined;
+  }
+  (rawPool ?? DEFAULT_POOL).forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      skip(`card #${index + 1}`, 'is not a card');
+      return;
+    }
+    const id = idOf(entry.id);
+    if (!id) {
+      skip(`card #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
+      return;
+    }
+    if (poolIds.has(id) || baseIds.has(id)) {
+      skip(`card ${id}`, baseIds.has(id) ? 'is also a base card, the pool one is dropped' : 'the id is used twice');
+      return;
+    }
+    const source = entry.mods && typeof entry.mods === 'object' && !Array.isArray(entry.mods) ? entry.mods : null;
+    if (!source) fix(`card ${id}`, 'has no mods, so it changes nothing yet');
+    const mods = {};
+    for (const [key, value] of Object.entries(source ?? {})) {
+      if (!MOD_STATS.includes(key)) {
+        fix(`card ${id}`, `dropped mod ${key} (the mods are ${MOD_STATS.join(', ')})`);
+        continue;
+      }
+      const given = numberOr(value);
+      if (given === null) {
+        fix(`card ${id}`, `mod ${key} is not a number, dropped`);
+        continue;
+      }
+      if (given) mods[key] = round(key, given);
+    }
+    // Anything else on the entry rides along untouched: that is where a card's hooks live (`onDraw`, `vfx`
+    // and the like), which the VFX and particle systems will read, and an unknown one costs nothing.
+    const extra = {};
+    for (const [key, value] of Object.entries(entry)) {
+      if (['id', 'name', 'suit', 'text', 'mods'].includes(key)) continue;
+      extra[key] = value;
+    }
+    poolIds.add(id);
+    pool.push({
+      id,
+      name: textOf(entry.name, id),
+      suit: suitOf(id, entry.suit),
+      text: textOf(entry.text),
+      mods,
+      ...extra,
+    });
+  });
+
+  // ---- the deck a run starts with ----------------------------------------------------------------
+  const deckSize = Math.max(1, Math.round(numberOr(block.deckSize) ?? 20));
+  const rawStart = block.start && typeof block.start === 'object' && !Array.isArray(block.start) ? block.start : null;
+  const cards = [];
+  if (rawStart && Array.isArray(rawStart.cards)) {
+    for (const value of rawStart.cards) {
+      const id = idOf(value);
+      if (!id) {
+        skip('start deck', `"${value}" is not an id`);
+        continue;
+      }
+      if (!poolIds.has(id)) {
+        skip(`start deck ${id}`, baseIds.has(id) ? 'is a base card, not one of the pool' : 'is not in the pool');
+        continue;
+      }
+      if (cards.includes(id)) {
+        fix(`start deck ${id}`, 'is in it twice, the second is dropped');
+        continue;
+      }
+      if (cards.length >= deckSize) {
+        fix(`start deck ${id}`, `is past the ${deckSize} cards a deck holds, dropped`);
+        continue;
+      }
+      cards.push(id);
+    }
+  } else {
+    if (rawStart) fix('start deck', 'has no cards list');
+    for (const card of pool.slice(0, deckSize)) cards.push(card.id);
+  }
+  const wantedBase = idOf(rawStart?.base);
+  const base = baseIds.has(wantedBase) ? wantedBase : bases[0].id;
+  if (rawStart?.base !== undefined && !baseIds.has(wantedBase)) {
+    fix('start deck', `base "${rawStart.base}" is not a base card, took ${base}`);
+  }
+
+  return { suits, bases, pool, start: { base, cards }, deckSize, problems };
+}

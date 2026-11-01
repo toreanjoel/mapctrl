@@ -51,12 +51,23 @@ import { createShrineMenu } from './ui/shrineMenu.js';
 import { createCardHud } from './ui/cardHud.js';
 import { createNameplates } from './ui/nameplates.js';
 import { edgeRadius } from './world/hub/groundShape.js';
-import { cardById } from './cards/pool.js';
+import { cardById, loadShelf, shelfProblems, startDeck } from './cards/shelf.js';
+import { showBootNote } from './core/bootNotice.js';
 
 // The run starts from `?config=<file>` when the address names one, and from this browser's saved tuning
 // otherwise. Awaited here, before anything is built, so every value the scene reads is the config's — the
 // loader covers the page while the file is on its way.
-await bootConfig();
+const boot = await bootConfig();
+
+// The card set is part of those settings, so it is read here too — before the shrine screen, the hand on the
+// HUD or the deck exists, and after the file has landed. Whatever the settings got wrong is logged (inside
+// loadShelf) and said on screen once, so a card that was skipped is not a mystery later.
+loadShelf(CFG.cards);
+const cardProblems = shelfProblems();
+if (cardProblems.length) {
+  const line = `cards: ${cardProblems.length} problem${cardProblems.length === 1 ? '' : 's'} — ${cardProblems[0].where} ${cardProblems[0].why}`;
+  showBootNote(boot?.note ? `${boot.note} · ${line}` : line, 'warn');
+}
 
 const stage = createStage(document.getElementById('app'));
 const lights = createLights(stage.scene);
@@ -313,7 +324,9 @@ function shrineNow() {
 function openShrine() {
   const altar = shrineNow();
   if (!altar) return false;
-  shrineMenu.open(lastDeck);
+  // The deck as it was built, or — on the first visit of a run — the one the settings start this run with
+  // (CFG.cards.start, authored in the file or the panel's export). Either way the screen opens on a deck.
+  shrineMenu.open(lastDeck ?? startDeck());
   suspend();
   return true;
 }

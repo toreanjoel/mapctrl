@@ -9,7 +9,7 @@
 // the hand is full and waiting to be cut down — that decision is the deck's, so it is offered here rather than
 // as a click on the card itself.
 
-import { SUITS } from '../cards/pool.js';
+import { SUITS } from '../cards/shelf.js';
 
 export function createCardView({ onDiscard = null, onClose = null } = {}) {
   const root = document.createElement('div');

@@ -1,5 +1,9 @@
 // Every tunable and every locked color for the test scene, taken from SPEC.md.
 
+// The card set ships as data (cards/pool.js) and lives here, in the settings, so it is in every export: the
+// four bodies, the pool a deck is drawn from, the suits they belong to, and the deck a run starts with.
+import { DEFAULT_BASES, DEFAULT_POOL, DEFAULT_START, DEFAULT_SUITS } from './cards/pool.js';
+
 // One literal behind both the palette and the live value, so the outline colour has one source.
 const OUTLINE_COLOR = '#12141A';
 
@@ -559,7 +563,22 @@ export const CFG = {
   // brings one card up until the hand is full, and then drawing stops until a card has been put back under
   // the deck. `seed` is the shuffle's: the same seed is the same deck, so a check can play one without a
   // browser. `deckSize` is how many cards a deck is built from — the shrine screen insists on exactly that.
-  cards: { handSize: 3, drawSeconds: 30, deckSize: 20, seed: 7 },
+  //
+  // `suits`, `bases`, `pool` and `start` are the card set itself, authored here rather than in code: a base
+  // card is `{ id, name, suit, text, stats: { hp, atk, speed, def, armor, stam } }`, a pool card is
+  // `{ id, name, suit, text, mods: { hp, atk, spd, def, armor, stam } }` (`spd` in percent points, the rest in
+  // the base's units), and `start` is `{ base, cards: [ids] }` — the deck the shrine opens on. cards/shelf.js
+  // reads it through cards/authoring.js at boot, logs whatever is wrong with it, and plays what is valid.
+  cards: {
+    handSize: 3,
+    drawSeconds: 30,
+    deckSize: 20,
+    seed: 7,
+    suits: DEFAULT_SUITS,
+    bases: DEFAULT_BASES,
+    pool: DEFAULT_POOL,
+    start: DEFAULT_START,
+  },
 
   // The shrine the deck is built at (world/hub/altar.js): the summit's own robed figure, grown to eleven
   // metres, standing in the open field at the bottom right of the summit and facing the middle. `scale` is

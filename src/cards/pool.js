@@ -1,5 +1,7 @@
-// The card shelf: the four base cards a body can be built on, and the thirty basic cards the deck is drawn
-// from. Nothing here runs a game — cards/deck.js shuffles and draws the pile, cards/stats.js adds a hand up,
+// The code's own card shelf: the four base cards a body can be built on, the thirty basic cards a deck is
+// drawn from, and the deck a run starts with, all as plain data. What actually plays is the shelf cards/shelf.js
+// reads out of the run's settings (CFG.cards), which is this same data until a file says otherwise — so this
+// file is the fallback and the seed for an export, never the thing the fight reads. Nothing here runs a game — cards/deck.js shuffles and draws the pile, cards/stats.js adds a hand up,
 // game/battle.js decides when a card comes out. This file is data, so the pool can be edited (or replaced by
 // one loaded from a file) without touching anything that plays.
 //
@@ -14,7 +16,7 @@
 
 export const CARD_ATK_UNITS = 10;
 
-export const SUITS = {
+export const DEFAULT_SUITS = {
   blade: { name: 'Blade', colour: '#c25a48' },
   ward: { name: 'Ward', colour: '#4f7fa8' },
   step: { name: 'Step', colour: '#7fa05a' },
@@ -23,7 +25,7 @@ export const SUITS = {
 
 // What a body is before any card is played. `speed` is a multiplier on the vagrant's own paces, so 1 is the
 // pace the moves and the model were made at.
-export const BASE_CARDS = [
+export const DEFAULT_BASES = [
   {
     id: 'vagrant',
     name: 'The Vagrant',
@@ -56,7 +58,7 @@ export const BASE_CARDS = [
 
 // Thirty, and no two alike. Kept in one block so the shape of the pool is readable at a glance: a couple of
 // plain-plus cards to anchor it, then the trades — plate for pace, edge for blood, speed for armour.
-export const POOL = [
+export const DEFAULT_POOL = [
   { id: 'ironbark', name: 'Ironbark Plate', suit: 'ward', text: 'Bark boiled hard and strapped on.', mods: { hp: 14, spd: -3 } },
   { id: 'giledge', name: 'Gilded Edge', suit: 'blade', text: 'A blade that costs more than the hand.', mods: { atk: 3, hp: -6 } },
   { id: 'swiftboots', name: 'Swift Boots', suit: 'step', text: 'Light, and thin as paper.', mods: { spd: 8, def: -1 } },
@@ -89,19 +91,10 @@ export const POOL = [
   { id: 'lastrite', name: 'Last Rite', suit: 'ash', text: 'Said over you, not by you.', mods: { hp: 10, atk: 2, armor: -4 } },
 ];
 
-const byId = new Map([...POOL, ...BASE_CARDS].map((card) => [card.id, card]));
-
-// A card by id, or null. Copies are handed out, so a card that is modified in play cannot rewrite the shelf.
-export function cardById(id) {
-  const card = byId.get(id);
-  return card ? { ...card, mods: { ...(card.mods ?? {}) } } : null;
-}
-
-export function baseCards() {
-  return BASE_CARDS.map((card) => cardById(card.id));
-}
-
-// The pool as the shrine screen shows it: copies, in shelf order.
-export function poolCards() {
-  return POOL.map((card) => cardById(card.id));
-}
+// The deck a run starts with, if the settings file names none: twenty of the pool, in shelf order, on the
+// base card every body was balanced against. The shrine screen opens on it, so a first visit is not an empty
+// screen, and `?config=` can replace it with a deck the settings author picked.
+export const DEFAULT_START = {
+  base: 'vagrant',
+  cards: DEFAULT_POOL.slice(0, 20).map((card) => card.id),
+};

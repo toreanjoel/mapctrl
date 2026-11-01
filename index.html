@@ -245,6 +245,7 @@
     font-size: 11px;
   }
   #panel .note.status { color: #9aa6ad; min-height: 15px; }
+  #panel .note.status.bad { color: #d08a6a; }
   /* A heading inside a group, for a group that holds two things side by side. */
   #panel .note.head {
     margin: 14px 0 2px;
@@ -807,8 +808,113 @@ import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+// src/cards/pool.js
+// The code's own card shelf: the four base cards a body can be built on, the thirty basic cards a deck is
+// drawn from, and the deck a run starts with, all as plain data. What actually plays is the shelf cards/shelf.js
+// reads out of the run's settings (CFG.cards), which is this same data until a file says otherwise — so this
+// file is the fallback and the seed for an export, never the thing the fight reads. Nothing here runs a game — cards/deck.js shuffles and draws the pile, cards/stats.js adds a hand up,
+// game/battle.js decides when a card comes out. This file is data, so the pool can be edited (or replaced by
+// one loaded from a file) without touching anything that plays.
+//
+// A card's `mods` are added to the base card's line, so every card carries at least one minus: the deck is a
+// shape you choose, not a ladder you climb. `spd` is in percent points (5 is five per cent faster over the
+// ground); `hp`, `atk`, `def` and `armor` are in the units of the base's own line, where `atk` 10 is the
+// damage the moves were authored at and `def` is taken off every blow that lands.
+//
+// `suit` is the card's colour and its family on the shrine screen. `text` is what the player reads.
+// The VFX hooks (`onDraw`, `onTick`, `onDiscard`, `vfx`) are named and left empty on purpose: active cards
+// are meant to do things to the body, and that is where they will say what.
+
+const CARD_ATK_UNITS = 10;
+
+const DEFAULT_SUITS = {
+  blade: { name: 'Blade', colour: '#c25a48' },
+  ward: { name: 'Ward', colour: '#4f7fa8' },
+  step: { name: 'Step', colour: '#7fa05a' },
+  ash: { name: 'Ash', colour: '#8a6fa8' },
+};
+
+// What a body is before any card is played. `speed` is a multiplier on the vagrant's own paces, so 1 is the
+// pace the moves and the model were made at.
+const DEFAULT_BASES = [
+  {
+    id: 'vagrant',
+    name: 'The Vagrant',
+    suit: 'blade',
+    text: 'Even in all four. Nothing to lean on, nothing to lose.',
+    stats: { hp: 80, atk: 10, speed: 1, def: 0, armor: 0, stam: 100 },
+  },
+  {
+    id: 'warden',
+    name: 'The Warden',
+    suit: 'ward',
+    text: 'Holds the door. Slow off the mark, hard to put down.',
+    stats: { hp: 108, atk: 8, speed: 0.92, def: 2, armor: 18, stam: 130 },
+  },
+  {
+    id: 'binder',
+    name: 'The Binder',
+    suit: 'ash',
+    text: 'Bleeds for reach. Every cut of theirs is a little further in.',
+    stats: { hp: 68, atk: 14, speed: 1.02, def: 0, armor: 4, stam: 88 },
+  },
+  {
+    id: 'reaver',
+    name: 'The Reaver',
+    suit: 'step',
+    text: 'First there, first to swing. Nothing spare anywhere else.',
+    stats: { hp: 74, atk: 11, speed: 1.12, def: 0, armor: 0, stam: 110 },
+  },
+];
+
+// Thirty, and no two alike. Kept in one block so the shape of the pool is readable at a glance: a couple of
+// plain-plus cards to anchor it, then the trades — plate for pace, edge for blood, speed for armour.
+const DEFAULT_POOL = [
+  { id: 'ironbark', name: 'Ironbark Plate', suit: 'ward', text: 'Bark boiled hard and strapped on.', mods: { hp: 14, spd: -3 } },
+  { id: 'giledge', name: 'Gilded Edge', suit: 'blade', text: 'A blade that costs more than the hand.', mods: { atk: 3, hp: -6 } },
+  { id: 'swiftboots', name: 'Swift Boots', suit: 'step', text: 'Light, and thin as paper.', mods: { spd: 8, def: -1 } },
+  { id: 'graveward', name: 'Grave Ward', suit: 'ash', text: 'A name cut in the plate of it.', mods: { armor: 10, atk: -2 } },
+  { id: 'longsinew', name: 'Long Sinew', suit: 'step', text: 'Stretched for the reach, and paid for.', mods: { atk: 2, spd: 3, hp: -8 } },
+  { id: 'ashbulwark', name: 'Ash Bulwark', suit: 'ward', text: 'Slab of the old wall, still smoking.', mods: { armor: 16, spd: -5 } },
+  { id: 'bleedingcut', name: 'Bleeding Cut', suit: 'blade', text: 'You open yourself to open them.', mods: { atk: 4, hp: -10 } },
+  { id: 'pilgrims', name: "Pilgrim's Rest", suit: 'ward', text: 'Sit, eat, and go on slower than you came.', mods: { hp: 12, armor: 6, atk: -3 } },
+  { id: 'hollowbones', name: 'Hollow Bones', suit: 'step', text: 'Almost nothing carrying itself.', mods: { spd: 10, hp: -12, stam: -20 } },
+  { id: 'thickskin', name: 'Thick Skin', suit: 'ward', text: 'Hide cured over a fire, and it weighs what hide weighs.', mods: { def: 2, hp: 8, spd: -3 } },
+  { id: 'whetstone', name: 'Whetstone', suit: 'blade', text: 'Sit still a while and put an edge on it. It is worth the sitting.', mods: { atk: 2, spd: -2 } },
+  { id: 'heavygrip', name: 'Heavy Grip', suit: 'blade', text: 'Both hands on it, then.', mods: { atk: 3, spd: -4 } },
+  { id: 'runnersheart', name: "Runner's Heart", suit: 'step', text: 'Beats through the plate it forgot to wear.', mods: { spd: 6, armor: -3 } },
+  { id: 'cairnmail', name: 'Cairn Mail', suit: 'ward', text: 'Every stone a name. It is very heavy.', mods: { armor: 18, hp: -10 } },
+  { id: 'secondwind', name: 'Second Wind', suit: 'ash', text: 'Breath comes back. The guard does not.', mods: { hp: 20, def: -2, stam: 30 } },
+  { id: 'frayedcharm', name: 'Frayed Charm', suit: 'ash', text: 'Something someone tied, once.', mods: { atk: 1, def: 1, spd: -4 } },
+  { id: 'rustedspite', name: 'Rusted Spite', suit: 'blade', text: 'It still cuts. It takes some of you.', mods: { atk: 5, hp: -14 } },
+  { id: 'bramblecloak', name: 'Bramble Cloak', suit: 'ward', text: 'Thorn over thorn over the arm.', mods: { armor: 12, atk: -4 } },
+  { id: 'stonefists', name: 'Stone Fists', suit: 'blade', text: 'Set your feet, and pay for it.', mods: { def: 2, atk: 2, spd: -10, stam: 20 } },
+  { id: 'emberstride', name: 'Ember Stride', suit: 'step', text: 'Burns off the harness as you go.', mods: { spd: 7, armor: -6 } },
+  { id: 'vowsilence', name: 'Vow of Silence', suit: 'ash', text: 'Nothing to say and nothing to cut.', mods: { def: 3, atk: -2 } },
+  { id: 'splitknuckle', name: 'Split Knuckle', suit: 'blade', text: 'Hit them back with it.', mods: { atk: 3, def: -1 } },
+  { id: 'lanternward', name: 'Lantern Ward', suit: 'ward', text: 'A light kept for the walking home.', mods: { armor: 9, hp: 4, spd: -2 } },
+  { id: 'raggednerve', name: 'Ragged Nerve', suit: 'step', text: 'Twitchy, and no thicker than that.', mods: { spd: 5, hp: -3 } },
+  { id: 'ossuary', name: 'Ossuary', suit: 'ward', text: 'You carry what is left of the last one.', mods: { hp: 22, spd: -6 } },
+  { id: 'tallowgrip', name: 'Tallow Grip', suit: 'ash', text: 'Wax over the fingers.', mods: { atk: 1, armor: 4, spd: -2 } },
+  { id: 'thornbite', name: 'Thornbite', suit: 'blade', text: 'The thorn goes in with it.', mods: { atk: 3, armor: 3, hp: -12 } },
+  { id: 'quietstep', name: 'Quiet Step', suit: 'step', text: 'Nothing to hear but the ground.', mods: { spd: 5, def: 1, hp: -8 } },
+  { id: 'bulwarkoath', name: 'Bulwark Oath', suit: 'ward', text: 'Sworn over a shield you cannot lift high.', mods: { armor: 8, def: 2, atk: -3 } },
+  { id: 'lastrite', name: 'Last Rite', suit: 'ash', text: 'Said over you, not by you.', mods: { hp: 10, atk: 2, armor: -4 } },
+];
+
+// The deck a run starts with, if the settings file names none: twenty of the pool, in shelf order, on the
+// base card every body was balanced against. The shrine screen opens on it, so a first visit is not an empty
+// screen, and `?config=` can replace it with a deck the settings author picked.
+const DEFAULT_START = {
+  base: 'vagrant',
+  cards: DEFAULT_POOL.slice(0, 20).map((card) => card.id),
+};
+
 // src/config.js
 // Every tunable and every locked color for the test scene, taken from SPEC.md.
+
+// The card set ships as data (cards/pool.js) and lives here, in the settings, so it is in every export: the
+// four bodies, the pool a deck is drawn from, the suits they belong to, and the deck a run starts with.
 
 // One literal behind both the palette and the live value, so the outline colour has one source.
 const OUTLINE_COLOR = '#12141A';
@@ -1369,7 +1475,22 @@ const CFG = {
   // brings one card up until the hand is full, and then drawing stops until a card has been put back under
   // the deck. `seed` is the shuffle's: the same seed is the same deck, so a check can play one without a
   // browser. `deckSize` is how many cards a deck is built from — the shrine screen insists on exactly that.
-  cards: { handSize: 3, drawSeconds: 30, deckSize: 20, seed: 7 },
+  //
+  // `suits`, `bases`, `pool` and `start` are the card set itself, authored here rather than in code: a base
+  // card is `{ id, name, suit, text, stats: { hp, atk, speed, def, armor, stam } }`, a pool card is
+  // `{ id, name, suit, text, mods: { hp, atk, spd, def, armor, stam } }` (`spd` in percent points, the rest in
+  // the base's units), and `start` is `{ base, cards: [ids] }` — the deck the shrine opens on. cards/shelf.js
+  // reads it through cards/authoring.js at boot, logs whatever is wrong with it, and plays what is valid.
+  cards: {
+    handSize: 3,
+    drawSeconds: 30,
+    deckSize: 20,
+    seed: 7,
+    suits: DEFAULT_SUITS,
+    bases: DEFAULT_BASES,
+    pool: DEFAULT_POOL,
+    start: DEFAULT_START,
+  },
 
   // The shrine the deck is built at (world/hub/altar.js): the summit's own robed figure, grown to eleven
   // metres, standing in the open field at the bottom right of the summit and facing the middle. `scale` is
@@ -22444,6 +22565,435 @@ function createClipSlotsLab({ panel }) {
   onClipReport(draw);
 }
 
+// src/cards/authoring.js
+// Authoring: what a card set written into the settings is allowed to be, checked before a run starts.
+//
+// The shelf is data now (CFG.cards, carried in the exported settings file), and anything a person types into
+// a JSON file is going to be wrong somewhere: an id that names no card, a stat called `armour`, a base with no
+// health. So nothing downstream ever reads the file directly — cards/shelf.js runs it through here first, and
+// what comes out is a shelf the rest of the game can trust: ids unique across bases and pool, every mod a
+// number on a stat the game actually reads, every base with six stats inside their floors, and a starting deck
+// that only names cards that exist.
+//
+// Nothing is thrown away silently. Every entry that was dropped, clamped or filled in leaves a `problem`
+// behind, and the shelf logs it once (console) — the run carries on with what is valid, because a card set is
+// something to experiment with, and one typo must not stop the room from opening.
+
+// The code's own shelf: the fallback for anything the settings do not say, and the seed of an export.
+
+// The stats a base card is written in (cards/stats.js reads exactly these) and the mods a pool card may add.
+const BASE_STATS = ['hp', 'atk', 'speed', 'def', 'armor', 'stam'];
+const MOD_STATS = ['hp', 'atk', 'spd', 'def', 'armor', 'stam'];
+
+// Below these a base cannot be played: a body with no health, no cut, no pace, or a guard that breaks on its
+// first block. The same floors cards/stats.js clamps the totals to.
+const FLOOR = { hp: 1, atk: 1, speed: 0.2, def: 0, armor: 0, stam: 25 };
+
+// How many decimals each stat is kept to, so a file written with 10.329999 does not read back that way.
+const ROUND = { hp: 0, atk: 2, speed: 4, def: 2, armor: 0, stam: 0 };
+const round = (key, value) => Math.round(value * 10 ** ROUND[key]) / 10 ** ROUND[key];
+
+const textOf = (value, fallback = '') => (typeof value === 'string' ? value.trim() : fallback);
+const idOf = (value) => {
+  const id = textOf(value).toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : '';
+};
+const numberOr = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+// One line for the console, the panel and a check: "start deck emberfang is not in the pool".
+function problemText(problem) {
+  return `${problem.where} ${problem.why}`;
+}
+
+// The raw `cards` block of the settings in, a shelf out. `problems` is every entry that was skipped, clamped
+// or filled in, in the order they were read.
+function readShelf(raw = {}) {
+  const problems = [];
+  const skip = (where, why) => problems.push({ level: 'skip', where, why });
+  const fix = (where, why) => problems.push({ level: 'fix', where, why });
+  const block = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+
+  // ---- the suits ---------------------------------------------------------------------------------
+  const suits = {};
+  for (const [key, suit] of Object.entries(DEFAULT_SUITS)) suits[key] = { ...suit };
+  const rawSuits = block.suits;
+  if (rawSuits !== undefined && (!rawSuits || typeof rawSuits !== 'object' || Array.isArray(rawSuits))) {
+    fix('suits', 'is not a table of suits, the code\'s four are used');
+  } else if (rawSuits) {
+    for (const [key, value] of Object.entries(rawSuits)) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        skip(`suit ${key}`, 'is not an object with a name and a colour');
+        continue;
+      }
+      const name = textOf(value.name, suits[key]?.name ?? key);
+      const colour = textOf(value.colour);
+      if (!colour) fix(`suit ${key}`, `has no colour, took ${suits[key]?.colour ?? DEFAULT_SUITS.ash.colour}`);
+      suits[key] = { name, colour: colour || suits[key]?.colour || DEFAULT_SUITS.ash.colour };
+    }
+  }
+  const suitOf = (id, value) => {
+    const suit = textOf(value);
+    if (suits[suit]) return suit;
+    fix(`card ${id}`, `suit ${suit || '(none)'} is not a suit, took ash`);
+    return 'ash';
+  };
+
+  // ---- the base cards ----------------------------------------------------------------------------
+  const bases = [];
+  const baseIds = new Set();
+  let rawBases = block.bases;
+  if (rawBases !== undefined && !Array.isArray(rawBases)) {
+    fix('bases', 'is not a list, the code\'s four are used');
+    rawBases = undefined;
+  }
+  const baseList = rawBases ?? DEFAULT_BASES;
+  const fallbackStats = DEFAULT_BASES[0].stats;
+  baseList.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      skip(`base #${index + 1}`, 'is not a card');
+      return;
+    }
+    const id = idOf(entry.id);
+    if (!id) {
+      skip(`base #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
+      return;
+    }
+    if (baseIds.has(id)) {
+      skip(`base ${id}`, 'the id is used twice');
+      return;
+    }
+    const source = entry.stats && typeof entry.stats === 'object' && !Array.isArray(entry.stats) ? entry.stats : null;
+    if (!source) fix(`base ${id}`, `has no stats, the ${DEFAULT_BASES[0].id}'s are used`);
+    const stats = {};
+    for (const key of BASE_STATS) {
+      const given = numberOr(source?.[key]);
+      if (given === null) {
+        if (source) fix(`base ${id}`, `${key} is missing, took ${fallbackStats[key]}`);
+        stats[key] = fallbackStats[key];
+        continue;
+      }
+      const held = Math.max(FLOOR[key], given);
+      if (held !== given) fix(`base ${id}`, `${key} ${given} is under the floor, held at ${FLOOR[key]}`);
+      stats[key] = round(key, held);
+    }
+    for (const key of Object.keys(source ?? {})) {
+      if (!BASE_STATS.includes(key)) fix(`base ${id}`, `dropped stat ${key} (the stats are ${BASE_STATS.join(', ')})`);
+    }
+    baseIds.add(id);
+    bases.push({
+      id,
+      name: textOf(entry.name, id),
+      suit: suitOf(id, entry.suit),
+      text: textOf(entry.text),
+      stats,
+    });
+  });
+  if (!bases.length) {
+    fix('bases', 'none of them could be read, the code\'s four are used');
+    for (const base of DEFAULT_BASES) bases.push({ ...base, stats: { ...base.stats } });
+    for (const base of bases) baseIds.add(base.id);
+  }
+
+  // ---- the pool ----------------------------------------------------------------------------------
+  const pool = [];
+  const poolIds = new Set();
+  let rawPool = block.pool;
+  if (rawPool !== undefined && !Array.isArray(rawPool)) {
+    fix('pool', 'is not a list, the code\'s thirty are used');
+    rawPool = undefined;
+  }
+  (rawPool ?? DEFAULT_POOL).forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      skip(`card #${index + 1}`, 'is not a card');
+      return;
+    }
+    const id = idOf(entry.id);
+    if (!id) {
+      skip(`card #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
+      return;
+    }
+    if (poolIds.has(id) || baseIds.has(id)) {
+      skip(`card ${id}`, baseIds.has(id) ? 'is also a base card, the pool one is dropped' : 'the id is used twice');
+      return;
+    }
+    const source = entry.mods && typeof entry.mods === 'object' && !Array.isArray(entry.mods) ? entry.mods : null;
+    if (!source) fix(`card ${id}`, 'has no mods, so it changes nothing yet');
+    const mods = {};
+    for (const [key, value] of Object.entries(source ?? {})) {
+      if (!MOD_STATS.includes(key)) {
+        fix(`card ${id}`, `dropped mod ${key} (the mods are ${MOD_STATS.join(', ')})`);
+        continue;
+      }
+      const given = numberOr(value);
+      if (given === null) {
+        fix(`card ${id}`, `mod ${key} is not a number, dropped`);
+        continue;
+      }
+      if (given) mods[key] = round(key, given);
+    }
+    // Anything else on the entry rides along untouched: that is where a card's hooks live (`onDraw`, `vfx`
+    // and the like), which the VFX and particle systems will read, and an unknown one costs nothing.
+    const extra = {};
+    for (const [key, value] of Object.entries(entry)) {
+      if (['id', 'name', 'suit', 'text', 'mods'].includes(key)) continue;
+      extra[key] = value;
+    }
+    poolIds.add(id);
+    pool.push({
+      id,
+      name: textOf(entry.name, id),
+      suit: suitOf(id, entry.suit),
+      text: textOf(entry.text),
+      mods,
+      ...extra,
+    });
+  });
+
+  // ---- the deck a run starts with ----------------------------------------------------------------
+  const deckSize = Math.max(1, Math.round(numberOr(block.deckSize) ?? 20));
+  const rawStart = block.start && typeof block.start === 'object' && !Array.isArray(block.start) ? block.start : null;
+  const cards = [];
+  if (rawStart && Array.isArray(rawStart.cards)) {
+    for (const value of rawStart.cards) {
+      const id = idOf(value);
+      if (!id) {
+        skip('start deck', `"${value}" is not an id`);
+        continue;
+      }
+      if (!poolIds.has(id)) {
+        skip(`start deck ${id}`, baseIds.has(id) ? 'is a base card, not one of the pool' : 'is not in the pool');
+        continue;
+      }
+      if (cards.includes(id)) {
+        fix(`start deck ${id}`, 'is in it twice, the second is dropped');
+        continue;
+      }
+      if (cards.length >= deckSize) {
+        fix(`start deck ${id}`, `is past the ${deckSize} cards a deck holds, dropped`);
+        continue;
+      }
+      cards.push(id);
+    }
+  } else {
+    if (rawStart) fix('start deck', 'has no cards list');
+    for (const card of pool.slice(0, deckSize)) cards.push(card.id);
+  }
+  const wantedBase = idOf(rawStart?.base);
+  const base = baseIds.has(wantedBase) ? wantedBase : bases[0].id;
+  if (rawStart?.base !== undefined && !baseIds.has(wantedBase)) {
+    fix('start deck', `base "${rawStart.base}" is not a base card, took ${base}`);
+  }
+
+  return { suits, bases, pool, start: { base, cards }, deckSize, problems };
+}
+
+// src/cards/shelf.js
+// The shelf the run plays from: the card set the settings name, read once at boot (after the config file or
+// the browser's store has landed) and handed out as copies from then on.
+//
+// Everything that shows or plays a card reads it from here — the shrine screen, the hand on the HUD, the deck
+// game/battle.js arms — so a card set authored in `mapctrl-settings.json` (or in any `?config=` file) is what
+// the run is built from, and a change to it is a change to the game, not a code edit. Before the settings are
+// read the exports below are the code's own shelf (cards/pool.js), so a tool that never boots a run still
+// sees the shipped cards.
+
+// Live, so a reader that imported them sees a reloaded shelf. `baseCards()` and the like copy what they hand
+// out, but the lists themselves are the shelf's own: do not push to them.
+let SUITS = DEFAULT_SUITS;
+let BASE_CARDS = DEFAULT_BASES;
+let POOL = DEFAULT_POOL;
+let START = DEFAULT_START;
+
+let problems = [];
+let loaded = null;
+let byId = index(DEFAULT_POOL, DEFAULT_BASES);
+
+function index(pool, bases) {
+  return new Map([...pool, ...bases].map((card) => [card.id, card]));
+}
+
+// Reads a `cards` block (CFG.cards by default) into the shelf. Returns what was read and what was wrong with
+// it; the problems are logged once, here, so a typo in a settings file says so in the console and the room
+// still opens. Safe to call again: the last read wins.
+function loadShelf(raw = CFG.cards, { log = true } = {}) {
+  const shelf = readShelf(raw);
+  SUITS = shelf.suits;
+  BASE_CARDS = shelf.bases;
+  POOL = shelf.pool;
+  START = shelf.start;
+  problems = shelf.problems;
+  byId = index(shelf.pool, shelf.bases);
+  loaded = { bases: shelf.bases.length, pool: shelf.pool.length, start: shelf.start.cards.length, problems: problems.length };
+  if (log && problems.length && typeof console !== 'undefined') {
+    console.warn(`[cards] ${problems.length} problem${problems.length === 1 ? '' : 's'} in the card set — playing what is valid`);
+    for (const problem of problems) console.warn(`[cards] ${problemText(problem)}`);
+  }
+  return shelf;
+}
+
+// What loadShelf made of the last read: null until it has been called.
+function shelfLoaded() {
+  return loaded;
+}
+
+// Every entry of the settings' card set that was skipped, clamped or filled in, in reading order.
+function shelfProblems() {
+  return problems.map((problem) => ({ ...problem }));
+}
+
+// A card by id, or null. Copies are handed out, so a card that is modified in play cannot rewrite the shelf.
+function cardById(id) {
+  const card = byId.get(id);
+  return card ? { ...card, mods: { ...(card.mods ?? {}) }, stats: card.stats ? { ...card.stats } : undefined } : null;
+}
+
+function baseCards() {
+  return BASE_CARDS.map((card) => cardById(card.id));
+}
+
+// The pool as the shrine screen shows it: copies, in shelf order.
+function poolCards() {
+  return POOL.map((card) => cardById(card.id));
+}
+
+// The deck a run starts with, shaped for the shrine screen's `open(prefill)`: the base card itself and the
+// ids of the cards picked under it. A card the shelf no longer has is left out, so a settings file that
+// renamed a card starts on the ones it still has.
+function startDeck() {
+  return {
+    base: cardById(START.base),
+    cardIds: START.cards.filter((id) => byId.has(id)),
+  };
+}
+
+// src/cards/labels.js
+// How a card's mods are written down, in one place: the shrine screen and the hand both print them, and a
+// stat that was called one thing on one screen and another on the other would be a bug you only notice by
+// reading. `spd` is percent points on the base's paces and the rest are the base's own units, so the two read
+// differently — `+14 HP` against `+5% SPD`.
+
+const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM', stam: 'STAM' };
+
+// [{ name, shown, good }] in the order the card lists them.
+function modLines(mods) {
+  return Object.entries(mods ?? {}).map(([key, value]) => ({
+    name: STAT_NAMES[key] ?? key.toUpperCase(),
+    shown: `${Number(value) > 0 ? '+' : ''}${value}${key === 'spd' ? '%' : ''}`,
+    good: Number(value) >= 0,
+  }));
+}
+
+// The five stats in the order the base card prints them, and the name each is carried under in the three lines
+// cards/stats.js keeps apart: a card's `spd` lands on the body's `speed`.
+const STAT_ROWS = [
+  { key: 'hp', name: 'HP' },
+  { key: 'atk', name: 'ATK' },
+  { key: 'speed', name: 'SPD', percent: true },
+  { key: 'def', name: 'DEF' },
+  { key: 'armor', name: 'ARM' },
+  { key: 'stam', name: 'STAM' },
+];
+
+const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor', stam: 'stam' };
+
+// A stat as the base card writes it: `speed` is a multiplier, and reads as a percentage of the paces.
+function statText(key, value) {
+  const number = Number(value);
+  if (KEY_OF[key] === 'speed') return `${Math.round(number * 100)}%`;
+  return `${Math.round(number * 10) / 10}`;
+}
+
+function signed(value, key) {
+  const number = Number(value);
+  const rounded = Math.round(number * 10) / 10;
+  return `${rounded > 0 ? '+' : ''}${rounded}${key === 'spd' ? '%' : ''}`;
+}
+
+// The base card as it stands: each stat as the body has it now, with what the hand has done to the base's own
+// line beside it. `delta` is null when the hand has not moved that stat, so the face can leave it off.
+function appliedLines(line) {
+  if (!line?.total || !line?.from) return [];
+  return STAT_ROWS.map((row) => {
+    const total = Number(line.total[row.key]);
+    const from = Number(line.from[row.key]) || 1;
+    const delta = row.percent ? (total / from - 1) * 100 : total - from;
+    return {
+      name: row.name,
+      shown: statText(row.key, total),
+      delta: Math.abs(delta) < 0.05 ? null : Math.round(delta * 10) / 10,
+      good: delta >= 0,
+    };
+  });
+}
+
+// A card's own mods, with where the body's line lands after it is counted — "HP +12 → 100". With no line (the
+// shrine screen, where the cards are being picked rather than held) there is nothing to land on and `after` is
+// left empty.
+function modRows(mods, line = null) {
+  return Object.entries(mods ?? {}).map(([key, value]) => {
+    const stat = KEY_OF[key] ?? key;
+    return {
+      name: STAT_NAMES[key] ?? key.toUpperCase(),
+      shown: signed(value, key),
+      good: Number(value) >= 0,
+      after: line?.total ? statText(stat, line.total[stat]) : '',
+    };
+  });
+}
+
+// The whole line in one sentence, for the foot of a card that is held up: what the body is while the hand is
+// in it. This is the number the fight reads — the pools, the pace and the damage behind every cut.
+function appliedSummary(stats) {
+  if (!stats) return '';
+  return STAT_ROWS.map((row) => `${row.name} ${statText(row.key, stats[row.key])}`).join(' · ');
+}
+
+// src/ui/cardShelf.js
+// The panel's card-shelf group: what the run's settings actually say a card is, read back after the shelf has
+// been loaded (cards/shelf.js), with the entries that had to be skipped or clamped listed underneath.
+//
+// Read-only on purpose. Cards are authored in the settings file (`mapctrl-settings.json`, or whatever
+// `?config=` names) and come back through export, so editing them by hand in the panel would be a second
+// place to keep a card set; the panel's job is to show what was read and what was wrong with it. Reload after
+// changing the file — the shelf is read once, at boot.
+
+// One base card as a row: its name, then every stat it is played with.
+function baseRow(base) {
+  const stat = (key) => {
+    const value = Number(base.stats?.[key] ?? 0);
+    return key === 'speed' ? `${Math.round(value * 100)}%` : `${Math.round(value * 10) / 10}`;
+  };
+  return `${base.name} · ${STAT_ROWS.map((row) => `${stat(row.key)} ${row.name}`).join(' · ')}`;
+}
+
+// Everything the group prints, as text, so a check can read it without a browser.
+function cardShelfLines() {
+  const start = START;
+  const lines = [
+    `${BASE_CARDS.length} bodies · ${POOL.length} cards · ${Object.keys(SUITS).length} suits`,
+    ...BASE_CARDS.map(baseRow),
+    `start deck · ${start.base} · ${start.cards.length} cards`,
+  ];
+  const problems = shelfProblems();
+  for (const problem of problems.slice(0, 6)) lines.push(`${problem.level === 'skip' ? 'skipped' : 'fixed'} · ${problem.where} ${problem.why}`);
+  if (problems.length > 6) lines.push(`… and ${problems.length - 6} more in the console`);
+  return lines;
+}
+
+function createCardShelfLab({ panel }) {
+  const group = panel.group('Cards · shelf', { top: true });
+  for (const line of cardShelfLines()) {
+    const flagged = line.startsWith('skipped') || line.startsWith('fixed') || line.startsWith('…');
+    group.add(note(line, flagged ? 'status bad' : 'status'));
+  }
+  group.add(note(shelfProblems().length ? 'Played with what is valid — the rest is in the console.' : 'The card set reads clean.', 'status'));
+  group.add(heading('where a card is written'));
+  group.add(note('CFG.cards in the run\'s settings file: `bases` are the bodies (stats hp, atk, speed, def, armor, stam), `pool` the cards a deck is drawn from (mods hp, atk, spd — percent points — def, armor, stam), `start` the deck the shrine opens on. Export from Presets writes the whole set out; anything unreadable is listed above and logged, and the rest still plays.'));
+}
+
 // src/ui/lab.js
 // The tuning lab: Room, Camera, Aim, Movement, Shooting, every move, Combat feel, Dummies, Time and
 // Presets, then the whole look table below them.
@@ -22891,6 +23441,8 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
     feelLab = createFeelLab({ panel, players, notify: () => {} });
     // The clip slots last, so they sit under the Feel groups they belong to and fill in once the rig lands.
     createClipSlotsLab({ panel });
+    // What the run's settings say a card is, read back after boot: the shelf every screen draws from.
+    createCardShelfLab({ panel });
     time.onChange((paused) => {
       feelStatus.textContent = paused ? 'Paused · . steps one tick' : 'Running';
     });
@@ -24359,197 +24911,6 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   };
 }
 
-// src/cards/pool.js
-// The card shelf: the four base cards a body can be built on, and the thirty basic cards the deck is drawn
-// from. Nothing here runs a game — cards/deck.js shuffles and draws the pile, cards/stats.js adds a hand up,
-// game/battle.js decides when a card comes out. This file is data, so the pool can be edited (or replaced by
-// one loaded from a file) without touching anything that plays.
-//
-// A card's `mods` are added to the base card's line, so every card carries at least one minus: the deck is a
-// shape you choose, not a ladder you climb. `spd` is in percent points (5 is five per cent faster over the
-// ground); `hp`, `atk`, `def` and `armor` are in the units of the base's own line, where `atk` 10 is the
-// damage the moves were authored at and `def` is taken off every blow that lands.
-//
-// `suit` is the card's colour and its family on the shrine screen. `text` is what the player reads.
-// The VFX hooks (`onDraw`, `onTick`, `onDiscard`, `vfx`) are named and left empty on purpose: active cards
-// are meant to do things to the body, and that is where they will say what.
-
-const CARD_ATK_UNITS = 10;
-
-const SUITS = {
-  blade: { name: 'Blade', colour: '#c25a48' },
-  ward: { name: 'Ward', colour: '#4f7fa8' },
-  step: { name: 'Step', colour: '#7fa05a' },
-  ash: { name: 'Ash', colour: '#8a6fa8' },
-};
-
-// What a body is before any card is played. `speed` is a multiplier on the vagrant's own paces, so 1 is the
-// pace the moves and the model were made at.
-const BASE_CARDS = [
-  {
-    id: 'vagrant',
-    name: 'The Vagrant',
-    suit: 'blade',
-    text: 'Even in all four. Nothing to lean on, nothing to lose.',
-    stats: { hp: 80, atk: 10, speed: 1, def: 0, armor: 0, stam: 100 },
-  },
-  {
-    id: 'warden',
-    name: 'The Warden',
-    suit: 'ward',
-    text: 'Holds the door. Slow off the mark, hard to put down.',
-    stats: { hp: 108, atk: 8, speed: 0.92, def: 2, armor: 18, stam: 130 },
-  },
-  {
-    id: 'binder',
-    name: 'The Binder',
-    suit: 'ash',
-    text: 'Bleeds for reach. Every cut of theirs is a little further in.',
-    stats: { hp: 68, atk: 14, speed: 1.02, def: 0, armor: 4, stam: 88 },
-  },
-  {
-    id: 'reaver',
-    name: 'The Reaver',
-    suit: 'step',
-    text: 'First there, first to swing. Nothing spare anywhere else.',
-    stats: { hp: 74, atk: 11, speed: 1.12, def: 0, armor: 0, stam: 110 },
-  },
-];
-
-// Thirty, and no two alike. Kept in one block so the shape of the pool is readable at a glance: a couple of
-// plain-plus cards to anchor it, then the trades — plate for pace, edge for blood, speed for armour.
-const POOL = [
-  { id: 'ironbark', name: 'Ironbark Plate', suit: 'ward', text: 'Bark boiled hard and strapped on.', mods: { hp: 14, spd: -3 } },
-  { id: 'giledge', name: 'Gilded Edge', suit: 'blade', text: 'A blade that costs more than the hand.', mods: { atk: 3, hp: -6 } },
-  { id: 'swiftboots', name: 'Swift Boots', suit: 'step', text: 'Light, and thin as paper.', mods: { spd: 8, def: -1 } },
-  { id: 'graveward', name: 'Grave Ward', suit: 'ash', text: 'A name cut in the plate of it.', mods: { armor: 10, atk: -2 } },
-  { id: 'longsinew', name: 'Long Sinew', suit: 'step', text: 'Stretched for the reach, and paid for.', mods: { atk: 2, spd: 3, hp: -8 } },
-  { id: 'ashbulwark', name: 'Ash Bulwark', suit: 'ward', text: 'Slab of the old wall, still smoking.', mods: { armor: 16, spd: -5 } },
-  { id: 'bleedingcut', name: 'Bleeding Cut', suit: 'blade', text: 'You open yourself to open them.', mods: { atk: 4, hp: -10 } },
-  { id: 'pilgrims', name: "Pilgrim's Rest", suit: 'ward', text: 'Sit, eat, and go on slower than you came.', mods: { hp: 12, armor: 6, atk: -3 } },
-  { id: 'hollowbones', name: 'Hollow Bones', suit: 'step', text: 'Almost nothing carrying itself.', mods: { spd: 10, hp: -12, stam: -20 } },
-  { id: 'thickskin', name: 'Thick Skin', suit: 'ward', text: 'Hide cured over a fire, and it weighs what hide weighs.', mods: { def: 2, hp: 8, spd: -3 } },
-  { id: 'whetstone', name: 'Whetstone', suit: 'blade', text: 'Sit still a while and put an edge on it. It is worth the sitting.', mods: { atk: 2, spd: -2 } },
-  { id: 'heavygrip', name: 'Heavy Grip', suit: 'blade', text: 'Both hands on it, then.', mods: { atk: 3, spd: -4 } },
-  { id: 'runnersheart', name: "Runner's Heart", suit: 'step', text: 'Beats through the plate it forgot to wear.', mods: { spd: 6, armor: -3 } },
-  { id: 'cairnmail', name: 'Cairn Mail', suit: 'ward', text: 'Every stone a name. It is very heavy.', mods: { armor: 18, hp: -10 } },
-  { id: 'secondwind', name: 'Second Wind', suit: 'ash', text: 'Breath comes back. The guard does not.', mods: { hp: 20, def: -2, stam: 30 } },
-  { id: 'frayedcharm', name: 'Frayed Charm', suit: 'ash', text: 'Something someone tied, once.', mods: { atk: 1, def: 1, spd: -4 } },
-  { id: 'rustedspite', name: 'Rusted Spite', suit: 'blade', text: 'It still cuts. It takes some of you.', mods: { atk: 5, hp: -14 } },
-  { id: 'bramblecloak', name: 'Bramble Cloak', suit: 'ward', text: 'Thorn over thorn over the arm.', mods: { armor: 12, atk: -4 } },
-  { id: 'stonefists', name: 'Stone Fists', suit: 'blade', text: 'Set your feet, and pay for it.', mods: { def: 2, atk: 2, spd: -10, stam: 20 } },
-  { id: 'emberstride', name: 'Ember Stride', suit: 'step', text: 'Burns off the harness as you go.', mods: { spd: 7, armor: -6 } },
-  { id: 'vowsilence', name: 'Vow of Silence', suit: 'ash', text: 'Nothing to say and nothing to cut.', mods: { def: 3, atk: -2 } },
-  { id: 'splitknuckle', name: 'Split Knuckle', suit: 'blade', text: 'Hit them back with it.', mods: { atk: 3, def: -1 } },
-  { id: 'lanternward', name: 'Lantern Ward', suit: 'ward', text: 'A light kept for the walking home.', mods: { armor: 9, hp: 4, spd: -2 } },
-  { id: 'raggednerve', name: 'Ragged Nerve', suit: 'step', text: 'Twitchy, and no thicker than that.', mods: { spd: 5, hp: -3 } },
-  { id: 'ossuary', name: 'Ossuary', suit: 'ward', text: 'You carry what is left of the last one.', mods: { hp: 22, spd: -6 } },
-  { id: 'tallowgrip', name: 'Tallow Grip', suit: 'ash', text: 'Wax over the fingers.', mods: { atk: 1, armor: 4, spd: -2 } },
-  { id: 'thornbite', name: 'Thornbite', suit: 'blade', text: 'The thorn goes in with it.', mods: { atk: 3, armor: 3, hp: -12 } },
-  { id: 'quietstep', name: 'Quiet Step', suit: 'step', text: 'Nothing to hear but the ground.', mods: { spd: 5, def: 1, hp: -8 } },
-  { id: 'bulwarkoath', name: 'Bulwark Oath', suit: 'ward', text: 'Sworn over a shield you cannot lift high.', mods: { armor: 8, def: 2, atk: -3 } },
-  { id: 'lastrite', name: 'Last Rite', suit: 'ash', text: 'Said over you, not by you.', mods: { hp: 10, atk: 2, armor: -4 } },
-];
-
-const byId = new Map([...POOL, ...BASE_CARDS].map((card) => [card.id, card]));
-
-// A card by id, or null. Copies are handed out, so a card that is modified in play cannot rewrite the shelf.
-function cardById(id) {
-  const card = byId.get(id);
-  return card ? { ...card, mods: { ...(card.mods ?? {}) } } : null;
-}
-
-function baseCards() {
-  return BASE_CARDS.map((card) => cardById(card.id));
-}
-
-// The pool as the shrine screen shows it: copies, in shelf order.
-function poolCards() {
-  return POOL.map((card) => cardById(card.id));
-}
-
-// src/cards/labels.js
-// How a card's mods are written down, in one place: the shrine screen and the hand both print them, and a
-// stat that was called one thing on one screen and another on the other would be a bug you only notice by
-// reading. `spd` is percent points on the base's paces and the rest are the base's own units, so the two read
-// differently — `+14 HP` against `+5% SPD`.
-
-const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM', stam: 'STAM' };
-
-// [{ name, shown, good }] in the order the card lists them.
-function modLines(mods) {
-  return Object.entries(mods ?? {}).map(([key, value]) => ({
-    name: STAT_NAMES[key] ?? key.toUpperCase(),
-    shown: `${Number(value) > 0 ? '+' : ''}${value}${key === 'spd' ? '%' : ''}`,
-    good: Number(value) >= 0,
-  }));
-}
-
-// The five stats in the order the base card prints them, and the name each is carried under in the three lines
-// cards/stats.js keeps apart: a card's `spd` lands on the body's `speed`.
-const STAT_ROWS = [
-  { key: 'hp', name: 'HP' },
-  { key: 'atk', name: 'ATK' },
-  { key: 'speed', name: 'SPD', percent: true },
-  { key: 'def', name: 'DEF' },
-  { key: 'armor', name: 'ARM' },
-  { key: 'stam', name: 'STAM' },
-];
-
-const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor', stam: 'stam' };
-
-// A stat as the base card writes it: `speed` is a multiplier, and reads as a percentage of the paces.
-function statText(key, value) {
-  const number = Number(value);
-  if (KEY_OF[key] === 'speed') return `${Math.round(number * 100)}%`;
-  return `${Math.round(number * 10) / 10}`;
-}
-
-function signed(value, key) {
-  const number = Number(value);
-  const rounded = Math.round(number * 10) / 10;
-  return `${rounded > 0 ? '+' : ''}${rounded}${key === 'spd' ? '%' : ''}`;
-}
-
-// The base card as it stands: each stat as the body has it now, with what the hand has done to the base's own
-// line beside it. `delta` is null when the hand has not moved that stat, so the face can leave it off.
-function appliedLines(line) {
-  if (!line?.total || !line?.from) return [];
-  return STAT_ROWS.map((row) => {
-    const total = Number(line.total[row.key]);
-    const from = Number(line.from[row.key]) || 1;
-    const delta = row.percent ? (total / from - 1) * 100 : total - from;
-    return {
-      name: row.name,
-      shown: statText(row.key, total),
-      delta: Math.abs(delta) < 0.05 ? null : Math.round(delta * 10) / 10,
-      good: delta >= 0,
-    };
-  });
-}
-
-// A card's own mods, with where the body's line lands after it is counted — "HP +12 → 100". With no line (the
-// shrine screen, where the cards are being picked rather than held) there is nothing to land on and `after` is
-// left empty.
-function modRows(mods, line = null) {
-  return Object.entries(mods ?? {}).map(([key, value]) => {
-    const stat = KEY_OF[key] ?? key;
-    return {
-      name: STAT_NAMES[key] ?? key.toUpperCase(),
-      shown: signed(value, key),
-      good: Number(value) >= 0,
-      after: line?.total ? statText(stat, line.total[stat]) : '',
-    };
-  });
-}
-
-// The whole line in one sentence, for the foot of a card that is held up: what the body is while the hand is
-// in it. This is the number the fight reads — the pools, the pace and the damage behind every cut.
-function appliedSummary(stats) {
-  if (!stats) return '';
-  return STAT_ROWS.map((row) => `${row.name} ${statText(row.key, stats[row.key])}`).join(' · ');
-}
-
 // src/ui/shrineMenu.js
 // The shrine screen: choose what the body is, then choose the twenty cards it carries in.
 //
@@ -24563,9 +24924,11 @@ function appliedSummary(stats) {
 // the 3D behind the scrim is the shrine itself (world/hub/altar.js), framed by the station camera.
 
 function createShrineMenu({ onBegin = null, onClose = null } = {}) {
-  const deckSize = () => Math.max(1, Math.round(Number(CFG.cards?.deckSize ?? 20)));
   const bases = baseCards();
   const pool = poolCards();
+  // A deck is `deckSize` cards out of the pool the settings carry. A pool authored smaller than that cannot
+  // fill one, so the screen asks for as many as there are rather than never closing.
+  const deckSize = () => Math.min(Math.max(1, Math.round(Number(CFG.cards?.deckSize ?? 20))), Math.max(1, pool.length));
 
   const root = document.createElement('div');
   root.id = 'shrine';
@@ -25267,7 +25630,17 @@ function createNameplates() {
 // The run starts from `?config=<file>` when the address names one, and from this browser's saved tuning
 // otherwise. Awaited here, before anything is built, so every value the scene reads is the config's — the
 // loader covers the page while the file is on its way.
-await bootConfig();
+const boot = await bootConfig();
+
+// The card set is part of those settings, so it is read here too — before the shrine screen, the hand on the
+// HUD or the deck exists, and after the file has landed. Whatever the settings got wrong is logged (inside
+// loadShelf) and said on screen once, so a card that was skipped is not a mystery later.
+loadShelf(CFG.cards);
+const cardProblems = shelfProblems();
+if (cardProblems.length) {
+  const line = `cards: ${cardProblems.length} problem${cardProblems.length === 1 ? '' : 's'} — ${cardProblems[0].where} ${cardProblems[0].why}`;
+  showBootNote(boot?.note ? `${boot.note} · ${line}` : line, 'warn');
+}
 
 const stage = createStage(document.getElementById('app'));
 const lights = createLights(stage.scene);
@@ -25524,7 +25897,9 @@ function shrineNow() {
 function openShrine() {
   const altar = shrineNow();
   if (!altar) return false;
-  shrineMenu.open(lastDeck);
+  // The deck as it was built, or — on the first visit of a run — the one the settings start this run with
+  // (CFG.cards.start, authored in the file or the panel's export). Either way the screen opens on a deck.
+  shrineMenu.open(lastDeck ?? startDeck());
   suspend();
   return true;
 }

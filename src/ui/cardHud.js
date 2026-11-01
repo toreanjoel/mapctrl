@@ -13,7 +13,7 @@
 // only things touched every frame. Nothing here knows what a card does; it reads game/battle.js and nothing
 // else.
 
-import { SUITS } from '../cards/pool.js';
+import { SUITS } from '../cards/shelf.js';
 import { modRows, appliedLines, appliedSummary } from '../cards/labels.js';
 import { createCardView } from './cardView.js';
 

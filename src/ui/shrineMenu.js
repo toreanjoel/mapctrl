@@ -10,15 +10,17 @@
 // the 3D behind the scrim is the shrine itself (world/hub/altar.js), framed by the station camera.
 
 import { CFG } from '../config.js';
-import { baseCards, poolCards, SUITS } from '../cards/pool.js';
+import { baseCards, poolCards, SUITS } from '../cards/shelf.js';
 import { modLines } from '../cards/labels.js';
 import { deriveStats } from '../cards/stats.js';
 import { STAT_ROWS, statText } from '../cards/labels.js';
 
 export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
-  const deckSize = () => Math.max(1, Math.round(Number(CFG.cards?.deckSize ?? 20)));
   const bases = baseCards();
   const pool = poolCards();
+  // A deck is `deckSize` cards out of the pool the settings carry. A pool authored smaller than that cannot
+  // fill one, so the screen asks for as many as there are rather than never closing.
+  const deckSize = () => Math.min(Math.max(1, Math.round(Number(CFG.cards?.deckSize ?? 20))), Math.max(1, pool.length));
 
   const root = document.createElement('div');
   root.id = 'shrine';
