@@ -7,12 +7,27 @@ import { createFlash } from '../vfx/flash.js';
 import { createBodyTime } from '../core/bodyTime.js';
 import { createReaction } from './react.js';
 
-export function createDummies(scene) {
+export function createDummies(scene, { groundAt = null } = {}) {
   const config = CFG.dummies;
   const list = [];
   const colliders = [];
   let lastHit = null;
   let clock = 0;
+
+  // A dummy's spot is set by hand (CFG.dummies.spots, or the panel's Scene · dummies group). The body, the
+  // point combat tests against and the ring other bodies keep out of are one spot: moving it moves all three,
+  // so the panel can drag it without the summit being rebuilt.
+  const height = (x, z) => {
+    const y = groundAt ? Number(groundAt(x, z)) : 0;
+    return Number.isFinite(y) ? y : 0;
+  };
+
+  function place(dummy, x, z) {
+    dummy.position.set(x, height(x, z), z);
+    dummy.group.position.copy(dummy.position);
+    dummy.collider.x = x;
+    dummy.collider.z = z;
+  }
 
   for (const spot of config.spots) {
     const body = buildDummy({ armored: spot.armored });
@@ -22,6 +37,8 @@ export function createDummies(scene) {
     const flash = createFlash(body.group);
     const dummy = {
       position: new THREE.Vector3(spot.x, 0, spot.z),
+      // The same object the collision set holds, so a move is seen without the set being rebuilt.
+      collider: { x: spot.x, z: spot.z, r: config.radius },
       radius: config.radius,
       height: config.height,
       armored: spot.armored,
@@ -68,7 +85,8 @@ export function createDummies(scene) {
     };
 
     list.push(dummy);
-    colliders.push({ x: spot.x, z: spot.z, r: config.radius });
+    colliders.push(dummy.collider);
+    place(dummy, spot.x, spot.z);
   }
 
   // Leans away from the hit, ringing down over about half a second.
@@ -98,6 +116,15 @@ export function createDummies(scene) {
     list,
     colliders,
     update,
+    // A hand-set spot: `move(1, -12, 8)` puts the second dummy there, ring and ground included.
+    move(index, x, z) {
+      const dummy = list[index];
+      const nx = Number(x);
+      const nz = Number(z);
+      if (!dummy || !Number.isFinite(nx) || !Number.isFinite(nz)) return null;
+      place(dummy, nx, nz);
+      return dummy;
+    },
     reset() {
       for (const dummy of list) dummy.reset();
       lastHit = null;

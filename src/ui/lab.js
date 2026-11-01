@@ -10,6 +10,7 @@ import { leafRampFrom } from '../world/hub/plantColours.js';
 import { createFeelLab } from './feelLab.js';
 import { createClipSlotsLab } from './clipSlots.js';
 import { createCardShelfLab } from './cardShelf.js';
+import { createPlacementLab } from './placement.js';
 
 // Every look control, in panel order: the group, the label, the CFG path and the widget. Bounds are
 // not written here on purpose — lookField reads them from LOOK_RANGES by the same path, so there is
@@ -409,10 +410,9 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     slider({ label: 'Dust opacity', path: 'vfx.dust.opacity', min: 0.05, max: 1, step: 0.01, decimals: 2 }),
   );
 
-  panel.group('Dummies').add(
-    button({ label: 'Reset dummies', tone: 'wide', onClick: () => dummies.reset() }),
-    note('Damage per hit and per second read bottom-left.'),
-  );
+  // Where the shrine and the dummies stand: the pieces of the world that are placed by hand. The shrine's
+  // group is a piece of the hub and rebuilds the summit when it moves; a dummy moves at once.
+  createPlacementLab({ panel, dummies });
 
   panel.group('Time').add(
     segmented({

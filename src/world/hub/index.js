@@ -30,7 +30,7 @@ import { createAltar } from './altar.js';
 // Imported by their declared names: the build flattens every module into one scope, so an alias would only
 // exist in the source. `createTree`, `createBush` and the leaves are the lab's own functions.
 import { createTreeMaterials } from './lab/tree.js';
-import { rockSpots } from './placement.js';
+import { rockSpots, spotSignature } from './placement.js';
 import { createPlants } from './plants.js';
 import { structureSignature, paintSignature } from './plantColours.js';
 import { syncHubWind, hubGustMod } from './windlink.js';
@@ -48,6 +48,7 @@ export function createHub({ scene = null } = {}) {
   // Two signatures: a change to the plant or turf colours repaints those (tens of milliseconds); a change
   // to anything else rebuilds the whole hub, once the slider settles.
   let structureNow = structureSignature();
+  let spotsNow = spotSignature();
   let paintNow = paintSignature();
   let changedAt = 0;
   let repaintAt = 0;
@@ -259,9 +260,13 @@ export function createHub({ scene = null } = {}) {
       if (built?.flowers) built.flowers.group.visible = Boolean(CFG.hub?.flowers?.enabled);
       const now = performance.now();
       const structure = structureSignature();
+      // The shrine and the dummies are placed by hand, and their spots are not part of CFG.hub: a move of
+      // either is a rebuild too, for the ground that is levelled under them.
+      const spots = spotSignature();
       const paint = paintSignature();
-      if (structure !== structureNow) {
+      if (structure !== structureNow || spots !== spotsNow) {
         structureNow = structure;
+        spotsNow = spots;
         paintNow = paint;
         changedAt = now;
       } else if (paint !== paintNow) {

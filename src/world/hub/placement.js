@@ -150,6 +150,19 @@ export function rockSpots() {
   return spots;
 }
 
+// The spots that are set by hand rather than generated: the deck's shrine and the training dummies. Their
+// numbers are the settings file's, so a drag in the panel (ui/placement.js) changes the world and not just a
+// widget — the hub rebuilds on this signature (hub/index.js), because the ground is levelled under a piece and
+// the plants keep clear of it, and a shrine that moved without its level footing would stand in a dip.
+export function spotSignature() {
+  const altar = altarSpot();
+  const dummies = (CFG.dummies?.spots ?? []).map((d) => [Number(d.x), Number(d.z)]);
+  return JSON.stringify({
+    altar: [altar.x, altar.z, altar.yaw, altar.scale, altar.clearance, altar.enabled],
+    dummies,
+  });
+}
+
 // The bare patches the blade layer leaves: a disc under every trunk, bush, boulder, marker and stone piece,
 // sized to the piece.
 export function hubClearings() {

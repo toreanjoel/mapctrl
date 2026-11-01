@@ -96,7 +96,9 @@ rooms.onSelect((mode, ready) => {
 setTimeout(unveil, 20000);
 const grass = createGrassField(stage.scene);
 
-const dummies = createDummies(stage.scene);
+// The dummies stand where the settings put them, on the summit's own ground once it is up (before that the
+// floor is flat, which is where their spots are). The panel moves them without a rebuild (ui/placement.js).
+const dummies = createDummies(stage.scene, { groundAt: (x, z) => rooms.hub?.groundAt(x, z) ?? 0 });
 // Worlds is built below: it stands the portal in the arch. The hero reads its obstacles through
 // this binding, so before it is set the room's dummies answer, exactly as they always have. The Creeps
 // stand on the summit's ground through it too, and on the flat floor before.
