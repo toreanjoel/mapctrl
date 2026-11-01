@@ -520,10 +520,14 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     const guard = stats.block ?? {};
     const breathless = Boolean(pool()?.broken);
     state.staminaBroken = breathless;
-    const up = Boolean(input.held.block) && !runner.def && stun <= 0 && !breathless;
+    const down = Boolean(input.held.block) && !runner.def;
+    const up = down && stun <= 0 && !breathless;
     const rate = up ? 1 / Math.max(1, Number(guard.raise ?? 4)) : -1 / Math.max(1, Number(guard.lower ?? 6));
     state.guard = runner.def || breathless ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
-    state.guardTicks = up ? state.guardTicks + ticks : 0;
+    // The deflect window counts from the key, not from the blade being free to come up (combat/deflect.js): an
+    // emptied pool or a stagger holds the guard down, and the moment it lifts again is not a fresh raise — only
+    // letting go and pressing again is. Without this the recovery from a break hands out a turn nobody asked for.
+    state.guardTicks = down ? state.guardTicks + ticks : 0;
     state.blocking = up && state.guardTicks >= Number(guard.holdFrom ?? 3);
   }
 
