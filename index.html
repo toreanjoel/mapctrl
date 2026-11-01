@@ -1538,13 +1538,15 @@ const CFG = {
       tipFill: 0.12,
       lifeMs: 190,
       maxMs: 700,
+      // The longest arc one swipe may show (metres, measured back from the blade). The clips are compressed,
+      // so without it a single cut lays a band clear across the room and reads as a wall, not a stroke.
+      maxLength: 2.6,
       opacity: 1,
       edgeLift: 0.12,
       dropIn: 0.27,
       // Each band sits this far above the one behind it, so the three never share a depth and the edges do not
       // shimmer against each other (millimetres; the bands are near-horizontal).
       bandLift: 0.006,
-      arcs: true,
       // A wisp of the ground smoke every `every` seconds, just inside the smear, tinted `share` of the way to the
       // ramp's smoke colour. Sparse on purpose: a cut, not a fire.
       smoke: { enabled: true, every: 0.09, share: 0.35, size: 0.55, speed: 0.6, inset: 0.3 },
@@ -1552,7 +1554,7 @@ const CFG = {
       // The ramp: 'blend' keeps every band on the body's blended colour, 'layer' gives the deep band the heaviest
       // card's own hex. `stackBoost` raises the chroma as the hand fills, `hueShift` leans the edge warm and the
       // deep cool, and `fadeSeconds` is how long a change of hand takes to reach the bands.
-      colours: { mode: 'blend', deepFrom: 'accent', maxChroma: 0.22, stackBoost: 0.12, hueShift: 12, fadeSeconds: 0.15 },
+      colours: { mode: 'blend', deepFrom: 'blend', maxChroma: 0.22, stackBoost: 0.12, hueShift: 12, fadeSeconds: 0.15 },
     },
     dust: {
       enabled: true,
@@ -1569,7 +1571,10 @@ const CFG = {
       startBurst: 3,
       startSize: 1.5,
       every: 0.05,
-      streak: { life: 0.14, width: 0.26, length: 1.2, color: '#E8DCC4', opacity: 0.28 },
+      // A roll leaves the ground smoke behind it: `smokeShove` is the strength of the one push at the start, over
+      // `rollRadius` metres, against `stir.roll` times a footstep's grip on the field.
+      smokeShove: 3,
+      rollRadius: 1.3,
     },
     // The aura a body wears for the heaviest card it carries (vfx/aura.js, shapes in vfx/auraShapes.js). The
     // shape is the card's; the colour is always the body's own blend, so `scale` and `opacity` are the only
@@ -2213,6 +2218,8 @@ const CFG = {
       enemy: 1.6,
       // A cut blows the smoke out of its arc.
       slash: 1,
+      // A roll shoves the smoke off the spot it left, harder than a walk parts it.
+      roll: 2.2,
     },
   },
 
@@ -22839,20 +22846,48 @@ function createGroundForce({ grass, dust, groundAt = () => 0 }) {
 }
 
 // src/vfx/dashTrail.js
-// Roll dust: a burst behind the hero as the roll starts, then puffs and streaks along the path. The smoke and the
-// streak take the body's own colour (`look`, vfx/look.js) so a roll reads as part of the build: ember smoke for
-// a fire body, cold mist for an ice one.
+// Roll smoke: the ground smoke the room already lies under, shoved out of the way of a body going through it.
+//
+// A roll used to draw two things of its own — a flat bright disc and an additive streak — and a streak laid on the
+// floor in a pale colour reads as a lamp turned on, not as smoke. There is already a smoke system in the room
+// (render/smokeStir.js, drawn by the atmosphere pass): this file hands the roll to it. It stamps the same field a
+// footstep does, harder and in a ring, so the smoke leaves the spot the body rolled from and closes in behind it,
+// and it leaves nothing of its own on screen. `stirImpact` is the radial push the fight already uses on a cut.
+//
+// The only thing still drawn here is a few slow, dull puffs off the existing dust sprites, tinted most of the way to
+// the smoke's own grey so they read as the same smoke rather than as the build's light.
 
-function createDashTrail(dust, { look = null } = {}) {
+// The smoke's own grey. A tint pulled most of the way to it keeps a fire body's smoke warm without turning the
+// roll into a flare.
+const SMOKE_GREY = '#9a978f';
+
+function createDashTrail(dust, { look = null, smoke = null } = {}) {
   let dashing = false;
   let timer = 0;
   let last = { x: 0, y: 0, z: 0 };
 
   const core = () => look?.core ?? null;
-  const glow = () => look?.glow ?? core();
+  // Desaturated towards the smoke's grey: the colour of the build, as smoke, not as light.
+  const tint = () => (core() ? mixColour(core(), SMOKE_GREY, 0.62) : null);
 
   function emit(x, y, z, dirX, dirZ, size) {
-    dust.puff({ x, y, z, dirX, dirZ, size, color: core() });
+    dust.puff({ x, y, z, dirX, dirZ, size, color: tint() });
+  }
+
+  // What the roll does to the smoke lying on the floor: a ring pushed out from the feet, at `stir.roll` times the
+  // strength of a footstep.
+  function shove(x, z, strength) {
+    const scale = Math.max(0, Number(CFG.smoke?.stir?.roll ?? 2.2));
+    if (scale <= 0 || !smoke) return;
+    const field = typeof smoke === 'function' ? smoke() : smoke;
+    if (!field) return;
+    stirImpact(field, {
+      x,
+      z,
+      radius: Number(CFG.vfx.dust?.rollRadius ?? 1.3),
+      strength: strength * Number(CFG.vfx.dust?.size ?? 0.26),
+      scale,
+    });
   }
 
   return {
@@ -22873,6 +22908,9 @@ function createDashTrail(dust, { look = null } = {}) {
             cfg.size * cfg.startSize * (0.7 + Math.random() * 0.5),
           );
         }
+        // The feet leave the smoke behind in one shove at the start, then the motion itself keeps it parting
+        // (main.js stirs the field from where the body went, so a roll parts it harder than a walk).
+        shove(last.x, last.z, Number(cfg.smokeShove ?? 3));
         timer = 0;
       }
       dashing = active;
@@ -22894,7 +22932,6 @@ function createDashTrail(dust, { look = null } = {}) {
         dirZ,
         cfg.size * (0.8 + Math.random() * 0.4),
       );
-      dust.streak({ x: state.position.x, y: state.position.y, z: state.position.z, dirX, dirZ, color: glow() });
     },
   };
 }
@@ -22917,7 +22954,7 @@ function createDashTrail(dust, { look = null } = {}) {
 
 const RAMP_DEFAULTS = {
   mode: 'blend', // 'blend' | 'layer'
-  deepFrom: 'accent', // 'accent' (the heaviest card's own hex) | 'blend'
+  deepFrom: 'blend', // 'blend' (every band the merged colour) | 'accent' (the heaviest card's own hex)
   maxChroma: 0.22, // the most saturated the main band may be
   stackBoost: 0.12, // extra chroma per unit of stack weight above one
   hueShift: 12, // degrees the core leans warm and the deep leans cool
@@ -23279,8 +23316,8 @@ function ribbonPositions(ribbon) {
 // body that draws a card cuts in the new blend a 0.15 s fade later, with nothing rebuilt and no material re-made.
 // The geometry is vfx/slashSmear.js, which knows no colours at all.
 //
-// One instance per body. Three meshes live for the life of the body and are refilled; so do the two speed arcs and
-// the one point light. Nothing is allocated per frame or per swing.
+// One instance per body. Three meshes live for the life of the body and are refilled, and so does the one point
+// light. Nothing is allocated per frame or per swing.
 
 const SMEAR_BANDS = ['deep', 'main', 'core'];
 const MAX_VERTICES = 2048;
@@ -23316,19 +23353,6 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
     mesh.visible = false;
     scene.add(mesh);
     return { band, geometry, position, index, material, mesh };
-  });
-
-  const arcs = [0, 1].map(() => {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(512 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setDrawRange(0, 0);
-    const material = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: false, toneMapped: false });
-    const line = new THREE.Line(geometry, material);
-    line.frustumCulled = false;
-    line.renderOrder = 5;
-    line.visible = false;
-    scene.add(line);
-    return { geometry, material, line };
   });
 
   // One light, moved to the head while it sweeps and to the contact point when a cut lands. A cut brightens the
@@ -23415,6 +23439,9 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
       jumpOff: Math.max(0.1, Number(rule.tipJumpOff ?? 0.5)),
       // How long one swept point stays in the trail, and the longest a single cut's smear may live at all.
       life: Math.max(20, Number(rule.lifeMs ?? 190)),
+      // The longest arc a single swipe may show, in metres, measured back from the blade. Without it a compressed
+      // clip lays a band clear across the room and the cut reads as a wall instead of a stroke.
+      maxLength: Math.max(0.2, Number(rule.maxLength ?? 2.6)),
       // Whether this cut has had a trail to draw yet (a swing whose trail has drained is finished, one that has
       // not started yet is still waiting on the blade), and whether the blade has turned for home and the swipe
       // is closed to further reads.
@@ -23492,6 +23519,19 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
       }
     }
     while (samples.length && swing.t - samples[0].t > swing.life) samples.shift();
+    // Age alone is not enough: the clips are compressed, so in `life` milliseconds the tip can sweep most of the
+    // room. The band is cut back to `maxLength` of arc measured from the head, so what is drawn is a swipe at the
+    // blade rather than a wall across the floor, and the head is always the tip wherever the trail has been cut.
+    let swept = 0;
+    for (let i = samples.length - 1; i > 0; i -= 1) {
+      const a = samples[i].p;
+      const b = samples[i - 1].p;
+      swept += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      if (swept > swing.maxLength) {
+        samples.splice(0, i);
+        break;
+      }
+    }
     if (samples.length >= 2) {
       swing.drawn = resamplePath(samples.map((sample) => sample.p), swing.spacing);
       swing.drawnLength = pathLength(swing.drawn);
@@ -23553,26 +23593,8 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
     entry.mesh.visible = count > 0;
   }
 
-  function writeArcs(geo) {
-    arcs.forEach((arc, i) => {
-      const points = geo.arcs?.[i]?.points ?? [];
-      const array = arc.geometry.attributes.position.array;
-      const n = Math.min(points.length, array.length / 3);
-      for (let k = 0; k < n; k += 1) {
-        array[k * 3] = points[k][0];
-        array[k * 3 + 1] = points[k][1];
-        array[k * 3 + 2] = points[k][2];
-      }
-      arc.geometry.attributes.position.needsUpdate = true;
-      arc.geometry.setDrawRange(0, n);
-      arc.line.visible = n > 1 && rules().arcs !== false;
-      if (n > 1) arc.material.color.set(i === 0 ? ramp.deep : ramp.main);
-    });
-  }
-
   function hide() {
     for (const entry of banded) entry.mesh.visible = false;
-    for (const arc of arcs) arc.line.visible = false;
   }
 
   function update(dt) {
@@ -23686,7 +23708,6 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
     for (let i = 0; i < banded.length; i += 1) {
       writeBand(banded[i], geo.ribbons.filter((r) => r.band === banded[i].band), lift * i);
     }
-    writeArcs(geo);
 
     // The light rides the head only while the head is still moving.
     if (rule.light?.enabled !== false) {
@@ -26709,13 +26730,15 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
     slider({ label: 'Smear swing (ms)', path: 'vfx.smear.swingMs', min: 60, max: 400, step: 10, decimals: 0 }),
     slider({ label: 'Smear trail (share)', path: 'vfx.smear.trail', min: 0, max: 1.2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear life (ms)', path: 'vfx.smear.lifeMs', min: 40, max: 480, step: 10, decimals: 0 }),
+    // How much arc one swipe may show: the clips are compressed, so a long life alone lays a band across the room.
+    slider({ label: 'Smear reach (m)', path: 'vfx.smear.maxLength', min: 0.6, max: 8, step: 0.1, decimals: 1 }),
     slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear light', path: 'vfx.smear.light.head', min: 0, max: 4, step: 0.1, decimals: 1 }),
     slider({ label: 'Hit light', path: 'vfx.smear.light.hit', min: 0, max: 8, step: 0.1, decimals: 1 }),
     slider({ label: 'Smoke tint (share)', path: 'vfx.smear.smoke.share', min: 0, max: 1, step: 0.05, decimals: 2 }),
     // Where the ramp's colour comes from: the whole ramp on the blend, or the deep band on the loudest card.
     segmented({ label: 'Ramp from', path: 'vfx.smear.colours.mode', options: [{ label: 'blend', value: 'blend' }, { label: 'layer', value: 'layer' }] }),
-    segmented({ label: 'Deep band', path: 'vfx.smear.colours.deepFrom', options: [{ label: 'accent', value: 'accent' }, { label: 'blend', value: 'blend' }] }),
+    segmented({ label: 'Deep band', path: 'vfx.smear.colours.deepFrom', options: [{ label: 'blend', value: 'blend' }, { label: 'accent', value: 'accent' }] }),
     slider({ label: 'Ramp chroma (max)', path: 'vfx.smear.colours.maxChroma', min: 0, max: 0.35, step: 0.01, decimals: 2 }),
     slider({ label: 'Ramp stack boost', path: 'vfx.smear.colours.stackBoost', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Ramp hue shift', path: 'vfx.smear.colours.hueShift', min: 0, max: 40, step: 1, decimals: 0 }),
@@ -28299,7 +28322,7 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
     put.hidden = !next.canDiscard;
     put.textContent = `Put ${next.card.name} under the deck`;
     note.textContent = next.canDiscard
-      ? 'the hand is full. putting it back sends it to the bottom and starts the 30 s again'
+      ? 'putting it back sends it to the bottom of the deck and starts the wait again'
       : 'the fight is held while you read';
     root.style.setProperty('--tint', colour);
   }
@@ -28445,7 +28468,9 @@ function createCardHud({ battle, onDiscard = null } = {}) {
   const view = createCardView({
     onDiscard: (index) => {
       const deck = battle?.deck;
-      if (!deck?.needsDiscard()) return false;
+      // Any card that is not the body's own floor can go back under the deck at any time, not only when the hand
+      // is full: a card you do not want is a card you should not have to carry until the next one arrives.
+      if (!deck || index <= 0 || index >= deck.hand.length) return false;
       const card = deck.hand[index];
       onDiscard ? onDiscard(index) : battle.discard(index);
       // The hand behind the viewer is redrawn on the next frame; this only says it went.
@@ -28475,7 +28500,7 @@ function createCardHud({ battle, onDiscard = null } = {}) {
       view.open({
         card,
         index,
-        canDiscard: Boolean(deck?.needsDiscard()) && !card.base,
+        canDiscard: Boolean(deck && !card.base && index > 0),
         lines: linesOf(card, live),
         after: appliedSummary(battle?.stats),
         foot: card.base
@@ -28516,7 +28541,9 @@ function createCardHud({ battle, onDiscard = null } = {}) {
 
     const needs = deck.needsDiscard();
     hand.classList.toggle('cutting', needs);
-    hint.classList.toggle('on', needs);
+    // Any card but the body's own can go back, so the hint is up whenever there is one to put back — not only
+    // when the hand is full.
+    hint.classList.toggle('on', deck.hand.length > 1);
     backPip.textContent = String(deck.pile.length);
     pileUnder.textContent = deck.needsDiscard()
       ? 'full'
@@ -28967,7 +28994,7 @@ const players = CFG.players.map((entry, index) => {
     look,
     aura,
     smear,
-    trail: createDashTrail(dust, { look }),
+    trail: createDashTrail(dust, { look, smoke: () => smokeStir() }),
   };
 });
 

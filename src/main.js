@@ -309,7 +309,7 @@ const players = CFG.players.map((entry, index) => {
     look,
     aura,
     smear,
-    trail: createDashTrail(dust, { look }),
+    trail: createDashTrail(dust, { look, smoke: () => smokeStir() }),
   };
 });
 

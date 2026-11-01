@@ -417,13 +417,15 @@ export const CFG = {
       tipFill: 0.12,
       lifeMs: 190,
       maxMs: 700,
+      // The longest arc one swipe may show (metres, measured back from the blade). The clips are compressed,
+      // so without it a single cut lays a band clear across the room and reads as a wall, not a stroke.
+      maxLength: 2.6,
       opacity: 1,
       edgeLift: 0.12,
       dropIn: 0.27,
       // Each band sits this far above the one behind it, so the three never share a depth and the edges do not
       // shimmer against each other (millimetres; the bands are near-horizontal).
       bandLift: 0.006,
-      arcs: true,
       // A wisp of the ground smoke every `every` seconds, just inside the smear, tinted `share` of the way to the
       // ramp's smoke colour. Sparse on purpose: a cut, not a fire.
       smoke: { enabled: true, every: 0.09, share: 0.35, size: 0.55, speed: 0.6, inset: 0.3 },
@@ -431,7 +433,7 @@ export const CFG = {
       // The ramp: 'blend' keeps every band on the body's blended colour, 'layer' gives the deep band the heaviest
       // card's own hex. `stackBoost` raises the chroma as the hand fills, `hueShift` leans the edge warm and the
       // deep cool, and `fadeSeconds` is how long a change of hand takes to reach the bands.
-      colours: { mode: 'blend', deepFrom: 'accent', maxChroma: 0.22, stackBoost: 0.12, hueShift: 12, fadeSeconds: 0.15 },
+      colours: { mode: 'blend', deepFrom: 'blend', maxChroma: 0.22, stackBoost: 0.12, hueShift: 12, fadeSeconds: 0.15 },
     },
     dust: {
       enabled: true,
@@ -448,7 +450,10 @@ export const CFG = {
       startBurst: 3,
       startSize: 1.5,
       every: 0.05,
-      streak: { life: 0.14, width: 0.26, length: 1.2, color: '#E8DCC4', opacity: 0.28 },
+      // A roll leaves the ground smoke behind it: `smokeShove` is the strength of the one push at the start, over
+      // `rollRadius` metres, against `stir.roll` times a footstep's grip on the field.
+      smokeShove: 3,
+      rollRadius: 1.3,
     },
     // The aura a body wears for the heaviest card it carries (vfx/aura.js, shapes in vfx/auraShapes.js). The
     // shape is the card's; the colour is always the body's own blend, so `scale` and `opacity` are the only
@@ -1093,6 +1098,8 @@ export const CFG = {
       enemy: 1.6,
       // A cut blows the smoke out of its arc.
       slash: 1,
+      // A roll shoves the smoke off the spot it left, harder than a walk parts it.
+      roll: 2.2,
     },
   },
 

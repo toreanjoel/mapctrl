@@ -17,7 +17,7 @@ import { chromaOf, hexOf, labOf, mixColour, rgbOf, rgbOfLab } from '../cards/col
 
 export const RAMP_DEFAULTS = {
   mode: 'blend', // 'blend' | 'layer'
-  deepFrom: 'accent', // 'accent' (the heaviest card's own hex) | 'blend'
+  deepFrom: 'blend', // 'blend' (every band the merged colour) | 'accent' (the heaviest card's own hex)
   maxChroma: 0.22, // the most saturated the main band may be
   stackBoost: 0.12, // extra chroma per unit of stack weight above one
   hueShift: 12, // degrees the core leans warm and the deep leans cool

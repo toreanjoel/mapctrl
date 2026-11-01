@@ -82,7 +82,9 @@ export function createCardHud({ battle, onDiscard = null } = {}) {
   const view = createCardView({
     onDiscard: (index) => {
       const deck = battle?.deck;
-      if (!deck?.needsDiscard()) return false;
+      // Any card that is not the body's own floor can go back under the deck at any time, not only when the hand
+      // is full: a card you do not want is a card you should not have to carry until the next one arrives.
+      if (!deck || index <= 0 || index >= deck.hand.length) return false;
       const card = deck.hand[index];
       onDiscard ? onDiscard(index) : battle.discard(index);
       // The hand behind the viewer is redrawn on the next frame; this only says it went.
@@ -112,7 +114,7 @@ export function createCardHud({ battle, onDiscard = null } = {}) {
       view.open({
         card,
         index,
-        canDiscard: Boolean(deck?.needsDiscard()) && !card.base,
+        canDiscard: Boolean(deck && !card.base && index > 0),
         lines: linesOf(card, live),
         after: appliedSummary(battle?.stats),
         foot: card.base
@@ -153,7 +155,9 @@ export function createCardHud({ battle, onDiscard = null } = {}) {
 
     const needs = deck.needsDiscard();
     hand.classList.toggle('cutting', needs);
-    hint.classList.toggle('on', needs);
+    // Any card but the body's own can go back, so the hint is up whenever there is one to put back — not only
+    // when the hand is full.
+    hint.classList.toggle('on', deck.hand.length > 1);
     backPip.textContent = String(deck.pile.length);
     pileUnder.textContent = deck.needsDiscard()
       ? 'full'

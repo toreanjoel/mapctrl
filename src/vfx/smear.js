@@ -5,8 +5,8 @@
 // body that draws a card cuts in the new blend a 0.15 s fade later, with nothing rebuilt and no material re-made.
 // The geometry is vfx/slashSmear.js, which knows no colours at all.
 //
-// One instance per body. Three meshes live for the life of the body and are refilled; so do the two speed arcs and
-// the one point light. Nothing is allocated per frame or per swing.
+// One instance per body. Three meshes live for the life of the body and are refilled, and so does the one point
+// light. Nothing is allocated per frame or per swing.
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
@@ -48,19 +48,6 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
     mesh.visible = false;
     scene.add(mesh);
     return { band, geometry, position, index, material, mesh };
-  });
-
-  const arcs = [0, 1].map(() => {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(512 * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setDrawRange(0, 0);
-    const material = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: false, toneMapped: false });
-    const line = new THREE.Line(geometry, material);
-    line.frustumCulled = false;
-    line.renderOrder = 5;
-    line.visible = false;
-    scene.add(line);
-    return { geometry, material, line };
   });
 
   // One light, moved to the head while it sweeps and to the contact point when a cut lands. A cut brightens the
@@ -147,6 +134,9 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
       jumpOff: Math.max(0.1, Number(rule.tipJumpOff ?? 0.5)),
       // How long one swept point stays in the trail, and the longest a single cut's smear may live at all.
       life: Math.max(20, Number(rule.lifeMs ?? 190)),
+      // The longest arc a single swipe may show, in metres, measured back from the blade. Without it a compressed
+      // clip lays a band clear across the room and the cut reads as a wall instead of a stroke.
+      maxLength: Math.max(0.2, Number(rule.maxLength ?? 2.6)),
       // Whether this cut has had a trail to draw yet (a swing whose trail has drained is finished, one that has
       // not started yet is still waiting on the blade), and whether the blade has turned for home and the swipe
       // is closed to further reads.
@@ -224,6 +214,19 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
       }
     }
     while (samples.length && swing.t - samples[0].t > swing.life) samples.shift();
+    // Age alone is not enough: the clips are compressed, so in `life` milliseconds the tip can sweep most of the
+    // room. The band is cut back to `maxLength` of arc measured from the head, so what is drawn is a swipe at the
+    // blade rather than a wall across the floor, and the head is always the tip wherever the trail has been cut.
+    let swept = 0;
+    for (let i = samples.length - 1; i > 0; i -= 1) {
+      const a = samples[i].p;
+      const b = samples[i - 1].p;
+      swept += Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      if (swept > swing.maxLength) {
+        samples.splice(0, i);
+        break;
+      }
+    }
     if (samples.length >= 2) {
       swing.drawn = resamplePath(samples.map((sample) => sample.p), swing.spacing);
       swing.drawnLength = pathLength(swing.drawn);
@@ -285,26 +288,8 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
     entry.mesh.visible = count > 0;
   }
 
-  function writeArcs(geo) {
-    arcs.forEach((arc, i) => {
-      const points = geo.arcs?.[i]?.points ?? [];
-      const array = arc.geometry.attributes.position.array;
-      const n = Math.min(points.length, array.length / 3);
-      for (let k = 0; k < n; k += 1) {
-        array[k * 3] = points[k][0];
-        array[k * 3 + 1] = points[k][1];
-        array[k * 3 + 2] = points[k][2];
-      }
-      arc.geometry.attributes.position.needsUpdate = true;
-      arc.geometry.setDrawRange(0, n);
-      arc.line.visible = n > 1 && rules().arcs !== false;
-      if (n > 1) arc.material.color.set(i === 0 ? ramp.deep : ramp.main);
-    });
-  }
-
   function hide() {
     for (const entry of banded) entry.mesh.visible = false;
-    for (const arc of arcs) arc.line.visible = false;
   }
 
   function update(dt) {
@@ -418,7 +403,6 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
     for (let i = 0; i < banded.length; i += 1) {
       writeBand(banded[i], geo.ribbons.filter((r) => r.band === banded[i].band), lift * i);
     }
-    writeArcs(geo);
 
     // The light rides the head only while the head is still moving.
     if (rule.light?.enabled !== false) {

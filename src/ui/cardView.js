@@ -94,7 +94,7 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
     put.hidden = !next.canDiscard;
     put.textContent = `Put ${next.card.name} under the deck`;
     note.textContent = next.canDiscard
-      ? 'the hand is full. putting it back sends it to the bottom and starts the 30 s again'
+      ? 'putting it back sends it to the bottom of the deck and starts the wait again'
       : 'the fight is held while you read';
     root.style.setProperty('--tint', colour);
   }

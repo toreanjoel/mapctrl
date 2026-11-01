@@ -404,13 +404,15 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     slider({ label: 'Smear swing (ms)', path: 'vfx.smear.swingMs', min: 60, max: 400, step: 10, decimals: 0 }),
     slider({ label: 'Smear trail (share)', path: 'vfx.smear.trail', min: 0, max: 1.2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear life (ms)', path: 'vfx.smear.lifeMs', min: 40, max: 480, step: 10, decimals: 0 }),
+    // How much arc one swipe may show: the clips are compressed, so a long life alone lays a band across the room.
+    slider({ label: 'Smear reach (m)', path: 'vfx.smear.maxLength', min: 0.6, max: 8, step: 0.1, decimals: 1 }),
     slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear light', path: 'vfx.smear.light.head', min: 0, max: 4, step: 0.1, decimals: 1 }),
     slider({ label: 'Hit light', path: 'vfx.smear.light.hit', min: 0, max: 8, step: 0.1, decimals: 1 }),
     slider({ label: 'Smoke tint (share)', path: 'vfx.smear.smoke.share', min: 0, max: 1, step: 0.05, decimals: 2 }),
     // Where the ramp's colour comes from: the whole ramp on the blend, or the deep band on the loudest card.
     segmented({ label: 'Ramp from', path: 'vfx.smear.colours.mode', options: [{ label: 'blend', value: 'blend' }, { label: 'layer', value: 'layer' }] }),
-    segmented({ label: 'Deep band', path: 'vfx.smear.colours.deepFrom', options: [{ label: 'accent', value: 'accent' }, { label: 'blend', value: 'blend' }] }),
+    segmented({ label: 'Deep band', path: 'vfx.smear.colours.deepFrom', options: [{ label: 'blend', value: 'blend' }, { label: 'accent', value: 'accent' }] }),
     slider({ label: 'Ramp chroma (max)', path: 'vfx.smear.colours.maxChroma', min: 0, max: 0.35, step: 0.01, decimals: 2 }),
     slider({ label: 'Ramp stack boost', path: 'vfx.smear.colours.stackBoost', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Ramp hue shift', path: 'vfx.smear.colours.hueShift', min: 0, max: 40, step: 1, decimals: 0 }),
