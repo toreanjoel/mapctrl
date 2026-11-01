@@ -468,11 +468,14 @@ function bodyPlates() {
     plates.push({
       id: `creep-${i}`,
       kind: 'foe',
-      name: 'Creep',
+      // Its own line (game/enemyScale.js): a level or a type above the first is worth saying on the plate.
+      name: creep.line && creep.line.level > 1 ? `${creep.line.name} ${creep.line.level}` : (creep.line?.name ?? 'Creep'),
       position: creep.position,
       height: creep.height,
       health: creep.health,
-      maxHealth: Number(CFG.creep.health ?? 40),
+      maxHealth: creep.maxHealth,
+      armor: creep.armor,
+      maxArmor: creep.line?.armor ?? 0,
       alive: creep.alive,
     });
   }

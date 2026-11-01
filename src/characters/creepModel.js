@@ -120,9 +120,10 @@ export function loadCreep() {
   return creepLoading;
 }
 
-// One Creep's body from the loaded files: a holder standing on y 0 and facing +z at CFG.creep.scale, and
-// play(role) to change what it does. `onEnd(role)` is called when a one-shot clip finishes.
-export function mountCreep(asset, { onEnd } = {}) {
+// One Creep's body from the loaded files: a holder standing on y 0 and facing +z at `scale` (the enemy line's
+// own size, game/enemyScale.js — CFG.creep.scale before the line existed), and play(role) to change what it
+// does. `onEnd(role)` is called when a one-shot clip finishes.
+export function mountCreep(asset, { onEnd, scale: wanted = null } = {}) {
   const root = asset.clone(asset.template);
   const skinned = [];
   root.traverse((node) => {
@@ -135,7 +136,7 @@ export function mountCreep(asset, { onEnd } = {}) {
     if (node.isSkinnedMesh) skinned.push(node);
   });
 
-  const scale = Number(CFG.creep.scale ?? 1);
+  const scale = Number(wanted ?? CFG.enemies?.types?.creep?.scale ?? 1);
   const holder = new THREE.Group();
   holder.name = 'creep-model';
   holder.scale.setScalar(scale);

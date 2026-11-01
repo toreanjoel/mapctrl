@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 25;
+export const SETTINGS_VERSION = 26;
 const MIGRATIONS = [
   {
     version: 2,
@@ -105,6 +105,9 @@ const MIGRATIONS = [
   // react block). Both are the code's own from here, so a store saved with the old price and no react drops
   // them and takes the code's.
   { version: 25, reset: ['vagrant.stamina', 'vagrant.react'] },
+  // A spot now says what stands on it (a type from CFG.enemies and a level) and the body's worth moved out of
+  // the creep block into the enemy line, so a store saved with bare spots takes the code's own again.
+  { version: 26, reset: ['creep.spots'] },
 ];
 
 function forget(saved, path) {

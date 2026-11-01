@@ -234,11 +234,11 @@
     "faceCursor": true,
     "dashTowardCursor": false,
     "turn": {
-      "rate": 1220,
-      "deadzone": 21,
-      "delay": 0.05,
+      "rate": 560,
+      "deadzone": 27,
+      "delay": 0.02,
       "accel": 0.14,
-      "freeAngle": 95
+      "freeAngle": 85
     },
     "soft": {
       "cone": 60,
@@ -738,11 +738,6 @@
     ]
   },
   "creep": {
-    "scale": 3,
-    "health": 120,
-    "damage": 11,
-    "radius": 0.9,
-    "speed": 2.2,
     "turn": 7,
     "aggro": 7,
     "leash": 16,
@@ -750,7 +745,7 @@
     "cooldown": 1.6,
     "stagger": 1.4,
     "react": {
-      "poise": 100,
+      "poise": 83,
       "poiseRegen": 98,
       "mass": 5,
       "lean": 0.54,
@@ -764,7 +759,7 @@
       }
     },
     "swing": {
-      "contactFrame": 39,
+      "contactFrame": 41,
       "hand": "left",
       "clipFps": 30,
       "clipSeconds": 2.5,
@@ -772,13 +767,12 @@
     },
     "deflect": {
       "ticks": 40,
-      "cooldown": 1.2,
+      "cooldown": 1.65,
       "stop": 5,
       "lean": 0.34,
       "vibrate": 0.09,
       "flashColor": "#BFE9FF"
     },
-    "color": "#C2456A",
     "body": {
       "radius": 2,
       "push": 1.5
@@ -788,7 +782,9 @@
     "spots": [
       {
         "x": 6,
-        "z": -4
+        "z": -4,
+        "type": "creep",
+        "level": 1
       }
     ]
   },
@@ -1784,6 +1780,53 @@
         "#8A929B",
         "#E9F1F8"
       ]
+    }
+  },
+  "enemies": {
+    "seed": 911,
+    "level": {
+      "max": 10,
+      "hp": 0.22,
+      "atk": 0.12,
+      "speed": 0.02,
+      "def": 0.5,
+      "armor": 0.35,
+      "stam": 0.1
+    },
+    "types": {
+      "creep": {
+        "name": "Creep",
+        "model": "creep",
+        "color": "#C2456A",
+        "scale": 3,
+        "radius": 0.9,
+        "deckSize": 0,
+        "base": {
+          "hp": 120,
+          "atk": 11,
+          "speed": 2.2,
+          "def": 0,
+          "armor": 0,
+          "stam": 100
+        }
+      },
+      "brute": {
+        "name": "Brute",
+        "model": "creep",
+        "color": "#7E3350",
+        "scale": 3.6,
+        "radius": 1.4,
+        "deckSize": 4,
+        "boss": true,
+        "base": {
+          "hp": 220,
+          "atk": 16,
+          "speed": 1.8,
+          "def": 2,
+          "armor": 40,
+          "stam": 140
+        }
+      }
     }
   }
 }

@@ -35,6 +35,13 @@ function shuffled(list, seed) {
   return out;
 }
 
+// `count` cards off a pool, shuffled by `seed`: the hand a foe brings to the fight (game/enemyScale.js). It is
+// the same pool the player's own deck is built from, so a card is authored once and played by both sides.
+export function drawCards(pool = [], count = 0, seed = 1) {
+  const size = Math.min(Math.max(0, Math.floor(Number(count) || 0)), pool.length);
+  return size ? shuffled(pool, seed).slice(0, size) : [];
+}
+
 export function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
   if (!base) throw new Error('createDeck needs a base card');
   let uid = 0;

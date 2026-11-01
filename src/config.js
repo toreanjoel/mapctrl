@@ -489,11 +489,50 @@ export const CFG = {
     ],
   },
 
+  // The enemy line (game/enemyScale.js): each kind of foe as data — base stats in the units a card is written
+  // in, the file its body is built from, its size, and how many cards it brings to the fight (none to three
+  // for a common body, more for a boss). A spot in CFG.creep.spots names a `type` and a `level`; the level
+  // raises hp, atk, speed and stam by `level.<stat>` a level above the first, and def and armor flat. The body
+  // then draws `deckSize` cards off the run's own pool (cards/deck.js drawCards), seeded by `seed` and the
+  // spot's index, and cards/stats.js adds them on — the same sum a player's deck goes through.
+  //
+  // `scale` multiplies the model's own size (1.2–1.8 m at scale 1), `radius` is the ring it is held off by and
+  // the swing's reach is CFG.creep.reach. The shipped Creep at level 1 with no cards is exactly what it was
+  // before there was a table: 120 hp, an 11-point blow, 2.2 m/s, at scale 3.
+  enemies: {
+    seed: 911,
+    level: { max: 10, hp: 0.22, atk: 0.12, speed: 0.02, def: 0.5, armor: 0.35, stam: 0.1 },
+    types: {
+      creep: {
+        name: 'Creep',
+        model: 'creep',
+        color: '#C2456A',
+        scale: 3.0,
+        radius: 0.9,
+        deckSize: 0,
+        base: { hp: 120, atk: 11, speed: 2.2, def: 0, armor: 0, stam: 100 },
+      },
+      // Not placed yet: the line it would fight on is read by .nullrouter/tools/enemy-deck-check.mjs, and a
+      // spot with `type: 'brute'` puts one in the room.
+      brute: {
+        name: 'Brute',
+        model: 'creep',
+        color: '#7E3350',
+        scale: 3.6,
+        radius: 1.4,
+        deckSize: 4,
+        boss: true,
+        base: { hp: 220, atk: 16, speed: 1.8, def: 2, armor: 40, stam: 140 },
+      },
+    },
+  },
+
   // The Creep (combat/creeps.js, characters/creepModel.js): assets/creep/creep.glb and its five clips in
   // assets/creep/anims/ (assets/creep/manifest.json says what they must be). It stands at its spot until a
-  // hero comes within `aggro` metres, walks at them at `speed`, swings when inside `reach`, flinches on a
-  // hit and dies after `health`. `scale` multiplies the file's own size (1.2–1.8 m at scale 1). A dead one
-  // sinks `sink` metres over its last second and stands up again at its spot after `respawn` seconds.
+  // hero comes within `aggro` metres, walks at them at its line's speed, swings when inside `reach`, flinches
+  // on a hit and dies when its line's health runs out. What it is worth (health, damage, speed, size) is the
+  // enemy line above, not here. A dead one sinks `sink` metres over its last second and stands up again at
+  // its spot after `respawn` seconds.
   //
   // `stagger` is how many seconds a hit may take the body out of its swing again: a heavy cut flinches it at
   // most once in that window, and a hit whatever its size takes it out of a swing it has already started —
@@ -503,13 +542,6 @@ export const CFG = {
   //
   // One Creep, and a big one: scale 3 puts the rigged model at 4.5 m, three times the Vagrant.
   creep: {
-    scale: 3.0,
-    health: 120,
-    // What its swing is worth to a body with no deck (the hero's armour and DEF are answered in
-    // game/battle.js). It was there before there was health at all; now it is the number the pools lose.
-    damage: 11,
-    radius: 0.9,
-    speed: 2.2,
     turn: 7,
     aggro: 7,
     leash: 16,
@@ -548,13 +580,13 @@ export const CFG = {
     // clip plays straight from its first frame, and it takes `stop` ticks of freeze where the blade rang. It
     // then stands off for `cooldown` seconds before it swings again, so a deflect buys a real opening.
     deflect: { ticks: 40, cooldown: 1.2, stop: 5, lean: 0.34, vibrate: 0.09, flashColor: '#BFE9FF' },
-    // The colour its blows' damage numbers come up in.
-    color: '#C2456A',
+    // Where they stand, and what each one is: a `type` from CFG.enemies.types and a `level` (1 to that table's
+    // `max`). A spot with no type is a Creep at level 1 — the room as it was before the enemy line existed.
     body: { radius: 2.0, push: 1.5 },
     respawn: 6,
     sink: 1.2,
     spots: [
-      { x: 6, z: -4 },
+      { x: 6, z: -4, type: 'creep', level: 1 },
     ],
   },
 

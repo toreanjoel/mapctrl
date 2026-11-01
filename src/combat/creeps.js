@@ -33,6 +33,8 @@ import { loadCreep, mountCreep } from '../characters/creepModel.js';
 import { createBodyTime } from '../core/bodyTime.js';
 import { createReaction } from './react.js';
 import { contactSeconds, inSwing, swingBox } from './swing.js';
+import { enemyLine, enemyLineText } from '../game/enemyScale.js';
+import { takeDamage } from '../cards/stats.js';
 
 // How long each one-shot lasts when there is no clip to time it.
 const CREEP_FALLBACK = { attack: 1.0, hit: 0.4, death: 1.2 };
@@ -54,12 +56,18 @@ const creepTurnToward = (angle, goal, step) => {
 // Creep's blow is answered with the same hitstop, shake, number and ground ring as a hero's cut. Without one
 // the swing still lands, straight on the body it caught. `asset` is a model already loaded
 // (characters/creepModel.js), so a check can mount the real clips without the page's loader.
-export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = null, asset = null } = {}) {
+//
+// What each one is worth comes from its line (game/enemyScale.js): its spot names a type and a level, and the
+// line hands over health, damage, speed, def, armor and size, with whatever cards it drew already added on.
+// `log` says the lines to the console as they are built, which is how a deck a foe drew is not a mystery.
+export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = null, asset = null, log = true } = {}) {
   const config = CFG.creep;
   const list = [];
   const colliders = [];
 
-  for (const spot of config.spots) {
+  for (const [index, spot] of config.spots.entries()) {
+    const line = enemyLine(spot, index);
+    if (log && typeof console !== 'undefined') console.info(`[enemy] ${enemyLineText(line)}`);
     const group = new THREE.Group();
     group.position.set(spot.x, groundAt(spot.x, spot.z), spot.z);
     scene.add(group);
@@ -70,18 +78,27 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
     const standIn = buildCreepStandIn();
     pose.add(standIn);
 
-    const collider = { x: spot.x, z: spot.z, r: config.radius };
+    const collider = { x: spot.x, z: spot.z, r: line.radius };
     colliders.push(collider);
 
     const creep = {
       position: group.position,
-      radius: config.radius,
-      height: 1.8 * Number(config.scale ?? 1),
+      // The line it plays: its type, level, the cards it drew and the stats they came to.
+      line,
+      radius: line.radius,
+      height: 1.8 * Number(line.scale ?? 1),
       armored: false,
       alive: true,
       // What its blows' damage numbers are drawn in, as a hero's are in its own colour.
-      color: config.color ?? '#C2456A',
-      health: config.health,
+      color: line.color ?? '#C2456A',
+      // Its line, as the fight reads it: a blow is `damage`, a cut that lands loses `def` and then `armor`,
+      // and it walks at `speed`.
+      maxHealth: line.maxHealth,
+      health: line.maxHealth,
+      def: line.def,
+      armor: line.armor,
+      damage: line.damage,
+      speed: line.speed,
       group,
       pose,
       body: null,
@@ -104,7 +121,15 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
       takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10 }) {
         if (!creep.alive) return { killed: false };
         const react = CFG.creep.react ?? {};
-        creep.health = Math.max(0, creep.health - damage);
+        // The line's guard first: def is taken off the cut, then the armor pool soaks what is left, and only
+        // then does health move. Armour is spent, so a deck built on it survives a while and then stops.
+        let dealt = takeDamage(damage, { def: creep.def });
+        if (creep.armor > 0) {
+          const soaked = Math.min(creep.armor, dealt);
+          creep.armor -= soaked;
+          dealt -= soaked;
+        }
+        creep.health = Math.max(0, creep.health - dealt);
         creep.flash.flash(flashColor ?? CFG.combat.hitFlash ?? '#FFFFFF', seconds, flashFade);
         const lean = CFG.feel?.reaction === false ? 0 : Number(react.lean ?? 0.14) * (reaction === 'flinch' ? 1 : 1.5);
         creep.react.hit({
@@ -114,7 +139,7 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         });
         if (creep.health <= 0) {
           enter(creep, 'death');
-          return { killed: true };
+          return { killed: true, dealt };
         }
         if (CFG.feel?.reaction !== false) {
           // The flinch over whatever the body is doing, already under way on this tick.
@@ -125,7 +150,7 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
             enter(creep, 'hit', Number(react.ticks?.[reaction] ?? 14) / 60);
           }
         }
-        return { killed: false };
+        return { killed: false, dealt };
       },
 
       // A swing turned off a perfect deflect (combat/resolve.js, combat/deflect.js): the blade rang and this
@@ -165,24 +190,24 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
   function mountBodies(loaded) {
     if (!loaded) return;
     for (const creep of list) {
-      const body = mountCreep(loaded);
+      const body = mountCreep(loaded, { scale: creep.line.scale });
       creep.pose.add(body.holder);
       creep.pose.remove(creep.standIn);
       creep.flash = createFlash(body.holder);
       body.outline();
       creep.body = body;
-      creep.height = (loaded.box.max.y - loaded.box.min.y) * Number(config.scale ?? 1);
+      creep.height = (loaded.box.max.y - loaded.box.min.y) * Number(creep.line.scale ?? 1);
       body.play(creep.state === 'dead' ? 'death' : creep.state === 'chase' ? 'walk' : 'idle', 0);
     }
   }
   if (asset) mountBodies(asset);
   else loadCreep().then(mountBodies);
 
-  // What the swing is worth, as a move is worth it: the body's own damage, answered by the deck's armour and
-  // DEF in game/battle.js, which is the only thing that knows what a card is. The blow is a heavy one: it
-  // takes the turf under the body it lands on like one.
+  // What the swing is worth, as a move is worth it: the body's own line (`damage`), answered by the deck's
+  // armour and DEF in game/battle.js, which is the only thing that knows what a card is. The blow is a heavy
+  // one: it takes the turf under the body it lands on like one.
   const feelHit = CFG.combat.playerHit ?? {};
-  const swingDef = { id: 'creepSwing', hit: 'heavy', damage: Number(config.damage ?? 9), falloff: 1, knockback: 0 };
+  const swingDef = { id: 'creepSwing', hit: 'heavy', damage: 0, falloff: 1, knockback: 0 };
   // The hero's own shove and hitstop (characters/hero.js reads CFG.combat.playerHit for both), so none is
   // asked for twice: the resolver's numbers would be scaled a second time on the way in.
   const swingEvent = {
@@ -228,9 +253,10 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
   function respawn(creep) {
     const { spot } = creep;
     creep.position.set(spot.x, groundAt(spot.x, spot.z), spot.z);
-    creep.health = config.health;
+    creep.health = creep.maxHealth;
+    creep.armor = creep.line.armor;
     creep.alive = true;
-    creep.collider.r = config.radius;
+    creep.collider.r = creep.radius;
     creep.sunk = 0;
     creep.cooldown = 0;
     creep.group.visible = true;
@@ -256,12 +282,12 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
   function step(creep, goal, dt) {
     const turn = Number(config.turn ?? 6) * dt;
     creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, goal), turn);
-    const speed = Number(config.speed ?? 1.6) * dt;
+    const speed = Number(creep.speed ?? 1.6) * dt;
     creep.position.x += Math.sin(creep.facing) * speed;
     creep.position.z += Math.cos(creep.facing) * speed;
     // Held by the room's walls and edge as a hero is, and kept off the other bodies (not itself).
     const others = [...obstacles(), ...colliders].filter((c) => c !== creep.collider && c.r > 0);
-    resolveCollision(creep.position, config.radius, others);
+    resolveCollision(creep.position, creep.radius, others);
     creep.position.y = groundAt(creep.position.x, creep.position.z);
   }
 
@@ -280,17 +306,19 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
     creep.landed = true;
     const box = swingBox(config.swing, config.reach);
     const caught = targets.filter((target) => target?.takeHit && inSwing(creep, box, target));
+    // Its own blow, not the room's: two foes of different types and levels hit for different numbers.
+    const blow = { ...swingDef, damage: creep.damage };
     caught.forEach((target, index) => {
       const payload = {
         attacker: creep,
         target,
-        def: swingDef,
+        def: blow,
         event: swingEvent,
         index,
         angle: creep.facing,
       };
       if (hit) hit(payload);
-      else target.takeHit({ damage: swingDef.damage, dirX: Math.sin(creep.facing), dirZ: Math.cos(creep.facing) });
+      else target.takeHit({ damage: blow.damage, dirX: Math.sin(creep.facing), dirZ: Math.cos(creep.facing) });
     });
     return caught.length;
   }
@@ -312,7 +340,7 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         creep.position.x += shove.x;
         creep.position.z += shove.z;
         const others = [...obstacles(), ...colliders].filter((c) => c !== creep.collider && c.r > 0);
-        resolveCollision(creep.position, config.radius, others);
+        resolveCollision(creep.position, creep.radius, others);
         creep.position.y = groundAt(creep.position.x, creep.position.z);
       }
       creep.poise = Math.min(Number(config.react?.poise ?? 15), creep.poise + Number(config.react?.poiseRegen ?? 20) * dt);
