@@ -114,28 +114,6 @@
       "wishMemory": 0.2
     }
   },
-  "gun": {
-    "interval": 0.33,
-    "mag": 20,
-    "reload": 0.75,
-    "damage": 8,
-    "spread": 1.9,
-    "speed": 27,
-    "range": 23,
-    "size": 0.105,
-    "hitRadius": 0.21,
-    "pierce": 1,
-    "impact": 2.2,
-    "knockback": 0.44,
-    "pool": 48,
-    "kick": 0.035,
-    "shake": 0.035,
-    "muzzle": {
-      "height": 1.42,
-      "side": -0.26,
-      "forward": 1.12
-    }
-  },
   "input": {
     "buffer": 0.15,
     "deadzone": 0.18,
@@ -256,30 +234,6 @@
         "next": null
       }
     }
-  },
-  "bolt": {
-    "speed": 27,
-    "life": 1.95,
-    "size": 0.12,
-    "radius": 0.24,
-    "damage": 16,
-    "light": 60,
-    "lightRange": 20,
-    "lights": 3,
-    "pool": 24,
-    "muzzle": {
-      "height": 1.24,
-      "side": -0.26,
-      "forward": 0.42
-    },
-    "trail": 3.05,
-    "flare": 2.4,
-    "flash": 0.22,
-    "sparks": 48,
-    "split": 3,
-    "kick": 0.69,
-    "hit": 0.94,
-    "pull": 0.255
   },
   "dummies": {
     "radius": 0.35,

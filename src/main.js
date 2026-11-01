@@ -42,7 +42,7 @@ import { smokeStir, stirWalk, stirSlash } from './render/smokeStir.js';
 import { createLab } from './ui/lab.js';
 import { createHud } from './ui/hud.js';
 import { probeModels, onClipReport } from './assets/paths.js';
-import { restore } from './core/settings.js';
+import { bootConfig } from './core/boot.js';
 import { createTimeControl, DEBUG_TICK } from './debug/timeControl.js';
 import { createFeelMeters } from './debug/feelMeters.js';
 import { createFeelOverlay } from './debug/feelOverlay.js';
@@ -53,7 +53,10 @@ import { createNameplates } from './ui/nameplates.js';
 import { edgeRadius } from './world/hub/groundShape.js';
 import { cardById } from './cards/pool.js';
 
-restore();
+// The run starts from `?config=<file>` when the address names one, and from this browser's saved tuning
+// otherwise. Awaited here, before anything is built, so every value the scene reads is the config's — the
+// loader covers the page while the file is on its way.
+await bootConfig();
 
 const stage = createStage(document.getElementById('app'));
 const lights = createLights(stage.scene);

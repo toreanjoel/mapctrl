@@ -168,6 +168,29 @@ export function wasRestored() {
   return restored;
 }
 
+// The paths a named config actually changed, so the boot can say what it started from.
+function changed(before, after, prefix = '', into = []) {
+  for (const [key, value] of Object.entries(after)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    const was = before?.[key];
+    if (value && typeof value === 'object' && !Array.isArray(value)) changed(was, value, path, into);
+    else if ((Array.isArray(value) || Array.isArray(was))
+      ? JSON.stringify(was) !== JSON.stringify(value)
+      : was !== value) into.push(path);
+  }
+  return into;
+}
+
+// A named config file (`?config=<file>`) is applied the way the store is — only keys the spec still
+// defines, matched types, never a value the code owns — and before the scene is built, so it is the run's
+// start. Returns what it set and which top-level keys it carried that CFG has no place for.
+export function applyNamed(data) {
+  const before = snapshot(CFG);
+  adopt(CFG, data);
+  const unknown = Object.keys(data).filter((key) => !(key in CFG));
+  return { applied: changed(before, CFG), unknown };
+}
+
 // Saves CFG to the browser, delayed so a slider drag writes once.
 export function stash() {
   clearTimeout(timer);
@@ -194,4 +217,4 @@ export function resetDefaults() {
   flush();
 }
 
-window.addEventListener('pagehide', flush);
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flush);
