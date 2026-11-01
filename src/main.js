@@ -93,6 +93,8 @@ let worlds = null;
 const creeps = createCreeps(stage.scene, {
   groundAt: (x, z) => (worlds ? worlds.groundAt(x, z) : 0),
   obstacles: () => dummies.colliders,
+  // A Creep's blow is answered as a cut is: the resolver below is what lands it, once it is built.
+  hit: (payload) => landHit(payload),
 });
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);

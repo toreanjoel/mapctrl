@@ -1264,8 +1264,16 @@ const CFG = {
       clipWeight: 0.9,
       ticks: { flinch: 14, stagger: 28, launch: 40 },
     },
-    // Its swing lands on a hero inside `reach` this far into the clip (share of its length).
-    strikeAt: 0.45,
+    // Its swing lands on the frame of its attack clip the hand comes round on, not on a share of the clip's
+    // length: frame 20 of 75 at 30 fps, the frame the hand passes the body's centre line with 3.1 m of reach
+    // in front of it — read off assets/creep/anims/attack.fbx by .nullrouter/tools/creep-swing-frame.mjs,
+    // which prints that frame for whichever clip is in place. `clipSeconds` is the length that frame was
+    // measured on, so a clip swapped in for a different length keeps the blow at the same point of the swing.
+    // `arc` is how wide the swing covers at that frame (degrees, the same measure a move's hitbox uses), out
+    // to `reach` above.
+    swing: { contactFrame: 20, clipFps: 30, clipSeconds: 2.5, arc: 140 },
+    // The colour its blows' damage numbers come up in.
+    color: '#C2456A',
     body: { radius: 2.0, push: 1.5 },
     respawn: 6,
     sink: 1.2,
@@ -14699,6 +14707,69 @@ function mountCreep(asset, { onEnd } = {}) {
   };
 }
 
+// src/combat/hitbox.js
+// Arc and circle hit tests on the floor plane; no rendering, no three.js.
+
+const DEG = Math.PI / 180;
+
+function hitsArc(origin, facing, box, target) {
+  const dx = target.position.x - origin.x;
+  const dz = target.position.z - origin.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance > box.radius + target.radius) return false;
+  if (box.arc >= 360) return true;
+  if (distance <= target.radius + 0.3) return true;
+  return Math.abs(angleDelta(facing, Math.atan2(dx, dz))) <= box.arc * DEG * 0.5;
+}
+
+// A straight strip out of the front of the body, `radius` m long and `width` m wide: a thrust, not a sweep.
+function hitsLine(origin, facing, box, target) {
+  const dx = target.position.x - origin.x;
+  const dz = target.position.z - origin.z;
+  const ahead = dx * Math.sin(facing) + dz * Math.cos(facing);
+  const side = dx * Math.cos(facing) - dz * Math.sin(facing);
+  if (ahead < -target.radius * 0.5 || ahead > box.radius + target.radius) return false;
+  return Math.abs(side) <= Number(box.width ?? 1) * 0.5 + target.radius;
+}
+
+// The test a hitbox asks for: `shape: 'line'` the strip, anything else the arc.
+function hitsBox(origin, facing, box, target) {
+  return box.shape === 'line' ? hitsLine(origin, facing, box, target) : hitsArc(origin, facing, box, target);
+}
+
+// src/combat/swing.js
+// The Creep's swing, in time and in space: the frame of its attack clip the blow connects on, when the game
+// has to land the hit to be on that frame, and the overlap it tests at that moment.
+//
+// The frame is not a share of the clip: it is read off the clip itself — the frame the hand passes the body's
+// centre line at the end of its reach — and .nullrouter/tools/creep-swing-frame.mjs prints that for whichever
+// attack.fbx is in place. `clipSeconds` is the length of the clip it was measured on; a clip swapped in for a
+// different length keeps the contact at the same point of the swing rather than the same second.
+//
+// Nothing here draws or holds state, so a check can run it without a page.
+
+// Seconds into the attack clip the blow lands. `clipSeconds` is the mounted clip's own length, 0 when there
+// is no clip to play (the stand-in).
+function contactSeconds(swing, clipSeconds = 0) {
+  const fps = Math.max(1, Number(swing?.clipFps ?? 30));
+  const at = Math.max(0, Number(swing?.contactFrame ?? 0)) / fps;
+  const measured = Number(swing?.clipSeconds ?? 0);
+  if (!(clipSeconds > 0) || !(measured > 0)) return at;
+  // Never past the last frame: a contact beyond the clip would land no blow at all.
+  return Math.min((at / measured) * clipSeconds, Math.max(0, clipSeconds - 1 / 60));
+}
+
+// The arc the swing covers at that frame: `reach` metres out of the body, `arc` degrees wide.
+function swingBox(swing, reach) {
+  return { radius: Number(reach ?? 3), arc: Number(swing?.arc ?? 140) };
+}
+
+// Whether `target` is inside the swing from where `creep` stands, in the same arc and reach the hero's own
+// moves are tested in (combat/hitbox.js).
+function inSwing(creep, box, target) {
+  return hitsBox(creep.position, creep.facing, box, target);
+}
+
 // src/combat/creeps.js
 // The Creeps: the first enemy. Each stands at its spot (CFG.creep.spots) idling until a hero comes within
 // `aggro`, walks at the nearest one, swings when it is inside `reach`, flinches when struck, and dies when
@@ -14712,8 +14783,11 @@ function mountCreep(asset, { onEnd } = {}) {
 // dropped and the body is held in the reaction for that reaction's ticks.
 //
 // It is a target as the dummies are (position, radius, height, takeHit, time), so the moveset, the aim and
-// the resolver need nothing new. Its swing lands on a hero inside its reach at `strikeAt` of the clip; a
-// rolling hero's invulnerable ticks take it whole.
+// the resolver need nothing new. Its swing lands on the frame of its attack clip that the blow connects on
+// (CFG.creep.swing, combat/swing.js), on every body inside the arc it covers at that frame, and it goes
+// through the same resolver as a hero's cut (the `hit` it is given) — so the blow has the hero's hitstop and
+// the camera's punch, and the Creep is held on the frame its own swing lands. A rolling hero's invulnerable
+// ticks take it whole.
 //
 // bodies() hands each one over as a body moving through the world — where it stands, how fast it is going —
 // so the grass and the smoke answer an enemy walking exactly as they answer a hero (main.js feeds both).
@@ -14738,7 +14812,11 @@ const creepTurnToward = (angle, goal, step) => {
   return angle + THREE.MathUtils.clamp(delta, -step, step);
 };
 
-function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) {
+// `hit` is where a swing that has landed goes: the page hands it the resolver (combat/resolve.js), so a
+// Creep's blow is answered with the same hitstop, shake, number and ground ring as a hero's cut. Without one
+// the swing still lands, straight on the body it caught. `asset` is a model already loaded
+// (characters/creepModel.js), so a check can mount the real clips without the page's loader.
+function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = null, asset = null } = {}) {
   const config = CFG.creep;
   const list = [];
   const colliders = [];
@@ -14763,6 +14841,8 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
       height: 1.8 * Number(config.scale ?? 1),
       armored: false,
       alive: true,
+      // What its blows' damage numbers are drawn in, as a hero's are in its own colour.
+      color: config.color ?? '#C2456A',
       health: config.health,
       group,
       pose,
@@ -14819,19 +14899,37 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
   }
 
   // The rigged model in place of each stand-in, once it has loaded.
-  loadCreep().then((asset) => {
-    if (!asset) return;
+  function mountBodies(loaded) {
+    if (!loaded) return;
     for (const creep of list) {
-      const body = mountCreep(asset);
+      const body = mountCreep(loaded);
       creep.pose.add(body.holder);
       creep.pose.remove(creep.standIn);
       creep.flash = createFlash(body.holder);
       body.outline();
       creep.body = body;
-      creep.height = (asset.box.max.y - asset.box.min.y) * Number(config.scale ?? 1);
+      creep.height = (loaded.box.max.y - loaded.box.min.y) * Number(config.scale ?? 1);
       body.play(creep.state === 'dead' ? 'death' : creep.state === 'chase' ? 'walk' : 'idle', 0);
     }
-  });
+  }
+  if (asset) mountBodies(asset);
+  else loadCreep().then(mountBodies);
+
+  // What the swing is worth, as a move is worth it: the body's own damage, answered by the deck's armour and
+  // DEF in game/battle.js, which is the only thing that knows what a card is. The blow is a heavy one: it
+  // takes the turf under the body it lands on like one.
+  const feelHit = CFG.combat.playerHit ?? {};
+  const swingDef = { id: 'creepSwing', hit: 'heavy', damage: Number(config.damage ?? 9), falloff: 1, knockback: 0 };
+  // The hero's own shove and hitstop (characters/hero.js reads CFG.combat.playerHit for both), so none is
+  // asked for twice: the resolver's numbers would be scaled a second time on the way in.
+  const swingEvent = {
+    damage: 1,
+    hitstop: Number(feelHit.hitstop ?? 6),
+    knockback: 0,
+    shake: Number(feelHit.shake ?? 0.08),
+    shakeTicks: 8,
+    flash: Number(feelHit.flash ?? 3),
+  };
 
   // Every state change starts its clip on that frame. The one-shots — the swing, the flinch, the death — cut
   // straight from whatever was playing, so a hit lands and the arm drops at once, or the body is dying the
@@ -14883,8 +14981,8 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
         best = hero;
       }
     }
-    // `hero` is where it stands (what the Creep walks at), `owner` the body itself (what its swing strikes).
-    return { hero: best ? best.position ?? best : null, owner: best, distance };
+    // `hero` is where it stands: what the Creep walks at and turns to face.
+    return { hero: best ? best.position ?? best : null, distance };
   }
 
   function step(creep, goal, dt) {
@@ -14899,26 +14997,34 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
     creep.position.y = groundAt(creep.position.x, creep.position.z);
   }
 
-  // The swing landing: once per swing, at `strikeAt` of it, on the hero inside its reach and in front.
-  function land(creep, hero) {
-    const duration = creep.body?.duration('attack') || CREEP_FALLBACK.attack;
-    if (creep.landed || 1 - creep.timer / duration < Number(config.strikeAt ?? 0.45)) return;
+  // How far into the swing the clip is, in seconds: the attack action's own playhead, so the blow is on the
+  // frame the hand is out. With no clip to play, the state's timer is the clip.
+  function swingPlayed(creep) {
+    const clip = creep.body?.duration('attack') ?? 0;
+    if (clip > 0 && creep.body?.playing() === 'attack') return creep.body.time();
+    const length = clip > 0 ? clip : CREEP_FALLBACK.attack;
+    return Math.max(0, length - creep.timer);
+  }
+
+  // The blow itself: one per swing, on every body inside the arc at the contact frame. It goes through the
+  // resolver when the page has one, and straight onto the body when it does not.
+  function land(creep, targets) {
     creep.landed = true;
-    if (!hero?.takeHit) return;
-    const at = hero.position;
-    const dx = at.x - creep.position.x;
-    const dz = at.z - creep.position.z;
-    const d = Math.hypot(dx, dz) || 1;
-    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - creep.facing), Math.cos(Math.atan2(dx, dz) - creep.facing)));
-    if (d > config.reach + (hero.radius ?? 0.5) || off > 1.2) return;
-    hero.takeHit({
-      dirX: dx / d,
-      dirZ: dz / d,
-      knockback: Number(CFG.combat.playerHit?.knockback ?? 0.8),
-      // What the swing is worth before the body's own guard: the deck's armour and DEF are answered in
-      // game/battle.js, which is the only thing that knows what a card is.
-      damage: Number(config.damage ?? 9),
+    const box = swingBox(config.swing, config.reach);
+    const caught = targets.filter((target) => target?.takeHit && inSwing(creep, box, target));
+    caught.forEach((target, index) => {
+      const payload = {
+        attacker: creep,
+        target,
+        def: swingDef,
+        event: swingEvent,
+        index,
+        angle: creep.facing,
+      };
+      if (hit) hit(payload);
+      else target.takeHit({ damage: swingDef.damage, dirX: Math.sin(creep.facing), dirZ: Math.cos(creep.facing) });
     });
+    return caught.length;
   }
 
   // `heroes` are the bodies a Creep can go after (each with a position, and takeHit to be struck). `dt` is
@@ -14947,7 +15053,7 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
       creep.cooldown = Math.max(0, creep.cooldown - dt);
       creep.stagger = Math.max(0, creep.stagger - dt);
       creep.timer -= dt;
-      const { hero, owner, distance } = nearest(creep, heroes);
+      const { hero, distance } = nearest(creep, heroes);
       const home = Math.hypot(creep.position.x - creep.spot.x, creep.position.z - creep.spot.z);
 
       switch (creep.state) {
@@ -14965,7 +15071,6 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
           if (creep.timer <= 0) enter(creep, hero && distance < config.aggro ? 'chase' : 'idle');
           break;
         case 'attack':
-          land(creep, owner);
           if (hero) creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt * 0.3);
           if (creep.timer <= 0) {
             creep.cooldown = Number(config.cooldown ?? 1.6);
@@ -15001,6 +15106,13 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [] } = {}) 
       creep.vx = dt > 0 ? (creep.position.x - wasX) / dt : 0;
       creep.vz = dt > 0 ? (creep.position.z - wasZ) / dt : 0;
       creep.body?.update(dt);
+      // The swing lands on the frame its clip connects on: the playhead is read after the clip has advanced,
+      // so the blow comes on the first tick at or past the contact — half a frame at 60 Hz, not a whole
+      // state's length late. Once per swing, and never when the state has already given up on it.
+      if (creep.state === 'attack' && !creep.landed) {
+        const contact = contactSeconds(config.swing, creep.body?.duration('attack') || 0);
+        if (swingPlayed(creep) >= contact) land(creep, heroes);
+      }
     }
   }
 
@@ -19037,36 +19149,6 @@ function bladeMesh(colour) {
   return mesh;
 }
 
-// src/combat/hitbox.js
-// Arc and circle hit tests on the floor plane; no rendering, no three.js.
-
-const DEG = Math.PI / 180;
-
-function hitsArc(origin, facing, box, target) {
-  const dx = target.position.x - origin.x;
-  const dz = target.position.z - origin.z;
-  const distance = Math.hypot(dx, dz);
-  if (distance > box.radius + target.radius) return false;
-  if (box.arc >= 360) return true;
-  if (distance <= target.radius + 0.3) return true;
-  return Math.abs(angleDelta(facing, Math.atan2(dx, dz))) <= box.arc * DEG * 0.5;
-}
-
-// A straight strip out of the front of the body, `radius` m long and `width` m wide: a thrust, not a sweep.
-function hitsLine(origin, facing, box, target) {
-  const dx = target.position.x - origin.x;
-  const dz = target.position.z - origin.z;
-  const ahead = dx * Math.sin(facing) + dz * Math.cos(facing);
-  const side = dx * Math.cos(facing) - dz * Math.sin(facing);
-  if (ahead < -target.radius * 0.5 || ahead > box.radius + target.radius) return false;
-  return Math.abs(side) <= Number(box.width ?? 1) * 0.5 + target.radius;
-}
-
-// The test a hitbox asks for: `shape: 'line'` the strip, anything else the arc.
-function hitsBox(origin, facing, box, target) {
-  return box.shape === 'line' ? hitsLine(origin, facing, box, target) : hitsArc(origin, facing, box, target);
-}
-
 // src/combat/moves.js
 // Runs one data-driven move at a time: frames, scripted travel, hit events and cancel windows.
 //
@@ -20962,7 +21044,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-const SETTINGS_VERSION = 21;
+const SETTINGS_VERSION = 23;
 const MIGRATIONS = [
   {
     version: 2,
@@ -21041,6 +21123,9 @@ const MIGRATIONS = [
   // The feet turn gradually now: a run's 45° is a swing over a few frames. A save that carries the old top
   // speed would still snap it round, so both numbers are the code's again.
   { version: 22, reset: ['vagrant.turnRate', 'vagrant.turnEase'] },
+  // The Creep's swing lands on a frame of its clip rather than a share of the clip's length: the share is
+  // gone (adopt() drops it) and the swing is the code's own.
+  { version: 23, reset: ['creep.swing'] },
 ];
 
 function forget(saved, path) {
@@ -21452,7 +21537,7 @@ const FEEL_PATHS = [
   'vagrant.model.runRate', 'vagrant.model.stride', 'vagrant.model.swing', 'vagrant.model.kneeSwing', 'vagrant.model.chainBlend', 'input.bufferTicks', 'aim.faceCursor',
   'combat.chainDelay', 'combat.comboWindow', 'combat.hitstopScale', 'combat.shakeScale', 'combat.knockbackScale',
   'combat.attackMove', 'combat.playerHit', 'combat.queue', 'combat.queueDepth', 'combat.rollCancels', 'combat.openers',
-  'combat.finisher', 'combat.chainOverlap', 'feel', 'ground', 'creep.react', 'creep.strikeAt',
+  'combat.finisher', 'combat.chainOverlap', 'feel', 'ground', 'creep.react', 'creep.swing',
 ];
 
 // The feel branches of `source` as one patch (nested objects), ready for applyPatch.
@@ -21811,9 +21896,13 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Flinch weight', path: 'creep.react.clipWeight', min: 0, max: 1.5, step: 0.05, decimals: 2 }),
     slider({ label: 'Held · flinch (ticks)', path: 'creep.react.ticks.flinch', min: 0, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'Held · stagger (ticks)', path: 'creep.react.ticks.stagger', min: 0, max: 90, step: 1, decimals: 0 }),
-    slider({ label: 'Swing lands at (share)', path: 'creep.strikeAt', min: 0.1, max: 0.9, step: 0.01, decimals: 2 }),
     slider({ label: 'Hero hitstop (ticks)', path: 'combat.playerHit.hitstop', min: 0, max: 20, step: 1, decimals: 0 }),
     note('Every hit shows on its tick (flash, shake, lean, flinch). Poise decides whether it also stops what the Creep is doing: each hit spends its event\'s poise.'),
+  );
+  panel.group('Feel · Creep swing', { top: true }).add(
+    slider({ label: 'Swing lands at (frame)', path: 'creep.swing.contactFrame', min: 1, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Swing arc (deg)', path: 'creep.swing.arc', min: 40, max: 360, step: 5, decimals: 0 }),
+    note('The frame of the swing\'s clip the blow connects on, not a share of its length: the hit comes on the first tick the clip\'s playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints where the hand is out on the clip in place.'),
   );
 
   // ---- Moves -------------------------------------------------------------------------------------------------
@@ -24673,6 +24762,8 @@ let worlds = null;
 const creeps = createCreeps(stage.scene, {
   groundAt: (x, z) => (worlds ? worlds.groundAt(x, z) : 0),
   obstacles: () => dummies.colliders,
+  // A Creep's blow is answered as a cut is: the resolver below is what lands it, once it is built.
+  hit: (payload) => landHit(payload),
 });
 const numbers = createDamageNumbers();
 const slashes = createSlashes(stage.scene);

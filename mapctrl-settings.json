@@ -723,7 +723,13 @@
         "launch": 40
       }
     },
-    "strikeAt": 0.69,
+    "swing": {
+      "contactFrame": 20,
+      "clipFps": 30,
+      "clipSeconds": 2.5,
+      "arc": 140
+    },
+    "color": "#C2456A",
     "body": {
       "radius": 2,
       "push": 1.5

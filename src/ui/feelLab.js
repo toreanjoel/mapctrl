@@ -293,9 +293,13 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Flinch weight', path: 'creep.react.clipWeight', min: 0, max: 1.5, step: 0.05, decimals: 2 }),
     slider({ label: 'Held · flinch (ticks)', path: 'creep.react.ticks.flinch', min: 0, max: 60, step: 1, decimals: 0 }),
     slider({ label: 'Held · stagger (ticks)', path: 'creep.react.ticks.stagger', min: 0, max: 90, step: 1, decimals: 0 }),
-    slider({ label: 'Swing lands at (share)', path: 'creep.strikeAt', min: 0.1, max: 0.9, step: 0.01, decimals: 2 }),
     slider({ label: 'Hero hitstop (ticks)', path: 'combat.playerHit.hitstop', min: 0, max: 20, step: 1, decimals: 0 }),
     note('Every hit shows on its tick (flash, shake, lean, flinch). Poise decides whether it also stops what the Creep is doing: each hit spends its event\'s poise.'),
+  );
+  panel.group('Feel · Creep swing', { top: true }).add(
+    slider({ label: 'Swing lands at (frame)', path: 'creep.swing.contactFrame', min: 1, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Swing arc (deg)', path: 'creep.swing.arc', min: 40, max: 360, step: 5, decimals: 0 }),
+    note('The frame of the swing\'s clip the blow connects on, not a share of its length: the hit comes on the first tick the clip\'s playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints where the hand is out on the clip in place.'),
   );
 
   // ---- Moves -------------------------------------------------------------------------------------------------

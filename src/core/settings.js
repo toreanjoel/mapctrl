@@ -16,7 +16,7 @@ const SKIP = new Set([
 // Values whose meaning changed in a later version: a store saved before that version drops them, so the
 // new default is what loads. After the first save the store carries the new version and they restore as
 // normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-export const SETTINGS_VERSION = 21;
+export const SETTINGS_VERSION = 23;
 const MIGRATIONS = [
   {
     version: 2,
@@ -95,6 +95,9 @@ const MIGRATIONS = [
   // The feet turn gradually now: a run's 45° is a swing over a few frames. A save that carries the old top
   // speed would still snap it round, so both numbers are the code's again.
   { version: 22, reset: ['vagrant.turnRate', 'vagrant.turnEase'] },
+  // The Creep's swing lands on a frame of its clip rather than a share of the clip's length: the share is
+  // gone (adopt() drops it) and the swing is the code's own.
+  { version: 23, reset: ['creep.swing'] },
 ];
 
 function forget(saved, path) {

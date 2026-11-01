@@ -15,7 +15,7 @@ export const FEEL_PATHS = [
   'vagrant.model.runRate', 'vagrant.model.stride', 'vagrant.model.swing', 'vagrant.model.kneeSwing', 'vagrant.model.chainBlend', 'input.bufferTicks', 'aim.faceCursor',
   'combat.chainDelay', 'combat.comboWindow', 'combat.hitstopScale', 'combat.shakeScale', 'combat.knockbackScale',
   'combat.attackMove', 'combat.playerHit', 'combat.queue', 'combat.queueDepth', 'combat.rollCancels', 'combat.openers',
-  'combat.finisher', 'combat.chainOverlap', 'feel', 'ground', 'creep.react', 'creep.strikeAt',
+  'combat.finisher', 'combat.chainOverlap', 'feel', 'ground', 'creep.react', 'creep.swing',
 ];
 
 // The feel branches of `source` as one patch (nested objects), ready for applyPatch.
