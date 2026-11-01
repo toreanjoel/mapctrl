@@ -184,6 +184,9 @@ const players = CFG.players.map((entry, index) => {
     // A blow that got past the guard comes off the pools (game/battle.js), which answer with DEF and armour.
     onHurt: (hurt) => battle?.hurt(hurt.damage, { blocked: hurt.blocked === true, deflected: hurt.deflected === true }),
     mods: heroMods,
+    // The breath the guard is paid out of: the fight's own pool, so its ceiling is the deck's, and none at all
+    // until a deck is armed (game/vitals.js, characters/hero.js).
+    stamina: () => battle?.stamina ?? null,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;
       // Where the body lands: the move's step still to come, along its angle. A cut that carries the body
@@ -437,6 +440,10 @@ function bodyPlates() {
       maxHealth: live.maxHealth,
       armor: live.armor,
       maxArmor: live.maxArmor,
+      // The guard's breath, drawn thin under health: the third pool the body owns.
+      stamina: battle.stamina.value,
+      maxStamina: battle.stamina.max,
+      staminaBroken: battle.stamina.broken,
     });
   }
   for (const [i, creep] of creeps.list.entries()) {

@@ -128,6 +128,27 @@ export const CFG = {
       raise: 4, lower: 6, holdFrom: 3, move: 0.45, arc: 150, hitstop: 4, push: 0.3, flash: 2,
       deflectWindow: 12, deflectHitstop: 9, deflectPush: 0.12, deflectFlash: 4,
     },
+    // The breath the guard is paid out of (game/vitals.js, characters/hero.js): a blow stopped on the blade
+    // costs `blockCost` plus `blockPerDamage` of its own damage; one turned costs `deflectCost` and
+    // `deflectPerDamage`, so a deflect is cheaper than a hold; one that lands takes `hitCost` plus
+    // `hitPerDamage` as the wind goes out of the body. A heavy blow multiplies the cost by `heavyScale`.
+    // It comes back `regenDelay` seconds after the last spend, at `regen` points a second, and at zero the
+    // guard breaks: it drops, `breakStun` ticks of nothing, and cannot be raised again until the pool is back
+    // to `recoverShare` of its ceiling. `max` is only the ceiling when no deck says one (a card's `stam`).
+    stamina: {
+      max: 100,
+      regen: 14,
+      regenDelay: 0.7,
+      blockCost: 8,
+      blockPerDamage: 0.55,
+      deflectCost: 2,
+      deflectPerDamage: 0.15,
+      hitCost: 6,
+      hitPerDamage: 0.5,
+      heavyScale: 1.3,
+      recoverShare: 0.35,
+      breakStun: 20,
+    },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
     // point); the blade is scaled to `length` metres with the point `grip` of the way in from the pommel in
@@ -251,6 +272,9 @@ export const CFG = {
     // The ring off a perfect deflect, on the camera where an ordinary block barely moves it: metres of shake
     // and its ticks (combat/resolve.js). The blow's own shake still runs; this is the blade turning it.
     deflect: { shake: 0.12, shakeTicks: 8 },
+    // A blow that broke the guard (game/vitals.js: the breath ran out) rings harder than either of the two
+    // that stop on the blade — the guard is gone and the body is open (combat/resolve.js).
+    guardBreak: { shake: 0.22, shakeTicks: 10 },
   },
 
   // Hit feedback, every piece of it switchable and scaled here for all moves at once; each move's hit

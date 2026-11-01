@@ -437,6 +437,12 @@
   #nameplates .plate .bar.arm b { background: linear-gradient(90deg, #34536e, #6ba6c8); }
   #nameplates .plate .bar.hp b { background: linear-gradient(90deg, #8c2f3e, #d4564e); }
   #nameplates .plate .bar.arm.bare { opacity: 0.28; }
+  /* The breath under the health, thin: the pool the guard is paid out of. It reads as a line until the guard
+     is broken, when it dims and the plate's number takes the whole width beside it again. */
+  #nameplates .plate .bar.stam { width: 96px; height: 5px; }
+  #nameplates .plate .bar.stam b { background: linear-gradient(90deg, #4d5f32, #a9c46a); }
+  #nameplates .plate .bar.stam.broken { opacity: 0.35; }
+  #nameplates .plate .bar.stam.broken b { background: linear-gradient(90deg, #5a4030, #b0684a); }
   /* The numbers beside the bars: health as it stands over its ceiling, and the armour pool when there is one. */
   #nameplates .plate .num {
     display: flex;
@@ -932,6 +938,27 @@ const CFG = {
       raise: 4, lower: 6, holdFrom: 3, move: 0.45, arc: 150, hitstop: 4, push: 0.3, flash: 2,
       deflectWindow: 12, deflectHitstop: 9, deflectPush: 0.12, deflectFlash: 4,
     },
+    // The breath the guard is paid out of (game/vitals.js, characters/hero.js): a blow stopped on the blade
+    // costs `blockCost` plus `blockPerDamage` of its own damage; one turned costs `deflectCost` and
+    // `deflectPerDamage`, so a deflect is cheaper than a hold; one that lands takes `hitCost` plus
+    // `hitPerDamage` as the wind goes out of the body. A heavy blow multiplies the cost by `heavyScale`.
+    // It comes back `regenDelay` seconds after the last spend, at `regen` points a second, and at zero the
+    // guard breaks: it drops, `breakStun` ticks of nothing, and cannot be raised again until the pool is back
+    // to `recoverShare` of its ceiling. `max` is only the ceiling when no deck says one (a card's `stam`).
+    stamina: {
+      max: 100,
+      regen: 14,
+      regenDelay: 0.7,
+      blockCost: 8,
+      blockPerDamage: 0.55,
+      deflectCost: 2,
+      deflectPerDamage: 0.15,
+      hitCost: 6,
+      hitPerDamage: 0.5,
+      heavyScale: 1.3,
+      recoverShare: 0.35,
+      breakStun: 20,
+    },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
     // point); the blade is scaled to `length` metres with the point `grip` of the way in from the pommel in
@@ -1055,6 +1082,9 @@ const CFG = {
     // The ring off a perfect deflect, on the camera where an ordinary block barely moves it: metres of shake
     // and its ticks (combat/resolve.js). The blow's own shake still runs; this is the blade turning it.
     deflect: { shake: 0.12, shakeTicks: 8 },
+    // A blow that broke the guard (game/vitals.js: the breath ran out) rings harder than either of the two
+    // that stop on the blade — the guard is gone and the body is open (combat/resolve.js).
+    guardBreak: { shake: 0.22, shakeTicks: 10 },
   },
 
   // Hit feedback, every piece of it switchable and scaled here for all moves at once; each move's hit
@@ -15272,6 +15302,15 @@ function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
       punch?.shake(dirX, dirZ, Number(deflect.shake ?? 0.12), Number(deflect.shakeTicks ?? 8));
     }
 
+    // And the other end of it: a blow the guard took until the breath behind it ran out (game/vitals.js). The
+    // blade is knocked aside, the body is open for the break's stun, and the camera says so louder than either
+    // of the answers that held. It is still not a blow that landed, so there is still no number over the body.
+    if (result?.guardBroken) {
+      const broken = combat.guardBreak ?? {};
+      punch?.shake(dirX, dirZ, Number(broken.shake ?? 0.2), Number(broken.shakeTicks ?? 10));
+      onGround?.({ x: target.position.x, z: target.position.z, kind: 'block', reach: Math.max(1, Number(target.radius ?? 0.5) * 2.2) });
+    }
+
     // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
     // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow
     // that puts the body down lands as one going down. The ring itself has no front (vfx/groundForce.js): it
@@ -19640,7 +19679,7 @@ function magnetTarget(position, angle, magnet, targets) {
   return best;
 }
 
-function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null }) {
+function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null, stamina = null }) {
   const state = {
     position: new THREE.Vector3(rig.position.x, 0, rig.position.z),
     velocity: new THREE.Vector3(),
@@ -19671,6 +19710,12 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     blocking: false,
     blocked: 0,
     deflected: 0,
+    // The breath the guard is paid out of (game/vitals.js): whether the pool is empty enough that the guard
+    // will not come up, how many blows broke it, and what the last blow cost.
+    staminaBroken: false,
+    guardBreaks: 0,
+    staminaSpent: 0,
+    lastCost: 0,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -19708,6 +19753,39 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
   let flash = null;
   let flashHost = null;
 
+  // The breath the guard is paid out of (game/vitals.js), handed in by main.js from the fight's own pools so
+  // that a card sets its ceiling. A body with no deck has none, and then nothing is ever spent: the guard is
+  // what it was before there was a pool.
+  const pool = () => (typeof stamina === 'function' ? stamina() : stamina);
+
+  // What one blow costs the pool, before it is spent: the two numbers the config gives that answer, and the
+  // multiplier a heavy blow carries.
+  function costOf(base, per, { damage = 0, hit = 'light' } = {}) {
+    const rules = stats.stamina ?? {};
+    const heavy = hit === 'heavy' ? Number(rules.heavyScale ?? 1) : 1;
+    return (Number(base ?? 0) + Number(per ?? 0) * Math.max(0, Number(damage) || 0)) * heavy;
+  }
+
+  // Spend it and report what the body has to do about it: a pool that ran dry breaks the guard — the blade
+  // comes down, the body is open for `breakStun` ticks, and nothing raises the guard until the breath is back.
+  function spendBreath(cost) {
+    const breath = pool();
+    const took = breath ? breath.spend(cost) : 0;
+    state.staminaSpent += took;
+    state.lastCost = took;
+    const rules = stats.stamina ?? {};
+    if (breath?.broken) {
+      if (!state.staminaBroken) state.guardBreaks += 1;
+      state.staminaBroken = true;
+      state.guard = 0;
+      state.blocking = false;
+      state.guardTicks = 0;
+      stun = Math.max(stun, Number(rules.breakStun ?? 20));
+      return { took, broken: true };
+    }
+    return { took, broken: false };
+  }
+
   // The flash on whichever body is showing (the rigged model once it has loaded).
   function flashOn() {
     const holder = rig.getObjectByName('vagrant-model') ?? rig;
@@ -19743,7 +19821,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     },
     // An enemy's blade. A roll's invulnerable ticks take it whole; otherwise the body flashes, freezes,
     // drops what it was doing and is shoved along the blow once its hitstop ends.
-    takeHit({ dirX = 0, dirZ = 0, knockback = 0, damage = 0 }) {
+    takeHit({ dirX = 0, dirZ = 0, knockback = 0, damage = 0, hit: blow = 'light' }) {
       if (state.invulnerable) {
         state.dodged += 1;
         return { dodged: true };
@@ -19751,6 +19829,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       // The guard stops a blow from in front: the blow runs from the attacker to the body, so it comes from
       // ahead when it runs against the facing.
       const guard = stats.block ?? {};
+      const breath = stats.stamina ?? {};
       const against = -(dirX * Math.sin(state.facing) + dirZ * Math.cos(state.facing));
       if (state.blocking && against >= Math.cos((Number(guard.arc ?? 150) * HERO_DEG) / 2)) {
         // Raised as the blow came, the guard does not just stop it: it turns it (combat/deflect.js), and the
@@ -19768,9 +19847,15 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
         // the heaviest of the three answers for that reason (CFG.ground.force.block), and a deflect heavier
         // still, because the blade turned it and the body behind it is off balance.
         onGround?.({ x: state.position.x, z: state.position.z, kind: deflect ? 'deflect' : 'block' });
-        // A stopped blow costs the pools nothing: the guard is what armour is instead of.
+        // A stopped blow costs the pools nothing: the guard is what armour is instead of. It costs the
+        // breath, though — a hold costs more of it than a turn, so a deflect is the cheaper answer as well as
+        // the deadlier one (game/vitals.js). An emptied pool breaks the guard where it stands.
+        const cost = deflect
+          ? costOf(breath.deflectCost, breath.deflectPerDamage, { damage, hit: blow })
+          : costOf(breath.blockCost, breath.blockPerDamage, { damage, hit: blow });
+        const spent = spendBreath(cost);
         onHurt?.({ damage: 0, blocked: true, deflected: deflect });
-        return { dodged: false, blocked: true, deflected: deflect };
+        return { dodged: false, blocked: true, deflected: deflect, stamina: spent.took, guardBroken: spent.broken };
       }
       const hit = CFG.combat.playerHit ?? {};
       state.struck += 1;
@@ -19782,9 +19867,11 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       onGround?.({ x: state.position.x, z: state.position.z, kind: 'hurt' });
       if (runner.def && runner.def.id !== 'roll') runner.stop();
       stun = 8;
-      // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it.
+      // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it. A
+      // blow that lands takes the wind out of the body too, which is the third thing the pool is spent on.
+      const spent = spendBreath(costOf(breath.hitCost, breath.hitPerDamage, { damage, hit: blow }));
       onHurt?.({ damage: Number(damage) || 0, blocked: false });
-      return { dodged: false };
+      return { dodged: false, blocked: false, stamina: spent.took, guardBroken: spent.broken };
     },
   };
 
@@ -19969,12 +20056,16 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
   }
 
   // The guard comes up while the block key is held and no move plays, and stops blows once it has been up
-  // holdFrom ticks; it drops at once for a move, and eases down over `lower` ticks when let go.
+  // holdFrom ticks; it drops at once for a move, and eases down over `lower` ticks when let go. An empty pool
+  // keeps it down: `staminaBroken` stays true until the breath is back to the pool's recover share, so
+  // holding the key through a break does nothing at all until then.
   function raiseGuard(ticks, input) {
     const guard = stats.block ?? {};
-    const up = Boolean(input.held.block) && !runner.def && stun <= 0;
+    const breathless = Boolean(pool()?.broken);
+    state.staminaBroken = breathless;
+    const up = Boolean(input.held.block) && !runner.def && stun <= 0 && !breathless;
     const rate = up ? 1 / Math.max(1, Number(guard.raise ?? 4)) : -1 / Math.max(1, Number(guard.lower ?? 6));
-    state.guard = runner.def ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
+    state.guard = runner.def || breathless ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
     state.guardTicks = up ? state.guardTicks + ticks : 0;
     state.blocking = up && state.guardTicks >= Number(guard.holdFrom ?? 3);
   }
@@ -21938,6 +22029,22 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     note('A blow that arrives within the deflect window of the key going down is a perfect deflect: no damage either way, but the blade rings and the Creep is thrown out of its swing. The window has to be longer than "blocks from", or the guard is only ever a block; 0 turns the deflect off.'),
   );
 
+  // ---- Stamina (the breath the guard is paid out of) ---------------------------------------------------------
+  panel.group('Feel · stamina', { top: true }).add(
+    slider({ label: 'Block costs', path: 'vagrant.stamina.blockCost', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: '… + per damage', path: 'vagrant.stamina.blockPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Deflect costs', path: 'vagrant.stamina.deflectCost', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: '… + per damage', path: 'vagrant.stamina.deflectPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'A blow landing costs', path: 'vagrant.stamina.hitCost', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: '… + per damage', path: 'vagrant.stamina.hitPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Heavy blow ×', path: 'vagrant.stamina.heavyScale', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Comes back (per second)', path: 'vagrant.stamina.regen', min: 0, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Guard back at (share)', path: 'vagrant.stamina.recoverShare', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Break stun (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
+    note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
+  );
+
   // ---- Turning to the cursor ---------------------------------------------------------------------------------
   panel.group('Feel · turning', { top: true }).add(
     toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),
@@ -23608,7 +23715,7 @@ function createDeck({ base, cards = [], seed = 1, handSize = HAND_SIZE, drawSeco
 }
 
 // src/game/vitals.js
-// A body's two numbers: the shield it wears and the health under it.
+// A body's three numbers: the shield it wears, the health under it, and the breath it guards with.
 //
 // Armour is its own pool, and it takes a blow before health does — a hit that is smaller than the pool is
 // spent on the pool and never reaches the body, which is what makes armour worth trading attack for. It does
@@ -23688,6 +23795,90 @@ function createVitals() {
   };
 }
 
+// A body's breath: the pool the guard is paid out of.
+//
+// It is what makes a guard something to spend rather than something to hold. A blow that stops on the blade
+// costs `blockCost` plus `blockPerDamage` of its own damage; one the blade turns costs far less, so a perfect
+// deflect is cheaper than a hold as well as deadlier; one that lands takes `hitCost` as the wind goes out of
+// the body. It comes back on its own, `regenDelay` seconds after the last spend, at `regen` points a second.
+//
+// At zero the guard breaks: it is down and cannot come up again until the pool is back to `recoverShare` of
+// its ceiling, which is what makes an emptied guard a real danger instead of a moment's pause. The ceiling is
+// the deck's (`stats.stam`, cards/stats.js) — a card is what makes a bigger tank, not a slider.
+//
+// The numbers live in CFG.vagrant.stamina and are read on every tick, so the panel's sliders take effect at
+// once, and the whole thing is whole numbers plus seconds, so the bar and the check agree with the fight.
+function createStamina() {
+  const rules = () => CFG.vagrant.stamina ?? {};
+  let ceiling = Math.max(1, Number(rules().max ?? 100));
+  let value = ceiling;
+  let wait = 0;
+  let broken = false;
+  let spent = 0;
+
+  // A new deck: the ceiling moves, and each pool moves with it, so a card drawn mid-fight cannot be used as a
+  // refill to lean on (`carry`, the way game/vitals.js keeps health).
+  function set({ max = ceiling } = {}, carry = false) {
+    const lost = Math.max(0, ceiling - value);
+    ceiling = Math.max(1, Math.round(Number(max) || ceiling || 1));
+    value = carry ? Math.max(0, ceiling - lost) : ceiling;
+    if (value <= 0) broken = true;
+    else if (!carry) broken = false;
+    return value;
+  }
+
+  // What a blow takes off the pool. Returns what was actually there to take, so the caller can tell a blow
+  // that emptied it (`broken`) from one that merely spent some of it.
+  function spend(amount) {
+    const whole = Math.max(0, Math.round(Number(amount) || 0));
+    const took = Math.min(value, whole);
+    value -= took;
+    spent += took;
+    wait = Math.max(0, Number(rules().regenDelay ?? 0.6));
+    if (value <= 0) broken = true;
+    return took;
+  }
+
+  // The breath coming back. `dt` is the tick's own seconds, so the refill is a rate and not a per-frame step.
+  function tick(dt) {
+    const steps = Math.max(0, Number(dt) || 0);
+    if (wait > 0) {
+      wait = Math.max(0, wait - steps);
+      return value;
+    }
+    if (value >= ceiling) return value;
+    value = Math.min(ceiling, value + Math.max(0, Number(rules().regen ?? 0)) * steps);
+    if (broken && value >= ceiling * Math.max(0, Math.min(1, Number(rules().recoverShare ?? 0.35)))) broken = false;
+    return value;
+  }
+
+  return {
+    set,
+    spend,
+    tick,
+    get value() {
+      return value;
+    },
+    get max() {
+      return ceiling;
+    },
+    get share() {
+      return ceiling > 0 ? value / ceiling : 0;
+    },
+    // The guard is down and cannot come up: the pool was emptied.
+    get broken() {
+      return broken;
+    },
+    get empty() {
+      return value <= 0;
+    },
+    // How much came off the pool in all, for a check or a readout.
+    get spent() {
+      return spent;
+    },
+  };
+}
+
 // src/cards/stats.js
 // Adding a hand up: what the body becomes with the cards that are in it.
 //
@@ -23696,13 +23887,15 @@ function createVitals() {
 // the pools, the hero's pace and the resolver's damage). Keeping them apart is what lets a card be printed as
 // "+12 HP → 100" instead of a number the player has to add up themselves.
 //
-// The cards are added in the units the base is written in: `hp`, `atk`, `armor` and `def` are absolute, `spd`
-// is percent points on the base's paces (5 is five per cent faster). Two things are clamped rather than
-// allowed to run away: a body never comes out with less than one point of health and never with less than a
-// fifth of its pace, so a deck built badly is weak, not unplayable. Armour is a pool, so it cannot go below
-// none.
+// The cards are added in the units the base is written in: `hp`, `atk`, `armor`, `def` and `stam` are
+// absolute, `spd` is percent points on the base's paces (5 is five per cent faster). Two things are clamped
+// rather than allowed to run away: a body never comes out with less than one point of health and never with
+// less than a fifth of its pace, so a deck built badly is weak, not unplayable. Armour is a pool, so it cannot
+// go below none. `stam` is the guard's pool (game/vitals.js), and it keeps a floor too: a deck cannot leave a
+// body with a guard that breaks on the first blow, because then the guard would not exist at all.
 
 const MIN_PACE = 0.2;
+const MIN_STAM = 25;
 
 // The line a single card contributes, in the base's units. `spd` becomes `pace` here (percent points), so the
 // three lines can be added up without a special case in the middle of the sum.
@@ -23714,6 +23907,7 @@ function contribution(card) {
     pace: Number(mods.spd ?? 0),
     def: Number(mods.def ?? 0),
     armor: Number(mods.armor ?? 0),
+    stam: Number(mods.stam ?? 0),
   };
 }
 
@@ -23724,8 +23918,9 @@ function deriveLine(base, cards = []) {
     speed: Number(base?.stats?.speed ?? 1),
     def: Number(base?.stats?.def ?? 0),
     armor: Number(base?.stats?.armor ?? 0),
+    stam: Number(base?.stats?.stam ?? 100),
   };
-  const add = { hp: 0, atk: 0, pace: 0, def: 0, armor: 0 };
+  const add = { hp: 0, atk: 0, pace: 0, def: 0, armor: 0, stam: 0 };
   for (const card of cards) {
     // The base card is not added twice: it is the line the hand is built on.
     if (!card || card.base) continue;
@@ -23735,6 +23930,7 @@ function deriveLine(base, cards = []) {
     add.pace += row.pace;
     add.def += row.def;
     add.armor += row.armor;
+    add.stam += row.stam;
   }
   return {
     from,
@@ -23745,6 +23941,7 @@ function deriveLine(base, cards = []) {
       speed: Math.max(MIN_PACE, from.speed * (1 + add.pace / 100)),
       def: Math.max(0, from.def + add.def),
       armor: Math.max(0, Math.round(from.armor + add.armor)),
+      stam: Math.max(MIN_STAM, Math.round(from.stam + add.stam)),
     },
   };
 }
@@ -23770,13 +23967,13 @@ function attackScale(stats) {
 // src/game/battle.js
 // The fight, as far as the cards are concerned: who is holding what, and when the next one comes up.
 //
-// It owns a deck (cards/deck.js) and a pair of pools (game/vitals.js), and it is what the rest of the game
+// It owns a deck (cards/deck.js) and the three pools (game/vitals.js), and it is what the rest of the game
 // asks for "how hard does this body hit" and "how fast does it run". The deck is armed at the shrine, before
 // there is a fight; the clock only starts when something turns on you — a Creep leaving its idle for the
 // chase — and from that moment the hand fills, one card every `drawSeconds`.
 //
 // Nothing else in the game needs to know a card exists: the hero reads `attackScale()` and `paceScale()`,
-// a blow that lands on the body goes through `hurt()`, and the HUD reads the hand and the two pools. That
+// a blow that lands on the body goes through `hurt()`, and the HUD reads the hand and the pools. That
 // keeps the card system out of the combat code entirely, which is what lets the VFX on an active card be
 // added later without touching a move.
 
@@ -23785,6 +23982,9 @@ const EVENT_LIFE = 2.4;
 
 function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   const vitals = createVitals();
+  // The guard's breath (game/vitals.js): its ceiling is the deck's `stam`, so a card is what makes it bigger,
+  // and the hero spends it — a stopped or turned blow here, a landing one as the wind goes out.
+  const stamina = createStamina();
   let deck = null;
   let base = null;
   let line = null;
@@ -23820,13 +24020,16 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     return deck;
   }
 
-  // What the hand adds up to right now, and the two pools that follow from it. Called on every draw and put
-  // back, and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
+  // What the hand adds up to right now, and the pools that follow from it. Called on every draw and put back,
+  // and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
   // a bigger hand cannot be used as a heal; a deck rebuilt at the shrine fills both pools.
   function refresh(carry = false) {
     line = deriveLine(base, deck ? deck.hand : []);
     stats = line.total;
     vitals.set({ hp: stats.hp, armor: stats.armor }, carry);
+    // The same rule for the breath: a card drawn mid-fight lifts the ceiling and carries what has been spent,
+    // so a bigger tank is not a refill.
+    stamina.set({ max: stats.stam }, carry);
     // Cutting a card that was holding health up can take the ceiling below what has already been spent. The
     // body is left on one point rather than dropped: putting a card back is a decision, not a killing blow.
     if (carry && !down && vitals.health <= 0) vitals.heal(1);
@@ -23849,6 +24052,9 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // One simulation tick. `dt` is the tick's own seconds, so the 30 s wait is 30 s whatever the frame rate.
   function tick(dt) {
     if (!deck || down) return;
+    // The breath comes back whether or not the hand is moving, and whether or not anything is on its way: a
+    // guard that was broken is only ever got back by standing off and waiting.
+    stamina.tick(dt);
     if (!started && aggroed()) start();
     if (!started) return;
     const drawn = deck.tick(dt);
@@ -23875,8 +24081,10 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard. A blow
   // the guard stopped (`blocked`) never reaches the pools at all: takeDamage's floor of one point is there so
   // a heavy guard cannot make a body untouchable by real blows, and a blocked blow is not a blow that landed.
-  // `deflected` says it was turned (combat/deflect.js) rather than held: nothing off the pools either way, but
-  // the answer keeps it, so what comes next (the stamina drain) can tell the two apart.
+  // `deflected` says it was turned (combat/deflect.js) rather than held: nothing off the pools either way. The
+  // breath is the one pool such a blow does touch, and the hero spends it there (characters/hero.js), where the
+  // answer to the blow is decided: a deflect costs far less of it than a hold, and an emptied pool breaks the
+  // guard.
   function hurt(amount, { blocked = false, deflected = false } = {}) {
     if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
     if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true, deflected: deflected === true };
@@ -23900,10 +24108,12 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     started = false;
     down = false;
     events.length = 0;
+    stamina.set({ max: Number(CFG.vagrant.stamina?.max ?? 100) }, false);
   }
 
   return {
     vitals,
+    stamina,
     arm,
     discard,
     hurt,
@@ -23977,28 +24187,28 @@ const BASE_CARDS = [
     name: 'The Vagrant',
     suit: 'blade',
     text: 'Even in all four. Nothing to lean on, nothing to lose.',
-    stats: { hp: 80, atk: 10, speed: 1, def: 0, armor: 0 },
+    stats: { hp: 80, atk: 10, speed: 1, def: 0, armor: 0, stam: 100 },
   },
   {
     id: 'warden',
     name: 'The Warden',
     suit: 'ward',
     text: 'Holds the door. Slow off the mark, hard to put down.',
-    stats: { hp: 108, atk: 8, speed: 0.92, def: 2, armor: 18 },
+    stats: { hp: 108, atk: 8, speed: 0.92, def: 2, armor: 18, stam: 130 },
   },
   {
     id: 'binder',
     name: 'The Binder',
     suit: 'ash',
     text: 'Bleeds for reach. Every cut of theirs is a little further in.',
-    stats: { hp: 68, atk: 14, speed: 1.02, def: 0, armor: 4 },
+    stats: { hp: 68, atk: 14, speed: 1.02, def: 0, armor: 4, stam: 88 },
   },
   {
     id: 'reaver',
     name: 'The Reaver',
     suit: 'step',
     text: 'First there, first to swing. Nothing spare anywhere else.',
-    stats: { hp: 74, atk: 11, speed: 1.12, def: 0, armor: 0 },
+    stats: { hp: 74, atk: 11, speed: 1.12, def: 0, armor: 0, stam: 110 },
   },
 ];
 
@@ -24013,17 +24223,17 @@ const POOL = [
   { id: 'ashbulwark', name: 'Ash Bulwark', suit: 'ward', text: 'Slab of the old wall, still smoking.', mods: { armor: 16, spd: -5 } },
   { id: 'bleedingcut', name: 'Bleeding Cut', suit: 'blade', text: 'You open yourself to open them.', mods: { atk: 4, hp: -10 } },
   { id: 'pilgrims', name: "Pilgrim's Rest", suit: 'ward', text: 'Sit, eat, and go on slower than you came.', mods: { hp: 12, armor: 6, atk: -3 } },
-  { id: 'hollowbones', name: 'Hollow Bones', suit: 'step', text: 'Almost nothing carrying itself.', mods: { spd: 10, hp: -12 } },
+  { id: 'hollowbones', name: 'Hollow Bones', suit: 'step', text: 'Almost nothing carrying itself.', mods: { spd: 10, hp: -12, stam: -20 } },
   { id: 'thickskin', name: 'Thick Skin', suit: 'ward', text: 'Hide cured over a fire, and it weighs what hide weighs.', mods: { def: 2, hp: 8, spd: -3 } },
   { id: 'whetstone', name: 'Whetstone', suit: 'blade', text: 'Sit still a while and put an edge on it. It is worth the sitting.', mods: { atk: 2, spd: -2 } },
   { id: 'heavygrip', name: 'Heavy Grip', suit: 'blade', text: 'Both hands on it, then.', mods: { atk: 3, spd: -4 } },
   { id: 'runnersheart', name: "Runner's Heart", suit: 'step', text: 'Beats through the plate it forgot to wear.', mods: { spd: 6, armor: -3 } },
   { id: 'cairnmail', name: 'Cairn Mail', suit: 'ward', text: 'Every stone a name. It is very heavy.', mods: { armor: 18, hp: -10 } },
-  { id: 'secondwind', name: 'Second Wind', suit: 'ash', text: 'Breath comes back. The guard does not.', mods: { hp: 20, def: -2 } },
+  { id: 'secondwind', name: 'Second Wind', suit: 'ash', text: 'Breath comes back. The guard does not.', mods: { hp: 20, def: -2, stam: 30 } },
   { id: 'frayedcharm', name: 'Frayed Charm', suit: 'ash', text: 'Something someone tied, once.', mods: { atk: 1, def: 1, spd: -4 } },
   { id: 'rustedspite', name: 'Rusted Spite', suit: 'blade', text: 'It still cuts. It takes some of you.', mods: { atk: 5, hp: -14 } },
   { id: 'bramblecloak', name: 'Bramble Cloak', suit: 'ward', text: 'Thorn over thorn over the arm.', mods: { armor: 12, atk: -4 } },
-  { id: 'stonefists', name: 'Stone Fists', suit: 'blade', text: 'Set your feet, and pay for it.', mods: { def: 2, atk: 2, spd: -10 } },
+  { id: 'stonefists', name: 'Stone Fists', suit: 'blade', text: 'Set your feet, and pay for it.', mods: { def: 2, atk: 2, spd: -10, stam: 20 } },
   { id: 'emberstride', name: 'Ember Stride', suit: 'step', text: 'Burns off the harness as you go.', mods: { spd: 7, armor: -6 } },
   { id: 'vowsilence', name: 'Vow of Silence', suit: 'ash', text: 'Nothing to say and nothing to cut.', mods: { def: 3, atk: -2 } },
   { id: 'splitknuckle', name: 'Split Knuckle', suit: 'blade', text: 'Hit them back with it.', mods: { atk: 3, def: -1 } },
@@ -24060,7 +24270,7 @@ function poolCards() {
 // reading. `spd` is percent points on the base's paces and the rest are the base's own units, so the two read
 // differently — `+14 HP` against `+5% SPD`.
 
-const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM' };
+const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM', stam: 'STAM' };
 
 // [{ name, shown, good }] in the order the card lists them.
 function modLines(mods) {
@@ -24079,9 +24289,10 @@ const STAT_ROWS = [
   { key: 'speed', name: 'SPD', percent: true },
   { key: 'def', name: 'DEF' },
   { key: 'armor', name: 'ARM' },
+  { key: 'stam', name: 'STAM' },
 ];
 
-const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor' };
+const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor', stam: 'stam' };
 
 // A stat as the base card writes it: `speed` is a multiplier, and reads as a percentage of the paces.
 function statText(key, value) {
@@ -24722,7 +24933,9 @@ function buildPlate(kind) {
   const pools = document.createElement('span');
   pools.className = 'pools';
   const tracks = {};
-  for (const pool of ['arm', 'hp']) {
+  // Armour over health over the breath: the two the deck pays for, and the one the guard is paid out of. A foe
+  // has no breath bar at all, so the third one is hidden until a body hands one over.
+  for (const pool of ['arm', 'hp', 'stam']) {
     const track = document.createElement('em');
     track.className = `bar ${pool}`;
     const fill = document.createElement('b');
@@ -24801,19 +25014,31 @@ function createNameplates() {
       const scale = Math.min(1.05, Math.max(0.72, 1.08 - distance / 70));
       plate.el.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
 
+      const maxStamina = Number(body.maxStamina) || 0;
+      const stamina = Math.max(0, Number(body.stamina) || 0);
       const armShare = maxArmor > 0 ? Math.round((armor / maxArmor) * 100) : 0;
       const hpShare = Math.round((health / maxHealth) * 100);
-      const key = `${armShare}/${hpShare}/${maxArmor}`;
+      const stamShare = maxStamina > 0 ? Math.round((stamina / maxStamina) * 100) : 0;
+      const key = `${armShare}/${hpShare}/${maxArmor}/${stamShare}/${body.staminaBroken ? 'b' : '-'}`;
       if (key !== plate.last) {
         plate.last = key;
         plate.arm.fill.style.width = `${armShare}%`;
         plate.hp.fill.style.width = `${hpShare}%`;
         plate.arm.track.classList.toggle('bare', maxArmor <= 0);
+        // The breath: its own thin bar under the health, dimmed to a line while the guard is broken, so an
+        // emptied pool is read without looking away from the body it belongs to.
+        plate.stam.track.style.display = maxStamina > 0 ? '' : 'none';
+        plate.stam.fill.style.width = `${stamShare}%`;
+        plate.stam.track.classList.toggle('broken', body.staminaBroken === true);
         plate.num.innerHTML =
           `<b>${health}</b>/${maxHealth}` + (maxArmor > 0 ? `<em>${armor}</em>` : '');
         plate.el.dataset.hp = `${health}/${maxHealth}`;
         plate.el.dataset.armor = `${armor}/${maxArmor}`;
-        plate.el.title = `${body.name ?? ''} ${health}/${maxHealth}${maxArmor > 0 ? ` · ${armor} armour` : ''}`.trim();
+        plate.el.dataset.stamina = `${Math.round(stamina)}/${maxStamina}`;
+        plate.el.dataset.broken = body.staminaBroken === true ? 'yes' : 'no';
+        plate.el.title =
+          `${body.name ?? ''} ${health}/${maxHealth}${maxArmor > 0 ? ` · ${armor} armour` : ''}` +
+          `${maxStamina > 0 ? ` · ${Math.round(stamina)}/${maxStamina} breath` : ''}`.trim();
       }
     }
     for (const [id, plate] of plates) {
@@ -24966,6 +25191,9 @@ const players = CFG.players.map((entry, index) => {
     // A blow that got past the guard comes off the pools (game/battle.js), which answer with DEF and armour.
     onHurt: (hurt) => battle?.hurt(hurt.damage, { blocked: hurt.blocked === true, deflected: hurt.deflected === true }),
     mods: heroMods,
+    // The breath the guard is paid out of: the fight's own pool, so its ceiling is the deck's, and none at all
+    // until a deck is armed (game/vitals.js, characters/hero.js).
+    stamina: () => battle?.stamina ?? null,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;
       // Where the body lands: the move's step still to come, along its angle. A cut that carries the body
@@ -25219,6 +25447,10 @@ function bodyPlates() {
       maxHealth: live.maxHealth,
       armor: live.armor,
       maxArmor: live.maxArmor,
+      // The guard's breath, drawn thin under health: the third pool the body owns.
+      stamina: battle.stamina.value,
+      maxStamina: battle.stamina.max,
+      staminaBroken: battle.stamina.broken,
     });
   }
   for (const [i, creep] of creeps.list.entries()) {

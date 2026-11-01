@@ -51,7 +51,7 @@ function magnetTarget(position, angle, magnet, targets) {
   return best;
 }
 
-export function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null }) {
+export function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGround, onHurt = null, mods = null, stamina = null }) {
   const state = {
     position: new THREE.Vector3(rig.position.x, 0, rig.position.z),
     velocity: new THREE.Vector3(),
@@ -82,6 +82,12 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     blocking: false,
     blocked: 0,
     deflected: 0,
+    // The breath the guard is paid out of (game/vitals.js): whether the pool is empty enough that the guard
+    // will not come up, how many blows broke it, and what the last blow cost.
+    staminaBroken: false,
+    guardBreaks: 0,
+    staminaSpent: 0,
+    lastCost: 0,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -119,6 +125,39 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
   let flash = null;
   let flashHost = null;
 
+  // The breath the guard is paid out of (game/vitals.js), handed in by main.js from the fight's own pools so
+  // that a card sets its ceiling. A body with no deck has none, and then nothing is ever spent: the guard is
+  // what it was before there was a pool.
+  const pool = () => (typeof stamina === 'function' ? stamina() : stamina);
+
+  // What one blow costs the pool, before it is spent: the two numbers the config gives that answer, and the
+  // multiplier a heavy blow carries.
+  function costOf(base, per, { damage = 0, hit = 'light' } = {}) {
+    const rules = stats.stamina ?? {};
+    const heavy = hit === 'heavy' ? Number(rules.heavyScale ?? 1) : 1;
+    return (Number(base ?? 0) + Number(per ?? 0) * Math.max(0, Number(damage) || 0)) * heavy;
+  }
+
+  // Spend it and report what the body has to do about it: a pool that ran dry breaks the guard — the blade
+  // comes down, the body is open for `breakStun` ticks, and nothing raises the guard until the breath is back.
+  function spendBreath(cost) {
+    const breath = pool();
+    const took = breath ? breath.spend(cost) : 0;
+    state.staminaSpent += took;
+    state.lastCost = took;
+    const rules = stats.stamina ?? {};
+    if (breath?.broken) {
+      if (!state.staminaBroken) state.guardBreaks += 1;
+      state.staminaBroken = true;
+      state.guard = 0;
+      state.blocking = false;
+      state.guardTicks = 0;
+      stun = Math.max(stun, Number(rules.breakStun ?? 20));
+      return { took, broken: true };
+    }
+    return { took, broken: false };
+  }
+
   // The flash on whichever body is showing (the rigged model once it has loaded).
   function flashOn() {
     const holder = rig.getObjectByName('vagrant-model') ?? rig;
@@ -154,7 +193,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     },
     // An enemy's blade. A roll's invulnerable ticks take it whole; otherwise the body flashes, freezes,
     // drops what it was doing and is shoved along the blow once its hitstop ends.
-    takeHit({ dirX = 0, dirZ = 0, knockback = 0, damage = 0 }) {
+    takeHit({ dirX = 0, dirZ = 0, knockback = 0, damage = 0, hit: blow = 'light' }) {
       if (state.invulnerable) {
         state.dodged += 1;
         return { dodged: true };
@@ -162,6 +201,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       // The guard stops a blow from in front: the blow runs from the attacker to the body, so it comes from
       // ahead when it runs against the facing.
       const guard = stats.block ?? {};
+      const breath = stats.stamina ?? {};
       const against = -(dirX * Math.sin(state.facing) + dirZ * Math.cos(state.facing));
       if (state.blocking && against >= Math.cos((Number(guard.arc ?? 150) * HERO_DEG) / 2)) {
         // Raised as the blow came, the guard does not just stop it: it turns it (combat/deflect.js), and the
@@ -179,9 +219,15 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
         // the heaviest of the three answers for that reason (CFG.ground.force.block), and a deflect heavier
         // still, because the blade turned it and the body behind it is off balance.
         onGround?.({ x: state.position.x, z: state.position.z, kind: deflect ? 'deflect' : 'block' });
-        // A stopped blow costs the pools nothing: the guard is what armour is instead of.
+        // A stopped blow costs the pools nothing: the guard is what armour is instead of. It costs the
+        // breath, though — a hold costs more of it than a turn, so a deflect is the cheaper answer as well as
+        // the deadlier one (game/vitals.js). An emptied pool breaks the guard where it stands.
+        const cost = deflect
+          ? costOf(breath.deflectCost, breath.deflectPerDamage, { damage, hit: blow })
+          : costOf(breath.blockCost, breath.blockPerDamage, { damage, hit: blow });
+        const spent = spendBreath(cost);
         onHurt?.({ damage: 0, blocked: true, deflected: deflect });
-        return { dodged: false, blocked: true, deflected: deflect };
+        return { dodged: false, blocked: true, deflected: deflect, stamina: spent.took, guardBroken: spent.broken };
       }
       const hit = CFG.combat.playerHit ?? {};
       state.struck += 1;
@@ -193,9 +239,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       onGround?.({ x: state.position.x, z: state.position.z, kind: 'hurt' });
       if (runner.def && runner.def.id !== 'roll') runner.stop();
       stun = 8;
-      // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it.
+      // What it takes off the body: the attacker's number, and game/battle.js answers the pools with it. A
+      // blow that lands takes the wind out of the body too, which is the third thing the pool is spent on.
+      const spent = spendBreath(costOf(breath.hitCost, breath.hitPerDamage, { damage, hit: blow }));
       onHurt?.({ damage: Number(damage) || 0, blocked: false });
-      return { dodged: false };
+      return { dodged: false, blocked: false, stamina: spent.took, guardBroken: spent.broken };
     },
   };
 
@@ -380,12 +428,16 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
   }
 
   // The guard comes up while the block key is held and no move plays, and stops blows once it has been up
-  // holdFrom ticks; it drops at once for a move, and eases down over `lower` ticks when let go.
+  // holdFrom ticks; it drops at once for a move, and eases down over `lower` ticks when let go. An empty pool
+  // keeps it down: `staminaBroken` stays true until the breath is back to the pool's recover share, so
+  // holding the key through a break does nothing at all until then.
   function raiseGuard(ticks, input) {
     const guard = stats.block ?? {};
-    const up = Boolean(input.held.block) && !runner.def && stun <= 0;
+    const breathless = Boolean(pool()?.broken);
+    state.staminaBroken = breathless;
+    const up = Boolean(input.held.block) && !runner.def && stun <= 0 && !breathless;
     const rate = up ? 1 / Math.max(1, Number(guard.raise ?? 4)) : -1 / Math.max(1, Number(guard.lower ?? 6));
-    state.guard = runner.def ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
+    state.guard = runner.def || breathless ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
     state.guardTicks = up ? state.guardTicks + ticks : 0;
     state.blocking = up && state.guardTicks >= Number(guard.holdFrom ?? 3);
   }

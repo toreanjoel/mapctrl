@@ -189,6 +189,20 @@
           0.2
         ]
       }
+    },
+    "stamina": {
+      "max": 100,
+      "regen": 14,
+      "regenDelay": 0.7,
+      "blockCost": 8,
+      "blockPerDamage": 0.55,
+      "deflectCost": 2,
+      "deflectPerDamage": 0.15,
+      "hitCost": 6,
+      "hitPerDamage": 0.5,
+      "heavyScale": 1.3,
+      "recoverShare": 0.35,
+      "breakStun": 20
     }
   },
   "input": {
@@ -281,6 +295,10 @@
     "deflect": {
       "shake": 0.12,
       "shakeTicks": 8
+    },
+    "guardBreak": {
+      "shake": 0.22,
+      "shakeTicks": 10
     }
   },
   "feel": {

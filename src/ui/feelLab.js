@@ -232,6 +232,22 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     note('A blow that arrives within the deflect window of the key going down is a perfect deflect: no damage either way, but the blade rings and the Creep is thrown out of its swing. The window has to be longer than "blocks from", or the guard is only ever a block; 0 turns the deflect off.'),
   );
 
+  // ---- Stamina (the breath the guard is paid out of) ---------------------------------------------------------
+  panel.group('Feel · stamina', { top: true }).add(
+    slider({ label: 'Block costs', path: 'vagrant.stamina.blockCost', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: '… + per damage', path: 'vagrant.stamina.blockPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Deflect costs', path: 'vagrant.stamina.deflectCost', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: '… + per damage', path: 'vagrant.stamina.deflectPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'A blow landing costs', path: 'vagrant.stamina.hitCost', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: '… + per damage', path: 'vagrant.stamina.hitPerDamage', min: 0, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Heavy blow ×', path: 'vagrant.stamina.heavyScale', min: 0.5, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Comes back (per second)', path: 'vagrant.stamina.regen', min: 0, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Guard back at (share)', path: 'vagrant.stamina.recoverShare', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Break stun (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
+    note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
+  );
+
   // ---- Turning to the cursor ---------------------------------------------------------------------------------
   panel.group('Feel · turning', { top: true }).add(
     toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),

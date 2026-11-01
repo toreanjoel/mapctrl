@@ -3,7 +3,7 @@
 // reading. `spd` is percent points on the base's paces and the rest are the base's own units, so the two read
 // differently — `+14 HP` against `+5% SPD`.
 
-export const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM' };
+export const STAT_NAMES = { hp: 'HP', atk: 'ATK', spd: 'SPD', def: 'DEF', armor: 'ARM', stam: 'STAM' };
 
 // [{ name, shown, good }] in the order the card lists them.
 export function modLines(mods) {
@@ -22,9 +22,10 @@ export const STAT_ROWS = [
   { key: 'speed', name: 'SPD', percent: true },
   { key: 'def', name: 'DEF' },
   { key: 'armor', name: 'ARM' },
+  { key: 'stam', name: 'STAM' },
 ];
 
-const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor' };
+const KEY_OF = { hp: 'hp', atk: 'atk', spd: 'speed', speed: 'speed', def: 'def', armor: 'armor', stam: 'stam' };
 
 // A stat as the base card writes it: `speed` is a multiplier, and reads as a percentage of the paces.
 export function statText(key, value) {

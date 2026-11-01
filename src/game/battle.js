@@ -1,18 +1,18 @@
 // The fight, as far as the cards are concerned: who is holding what, and when the next one comes up.
 //
-// It owns a deck (cards/deck.js) and a pair of pools (game/vitals.js), and it is what the rest of the game
+// It owns a deck (cards/deck.js) and the three pools (game/vitals.js), and it is what the rest of the game
 // asks for "how hard does this body hit" and "how fast does it run". The deck is armed at the shrine, before
 // there is a fight; the clock only starts when something turns on you — a Creep leaving its idle for the
 // chase — and from that moment the hand fills, one card every `drawSeconds`.
 //
 // Nothing else in the game needs to know a card exists: the hero reads `attackScale()` and `paceScale()`,
-// a blow that lands on the body goes through `hurt()`, and the HUD reads the hand and the two pools. That
+// a blow that lands on the body goes through `hurt()`, and the HUD reads the hand and the pools. That
 // keeps the card system out of the combat code entirely, which is what lets the VFX on an active card be
 // added later without touching a move.
 
 import { CFG } from '../config.js';
 import { createDeck, HAND_SIZE, DRAW_SECONDS } from '../cards/deck.js';
-import { createVitals } from './vitals.js';
+import { createVitals, createStamina } from './vitals.js';
 import { deriveLine, takeDamage, attackScale } from '../cards/stats.js';
 
 // How long a card or a drop of health is called out on screen, in seconds of real time.
@@ -20,6 +20,9 @@ const EVENT_LIFE = 2.4;
 
 export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   const vitals = createVitals();
+  // The guard's breath (game/vitals.js): its ceiling is the deck's `stam`, so a card is what makes it bigger,
+  // and the hero spends it — a stopped or turned blow here, a landing one as the wind goes out.
+  const stamina = createStamina();
   let deck = null;
   let base = null;
   let line = null;
@@ -55,13 +58,16 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     return deck;
   }
 
-  // What the hand adds up to right now, and the two pools that follow from it. Called on every draw and put
-  // back, and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
+  // What the hand adds up to right now, and the pools that follow from it. Called on every draw and put back,
+  // and on a rebuilt deck. A card drawn mid-fight lifts the ceiling and carries the damage with it, so
   // a bigger hand cannot be used as a heal; a deck rebuilt at the shrine fills both pools.
   function refresh(carry = false) {
     line = deriveLine(base, deck ? deck.hand : []);
     stats = line.total;
     vitals.set({ hp: stats.hp, armor: stats.armor }, carry);
+    // The same rule for the breath: a card drawn mid-fight lifts the ceiling and carries what has been spent,
+    // so a bigger tank is not a refill.
+    stamina.set({ max: stats.stam }, carry);
     // Cutting a card that was holding health up can take the ceiling below what has already been spent. The
     // body is left on one point rather than dropped: putting a card back is a decision, not a killing blow.
     if (carry && !down && vitals.health <= 0) vitals.heal(1);
@@ -84,6 +90,9 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // One simulation tick. `dt` is the tick's own seconds, so the 30 s wait is 30 s whatever the frame rate.
   function tick(dt) {
     if (!deck || down) return;
+    // The breath comes back whether or not the hand is moving, and whether or not anything is on its way: a
+    // guard that was broken is only ever got back by standing off and waiting.
+    stamina.tick(dt);
     if (!started && aggroed()) start();
     if (!started) return;
     const drawn = deck.tick(dt);
@@ -110,8 +119,10 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard. A blow
   // the guard stopped (`blocked`) never reaches the pools at all: takeDamage's floor of one point is there so
   // a heavy guard cannot make a body untouchable by real blows, and a blocked blow is not a blow that landed.
-  // `deflected` says it was turned (combat/deflect.js) rather than held: nothing off the pools either way, but
-  // the answer keeps it, so what comes next (the stamina drain) can tell the two apart.
+  // `deflected` says it was turned (combat/deflect.js) rather than held: nothing off the pools either way. The
+  // breath is the one pool such a blow does touch, and the hero spends it there (characters/hero.js), where the
+  // answer to the blow is decided: a deflect costs far less of it than a hold, and an emptied pool breaks the
+  // guard.
   function hurt(amount, { blocked = false, deflected = false } = {}) {
     if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
     if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true, deflected: deflected === true };
@@ -135,10 +146,12 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     started = false;
     down = false;
     events.length = 0;
+    stamina.set({ max: Number(CFG.vagrant.stamina?.max ?? 100) }, false);
   }
 
   return {
     vitals,
+    stamina,
     arm,
     discard,
     hurt,

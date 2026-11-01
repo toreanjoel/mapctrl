@@ -69,6 +69,15 @@ export function createResolver({ hitstop, shake, punch, numbers, onGround = null
       punch?.shake(dirX, dirZ, Number(deflect.shake ?? 0.12), Number(deflect.shakeTicks ?? 8));
     }
 
+    // And the other end of it: a blow the guard took until the breath behind it ran out (game/vitals.js). The
+    // blade is knocked aside, the body is open for the break's stun, and the camera says so louder than either
+    // of the answers that held. It is still not a blow that landed, so there is still no number over the body.
+    if (result?.guardBroken) {
+      const broken = combat.guardBreak ?? {};
+      punch?.shake(dirX, dirZ, Number(broken.shake ?? 0.2), Number(broken.shakeTicks ?? 10));
+      onGround?.({ x: target.position.x, z: target.position.z, kind: 'block', reach: Math.max(1, Number(target.radius ?? 0.5) * 2.2) });
+    }
+
     // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
     // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow
     // that puts the body down lands as one going down. The ring itself has no front (vfx/groundForce.js): it

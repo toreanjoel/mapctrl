@@ -27,7 +27,9 @@ function buildPlate(kind) {
   const pools = document.createElement('span');
   pools.className = 'pools';
   const tracks = {};
-  for (const pool of ['arm', 'hp']) {
+  // Armour over health over the breath: the two the deck pays for, and the one the guard is paid out of. A foe
+  // has no breath bar at all, so the third one is hidden until a body hands one over.
+  for (const pool of ['arm', 'hp', 'stam']) {
     const track = document.createElement('em');
     track.className = `bar ${pool}`;
     const fill = document.createElement('b');
@@ -106,19 +108,31 @@ export function createNameplates() {
       const scale = Math.min(1.05, Math.max(0.72, 1.08 - distance / 70));
       plate.el.style.transform = `translate(-50%, -100%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(3)})`;
 
+      const maxStamina = Number(body.maxStamina) || 0;
+      const stamina = Math.max(0, Number(body.stamina) || 0);
       const armShare = maxArmor > 0 ? Math.round((armor / maxArmor) * 100) : 0;
       const hpShare = Math.round((health / maxHealth) * 100);
-      const key = `${armShare}/${hpShare}/${maxArmor}`;
+      const stamShare = maxStamina > 0 ? Math.round((stamina / maxStamina) * 100) : 0;
+      const key = `${armShare}/${hpShare}/${maxArmor}/${stamShare}/${body.staminaBroken ? 'b' : '-'}`;
       if (key !== plate.last) {
         plate.last = key;
         plate.arm.fill.style.width = `${armShare}%`;
         plate.hp.fill.style.width = `${hpShare}%`;
         plate.arm.track.classList.toggle('bare', maxArmor <= 0);
+        // The breath: its own thin bar under the health, dimmed to a line while the guard is broken, so an
+        // emptied pool is read without looking away from the body it belongs to.
+        plate.stam.track.style.display = maxStamina > 0 ? '' : 'none';
+        plate.stam.fill.style.width = `${stamShare}%`;
+        plate.stam.track.classList.toggle('broken', body.staminaBroken === true);
         plate.num.innerHTML =
           `<b>${health}</b>/${maxHealth}` + (maxArmor > 0 ? `<em>${armor}</em>` : '');
         plate.el.dataset.hp = `${health}/${maxHealth}`;
         plate.el.dataset.armor = `${armor}/${maxArmor}`;
-        plate.el.title = `${body.name ?? ''} ${health}/${maxHealth}${maxArmor > 0 ? ` · ${armor} armour` : ''}`.trim();
+        plate.el.dataset.stamina = `${Math.round(stamina)}/${maxStamina}`;
+        plate.el.dataset.broken = body.staminaBroken === true ? 'yes' : 'no';
+        plate.el.title =
+          `${body.name ?? ''} ${health}/${maxHealth}${maxArmor > 0 ? ` · ${armor} armour` : ''}` +
+          `${maxStamina > 0 ? ` · ${Math.round(stamina)}/${maxStamina} breath` : ''}`.trim();
       }
     }
     for (const [id, plate] of plates) {

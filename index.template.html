@@ -437,6 +437,12 @@
   #nameplates .plate .bar.arm b { background: linear-gradient(90deg, #34536e, #6ba6c8); }
   #nameplates .plate .bar.hp b { background: linear-gradient(90deg, #8c2f3e, #d4564e); }
   #nameplates .plate .bar.arm.bare { opacity: 0.28; }
+  /* The breath under the health, thin: the pool the guard is paid out of. It reads as a line until the guard
+     is broken, when it dims and the plate's number takes the whole width beside it again. */
+  #nameplates .plate .bar.stam { width: 96px; height: 5px; }
+  #nameplates .plate .bar.stam b { background: linear-gradient(90deg, #4d5f32, #a9c46a); }
+  #nameplates .plate .bar.stam.broken { opacity: 0.35; }
+  #nameplates .plate .bar.stam.broken b { background: linear-gradient(90deg, #5a4030, #b0684a); }
   /* The numbers beside the bars: health as it stands over its ceiling, and the armour pool when there is one. */
   #nameplates .plate .num {
     display: flex;

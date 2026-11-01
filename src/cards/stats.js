@@ -5,13 +5,15 @@
 // the pools, the hero's pace and the resolver's damage). Keeping them apart is what lets a card be printed as
 // "+12 HP → 100" instead of a number the player has to add up themselves.
 //
-// The cards are added in the units the base is written in: `hp`, `atk`, `armor` and `def` are absolute, `spd`
-// is percent points on the base's paces (5 is five per cent faster). Two things are clamped rather than
-// allowed to run away: a body never comes out with less than one point of health and never with less than a
-// fifth of its pace, so a deck built badly is weak, not unplayable. Armour is a pool, so it cannot go below
-// none.
+// The cards are added in the units the base is written in: `hp`, `atk`, `armor`, `def` and `stam` are
+// absolute, `spd` is percent points on the base's paces (5 is five per cent faster). Two things are clamped
+// rather than allowed to run away: a body never comes out with less than one point of health and never with
+// less than a fifth of its pace, so a deck built badly is weak, not unplayable. Armour is a pool, so it cannot
+// go below none. `stam` is the guard's pool (game/vitals.js), and it keeps a floor too: a deck cannot leave a
+// body with a guard that breaks on the first blow, because then the guard would not exist at all.
 
 const MIN_PACE = 0.2;
+const MIN_STAM = 25;
 
 // The line a single card contributes, in the base's units. `spd` becomes `pace` here (percent points), so the
 // three lines can be added up without a special case in the middle of the sum.
@@ -23,6 +25,7 @@ export function contribution(card) {
     pace: Number(mods.spd ?? 0),
     def: Number(mods.def ?? 0),
     armor: Number(mods.armor ?? 0),
+    stam: Number(mods.stam ?? 0),
   };
 }
 
@@ -33,8 +36,9 @@ export function deriveLine(base, cards = []) {
     speed: Number(base?.stats?.speed ?? 1),
     def: Number(base?.stats?.def ?? 0),
     armor: Number(base?.stats?.armor ?? 0),
+    stam: Number(base?.stats?.stam ?? 100),
   };
-  const add = { hp: 0, atk: 0, pace: 0, def: 0, armor: 0 };
+  const add = { hp: 0, atk: 0, pace: 0, def: 0, armor: 0, stam: 0 };
   for (const card of cards) {
     // The base card is not added twice: it is the line the hand is built on.
     if (!card || card.base) continue;
@@ -44,6 +48,7 @@ export function deriveLine(base, cards = []) {
     add.pace += row.pace;
     add.def += row.def;
     add.armor += row.armor;
+    add.stam += row.stam;
   }
   return {
     from,
@@ -54,6 +59,7 @@ export function deriveLine(base, cards = []) {
       speed: Math.max(MIN_PACE, from.speed * (1 + add.pace / 100)),
       def: Math.max(0, from.def + add.def),
       armor: Math.max(0, Math.round(from.armor + add.armor)),
+      stam: Math.max(MIN_STAM, Math.round(from.stam + add.stam)),
     },
   };
 }
