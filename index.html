@@ -897,8 +897,12 @@ const CFG = {
     decelTime: 0.06,
     // The sprint's own ramp up to its pace (it is faster, so it takes a touch longer to reach).
     sprintAccelTime: 0.1,
-    // Radians a second the body turns toward where it runs, when it is not facing the cursor.
-    turnRate: 30,
+    // The feet's turn, while the keys are what carry the body: the top speed of the swing in radians a
+    // second, and the seconds it leans into it out of the last swing and settles out of the last degrees
+    // (core/turnFeet.js). A 45° change in the keys is a swing of a few frames, not a snap on the tick; a
+    // rate of 0 is the old snap.
+    turnRate: 12,
+    turnEase: 0.09,
     // Turning to face the cursor is the aim's, not the body's: see `aim.turn`.
     // Run speed while strafing (90° off the facing) and backpedalling (180°), as shares of the forward pace;
     // in between it is blended on the angle.
@@ -19386,6 +19390,39 @@ function createTurn() {
   return turn;
 }
 
+// src/core/turnFeet.js
+// The feet's turn: the body carrying itself toward the way the keys run it. It is the same eased turner as
+// the aim's (core/turn.js), used with no deadzone, no delay and no cone — the keys are always asking for a
+// direction — so a 45° change in the keys is a swing that leans in and settles, not a snap on the tick.
+//
+// `turnRate` (rad/s) is the top speed of the swing, `turnEase` (s) the seconds it takes to reach it and to
+// give the last degrees back. A rate of 0 keeps the old snap.
+
+const TO_DEG = 180 / Math.PI;
+
+function feetTurnConfig(stats = {}) {
+  const rate = Math.max(0, Number(stats.turnRate ?? 0));
+  return {
+    rate: rate * TO_DEG,
+    deadzone: 0,
+    delay: 0,
+    accel: Math.max(0, Number(stats.turnEase ?? 0)),
+    freeAngle: 180,
+  };
+}
+
+// One turner per body: it holds the speed it has leaned into between ticks.
+function createFeetTurn() {
+  const turn = createTurn();
+  return {
+    turn,
+    forget: turn.forget,
+    toward(from, goal, dt, stats) {
+      return turn.toward(from, goal, dt, feetTurnConfig(stats), true);
+    },
+  };
+}
+
 // src/characters/hero.js
 // Hero movement, facing, the blade and the roll, for one player.
 //
@@ -19465,6 +19502,8 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
   const time = createBodyTime();
   // The turn toward the aim: a delay and a rate rather than a snap (core/turn.js).
   const turn = createTurn();
+  // The turn of the feet toward the run, eased the same way (core/turnFeet.js).
+  const feetTurn = createFeetTurn();
   // A shove the body is carrying out (from a hit), in metres left and ticks left.
   const knock = { x: 0, z: 0, ticks: 0, total: 1, phasing: false };
 
@@ -19791,10 +19830,15 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     if (CFG.aim.faceCursor && faceAngle !== null && aim.mode !== 'move' && !sprinting) {
       state.facingGoal = faceAngle;
       state.facing = turn.toward(state.facing, faceAngle, dt, CFG.aim.turn, moving);
+      feetTurn.forget();
     } else if (moving) {
-      // The run's own turn is the feet's: the body is going that way, so it goes round at turnRate.
+      // The run's own turn is the feet's: the body is going that way, so it swings round to it over a few
+      // frames instead of snapping — the same eased turner as the aim's, with no delay and no cone.
       state.facingGoal = wishAngle;
-      state.facing = turnToward(state.facing, wishAngle, stats.turnRate * dt);
+      state.facing = feetTurn.toward(state.facing, wishAngle, dt, stats);
+    } else {
+      // Standing with nothing to face: the next run starts its swing from a standstill.
+      feetTurn.forget();
     }
   }
 
@@ -19854,6 +19898,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       state.facing = runner.def ? runner.angle : state.facing;
       turn.planted = state.facing;
       turn.forget();
+      feetTurn.forget();
       if (!runner.def) face(dt, input, aim, faceAngle, wishAngle);
     } else {
       const guardPace = 1 - (1 - Number(stats.block?.move ?? 0.45)) * state.guard;
@@ -20993,6 +21038,9 @@ const MIGRATIONS = [
   // The guard's hand came down from the chin to the chest: a save that carries the old clip time would hold
   // it up, so the pose is the code's again.
   { version: 21, reset: ['vagrant.model.guard.from', 'vagrant.model.guard.at'] },
+  // The feet turn gradually now: a run's 45° is a swing over a few frames. A save that carries the old top
+  // speed would still snap it round, so both numbers are the code's again.
+  { version: 22, reset: ['vagrant.turnRate', 'vagrant.turnEase'] },
 ];
 
 function forget(saved, path) {
@@ -21399,7 +21447,7 @@ function createPresets({ refresh }) {
 // The branches a feel preset carries: every move, every character's movement and reaction, the input
 // buffers, the hit feedback and the combat scales. Nothing of the look.
 const FEEL_PATHS = [
-  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'aim.turn',
+  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'vagrant.turnEase', 'aim.turn',
   'vagrant.strafeSpeed', 'vagrant.backSpeed', 'vagrant.sprintFacing', 'vagrant.twist', 'vagrant.roll',
   'vagrant.model.runRate', 'vagrant.model.stride', 'vagrant.model.swing', 'vagrant.model.kneeSwing', 'vagrant.model.chainBlend', 'input.bufferTicks', 'aim.faceCursor',
   'combat.chainDelay', 'combat.comboWindow', 'combat.hitstopScale', 'combat.shakeScale', 'combat.knockbackScale',
@@ -21446,7 +21494,7 @@ function originalPreset() {
     move.anim = id === 'special' ? { ...oldAnim, range: [0.05, 0.9], marks: [0.25, 0.85] } : { ...oldAnim };
   }
   Object.assign(p.vagrant, {
-    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, strafeSpeed: 1, backSpeed: 1,
+    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, turnEase: 0, strafeSpeed: 1, backSpeed: 1,
     sprintFacing: 'move',
     roll: { distance: 3.8, ticks: 43, invuln: [0, 18], attackFrom: 43, cooldown: 0.45, wishMemory: 0.2, through: false },
   });
@@ -21722,6 +21770,7 @@ function createFeelLab({ panel, players, notify = () => {} }) {
   panel.group('Feel · Vagrant movement', { top: true }).add(
     toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),
     slider({ label: 'Run turn (rad/s)', path: 'vagrant.turnRate', min: 2, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'Run turn ease (s)', path: 'vagrant.turnEase', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
     slider({ label: 'Accelerate (s)', path: 'vagrant.accelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
     slider({ label: 'Stop (s)', path: 'vagrant.decelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
     slider({ label: 'Sprint accelerate (s)', path: 'vagrant.sprintAccelTime', min: 0, max: 0.5, step: 0.01, decimals: 2 }),

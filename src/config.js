@@ -93,8 +93,12 @@ export const CFG = {
     decelTime: 0.06,
     // The sprint's own ramp up to its pace (it is faster, so it takes a touch longer to reach).
     sprintAccelTime: 0.1,
-    // Radians a second the body turns toward where it runs, when it is not facing the cursor.
-    turnRate: 30,
+    // The feet's turn, while the keys are what carry the body: the top speed of the swing in radians a
+    // second, and the seconds it leans into it out of the last swing and settles out of the last degrees
+    // (core/turnFeet.js). A 45° change in the keys is a swing of a few frames, not a snap on the tick; a
+    // rate of 0 is the old snap.
+    turnRate: 12,
+    turnEase: 0.09,
     // Turning to face the cursor is the aim's, not the body's: see `aim.turn`.
     // Run speed while strafing (90° off the facing) and backpedalling (180°), as shares of the forward pace;
     // in between it is blended on the angle.

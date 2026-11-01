@@ -92,6 +92,9 @@ const MIGRATIONS = [
   // The guard's hand came down from the chin to the chest: a save that carries the old clip time would hold
   // it up, so the pose is the code's again.
   { version: 21, reset: ['vagrant.model.guard.from', 'vagrant.model.guard.at'] },
+  // The feet turn gradually now: a run's 45° is a swing over a few frames. A save that carries the old top
+  // speed would still snap it round, so both numbers are the code's again.
+  { version: 22, reset: ['vagrant.turnRate', 'vagrant.turnEase'] },
 ];
 
 function forget(saved, path) {

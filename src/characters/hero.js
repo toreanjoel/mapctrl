@@ -12,11 +12,12 @@
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { turnToward, angleDelta } from '../core/math.js';
+import { angleDelta } from '../core/math.js';
 import { resolveCollision } from '../world/collide.js';
 import { createMoveRunner } from '../combat/moves.js';
 import { createBodyTime } from '../core/bodyTime.js';
 import { createTurn } from '../core/turn.js';
+import { createFeetTurn } from '../core/turnFeet.js';
 import { createFlash } from '../vfx/flash.js';
 
 const LIGHTS = new Set(['light1', 'light3', 'light4']);
@@ -85,6 +86,8 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
   const time = createBodyTime();
   // The turn toward the aim: a delay and a rate rather than a snap (core/turn.js).
   const turn = createTurn();
+  // The turn of the feet toward the run, eased the same way (core/turnFeet.js).
+  const feetTurn = createFeetTurn();
   // A shove the body is carrying out (from a hit), in metres left and ticks left.
   const knock = { x: 0, z: 0, ticks: 0, total: 1, phasing: false };
 
@@ -411,10 +414,15 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     if (CFG.aim.faceCursor && faceAngle !== null && aim.mode !== 'move' && !sprinting) {
       state.facingGoal = faceAngle;
       state.facing = turn.toward(state.facing, faceAngle, dt, CFG.aim.turn, moving);
+      feetTurn.forget();
     } else if (moving) {
-      // The run's own turn is the feet's: the body is going that way, so it goes round at turnRate.
+      // The run's own turn is the feet's: the body is going that way, so it swings round to it over a few
+      // frames instead of snapping — the same eased turner as the aim's, with no delay and no cone.
       state.facingGoal = wishAngle;
-      state.facing = turnToward(state.facing, wishAngle, stats.turnRate * dt);
+      state.facing = feetTurn.toward(state.facing, wishAngle, dt, stats);
+    } else {
+      // Standing with nothing to face: the next run starts its swing from a standstill.
+      feetTurn.forget();
     }
   }
 
@@ -474,6 +482,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       state.facing = runner.def ? runner.angle : state.facing;
       turn.planted = state.facing;
       turn.forget();
+      feetTurn.forget();
       if (!runner.def) face(dt, input, aim, faceAngle, wishAngle);
     } else {
       const guardPace = 1 - (1 - Number(stats.block?.move ?? 0.45)) * state.guard;

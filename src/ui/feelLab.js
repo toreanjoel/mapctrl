@@ -252,6 +252,7 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
   panel.group('Feel · Vagrant movement', { top: true }).add(
     toggle({ label: 'Face the cursor', path: 'aim.faceCursor' }),
     slider({ label: 'Run turn (rad/s)', path: 'vagrant.turnRate', min: 2, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'Run turn ease (s)', path: 'vagrant.turnEase', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
     slider({ label: 'Accelerate (s)', path: 'vagrant.accelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
     slider({ label: 'Stop (s)', path: 'vagrant.decelTime', min: 0, max: 0.4, step: 0.01, decimals: 2 }),
     slider({ label: 'Sprint accelerate (s)', path: 'vagrant.sprintAccelTime', min: 0, max: 0.5, step: 0.01, decimals: 2 }),

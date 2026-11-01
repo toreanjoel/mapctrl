@@ -106,6 +106,7 @@
     "accelTime": 0.08,
     "decelTime": 0.08,
     "turnRate": 10,
+    "turnEase": 0.09,
     "roll": {
       "distance": 3.8,
       "time": 0.42,

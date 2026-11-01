@@ -10,7 +10,7 @@ import { cloneValue, getPath } from '../core/patch.js';
 // The branches a feel preset carries: every move, every character's movement and reaction, the input
 // buffers, the hit feedback and the combat scales. Nothing of the look.
 export const FEEL_PATHS = [
-  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'aim.turn',
+  'moves', 'vagrant.accelTime', 'vagrant.decelTime', 'vagrant.sprintAccelTime', 'vagrant.turnRate', 'vagrant.turnEase', 'aim.turn',
   'vagrant.strafeSpeed', 'vagrant.backSpeed', 'vagrant.sprintFacing', 'vagrant.twist', 'vagrant.roll',
   'vagrant.model.runRate', 'vagrant.model.stride', 'vagrant.model.swing', 'vagrant.model.kneeSwing', 'vagrant.model.chainBlend', 'input.bufferTicks', 'aim.faceCursor',
   'combat.chainDelay', 'combat.comboWindow', 'combat.hitstopScale', 'combat.shakeScale', 'combat.knockbackScale',
@@ -57,7 +57,7 @@ export function originalPreset() {
     move.anim = id === 'special' ? { ...oldAnim, range: [0.05, 0.9], marks: [0.25, 0.85] } : { ...oldAnim };
   }
   Object.assign(p.vagrant, {
-    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, strafeSpeed: 1, backSpeed: 1,
+    accelTime: 0.08, decelTime: 0.08, sprintAccelTime: 0.08, turnRate: 18, turnEase: 0, strafeSpeed: 1, backSpeed: 1,
     sprintFacing: 'move',
     roll: { distance: 3.8, ticks: 43, invuln: [0, 18], attackFrom: 43, cooldown: 0.45, wishMemory: 0.2, through: false },
   });
