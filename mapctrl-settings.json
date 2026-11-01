@@ -71,7 +71,7 @@
     "distanceMin": 16,
     "distanceMax": 24,
     "lag": 0.35,
-    "lookAhead": 2.1,
+    "lookAhead": 0,
     "focusHeight": 1,
     "edgeHold": {
       "enabled": true,
@@ -230,15 +230,15 @@
     "sprintStick": 0.85
   },
   "aim": {
-    "assist": 6,
+    "assist": 0,
     "faceCursor": true,
     "dashTowardCursor": false,
     "turn": {
-      "rate": 560,
-      "deadzone": 27,
-      "delay": 0.02,
+      "rate": 1800,
+      "deadzone": 0,
+      "delay": 0,
       "accel": 0.14,
-      "freeAngle": 85
+      "freeAngle": 180
     },
     "soft": {
       "cone": 60,
@@ -736,6 +736,53 @@
         "armored": true
       }
     ]
+  },
+  "enemies": {
+    "seed": 911,
+    "level": {
+      "max": 10,
+      "hp": 0.22,
+      "atk": 0.12,
+      "speed": 0.02,
+      "def": 0.5,
+      "armor": 0.35,
+      "stam": 0.1
+    },
+    "types": {
+      "creep": {
+        "name": "Creep",
+        "model": "creep",
+        "color": "#C2456A",
+        "scale": 3,
+        "radius": 0.9,
+        "deckSize": 0,
+        "base": {
+          "hp": 120,
+          "atk": 11,
+          "speed": 2.2,
+          "def": 0,
+          "armor": 0,
+          "stam": 100
+        }
+      },
+      "brute": {
+        "name": "Brute",
+        "model": "creep",
+        "color": "#7E3350",
+        "scale": 3.6,
+        "radius": 1.4,
+        "deckSize": 4,
+        "boss": true,
+        "base": {
+          "hp": 220,
+          "atk": 16,
+          "speed": 1.8,
+          "def": 2,
+          "armor": 40,
+          "stam": 140
+        }
+      }
+    }
   },
   "creep": {
     "turn": 7,
@@ -1799,53 +1846,6 @@
         "#8A929B",
         "#E9F1F8"
       ]
-    }
-  },
-  "enemies": {
-    "seed": 911,
-    "level": {
-      "max": 10,
-      "hp": 0.22,
-      "atk": 0.12,
-      "speed": 0.02,
-      "def": 0.5,
-      "armor": 0.35,
-      "stam": 0.1
-    },
-    "types": {
-      "creep": {
-        "name": "Creep",
-        "model": "creep",
-        "color": "#C2456A",
-        "scale": 3,
-        "radius": 0.9,
-        "deckSize": 0,
-        "base": {
-          "hp": 120,
-          "atk": 11,
-          "speed": 2.2,
-          "def": 0,
-          "armor": 0,
-          "stam": 100
-        }
-      },
-      "brute": {
-        "name": "Brute",
-        "model": "creep",
-        "color": "#7E3350",
-        "scale": 3.6,
-        "radius": 1.4,
-        "deckSize": 4,
-        "boss": true,
-        "base": {
-          "hp": 220,
-          "atk": 16,
-          "speed": 1.8,
-          "def": 2,
-          "armor": 40,
-          "stam": 140
-        }
-      }
     }
   }
 }
