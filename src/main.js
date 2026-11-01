@@ -38,6 +38,7 @@ import { createDust } from './vfx/dust.js';
 import { createGroundForce } from './vfx/groundForce.js';
 import { createDashTrail } from './vfx/dashTrail.js';
 import { createBladeTrail } from './vfx/bladeTrail.js';
+import { createSmear } from './vfx/smear.js';
 import { setBladeTrailColor } from './shaders/bladeTrail.js';
 import { createLook } from './vfx/look.js';
 import { createAura } from './vfx/aura.js';
@@ -140,6 +141,9 @@ let feel = null;
 const landHit = (payload) => {
   feel?.beforeHit(payload);
   resolver.hit(payload);
+  // The blow's own light, at the point it landed, in the striker's ramp: brightness on an impact comes from a real
+  // light rather than a sprite drawn over it (vfx/smear.js). Nothing here draws when no cut is under way.
+  for (const player of players) player.smear.hit(payload);
 };
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 // The summit's own outline, so the frame is never walked out over the lip (camera/clamp.js).
@@ -181,6 +185,15 @@ const players = CFG.players.map((entry, index) => {
   const rig = buildVagrant(color);
   const aura = createAura({ look, cfg: CFG.vfx.aura });
   rig.add(aura.group);
+  // The smear a cut leaves (vfx/smear.js): swept along the blade tip's own path and drawn in the body's ramp, so a
+  // card attached mid-fight changes the cut's colour a fade later. `weight` is how much the body is carrying, which
+  // the ramp reads to raise its chroma and its light.
+  const smear = createSmear({
+    scene: stage.scene,
+    look,
+    dust,
+    weight: () => Number(battle?.colour?.weight ?? 1) || 1,
+  });
   // Each footstep of the rigged model puts a small round gust through the grass where the foot lands.
   rig.userData.onStep = (at) => {
     const step = CFG.vagrant.model?.step ?? {};
@@ -240,6 +253,20 @@ const players = CFG.players.map((entry, index) => {
       }
       const trail = CFG.vfx.bladeTrail ?? {};
       const bladed = trail.enabled !== false && !(trail.skip ?? []).includes(def.id);
+      // The banded smear (vfx/smear.js) is the cut's own swipe: it starts on the active frame and sweeps the tip's
+      // path from the move's reach and arc. A cut keeps a sword trail too when `replaceTrail` is off, but by
+      // default the two do not stack.
+      smear.start({
+        x: land.x,
+        y: state.position.y,
+        z: land.z,
+        facing: state.facing,
+        radius: def.hitbox.radius,
+        arc: def.hitbox.arc,
+        shape: def.hitbox.shape,
+        swingMs: Number(def.frames?.active ?? 10) * (1000 / 60),
+        strength: def.hit === 'heavy' ? 1.4 : 1,
+      });
       if (def.hitbox.shape !== 'line' && (!bladed || CFG.vfx.slash.onBlade)) slashes.spawn({
         x: land.x,
         y: state.position.y,
@@ -285,6 +312,7 @@ const players = CFG.players.map((entry, index) => {
     rig,
     look,
     aura,
+    smear,
     trail: createDashTrail(dust, { look }),
     blade: createBladeTrail(stage.scene, rig, look.edge),
   };
@@ -541,7 +569,10 @@ function simulate(tickDt) {
     if (own > 0) {
       player.hero.update(own, player.control, player.aim);
       player.trail.update(own, player.hero.state);
-      player.blade.update(own, player.hero.state);
+      // The sword trail's ribbon stands down while the banded smear draws, so a cut is one swipe and not two.
+      const smeared = CFG.vfx.smear?.enabled !== false && CFG.vfx.smear?.replaceTrail !== false;
+      if (!smeared) player.blade.update(own, player.hero.state);
+      player.smear.update(own);
       stirSmoke(player, own);
     }
     player.hero.settle();

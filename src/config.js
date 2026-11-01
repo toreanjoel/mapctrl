@@ -392,6 +392,34 @@ export const CFG = {
       lift: 1.05,
       liftPerStrength: 0.1,
     },
+    // The blade smear a cut leaves (vfx/smear.js): three flat bands swept along the path of the blade tip, drawn in
+    // the build's own ramp (vfx/slashRamp.js) and lit by one real point light at the head. `swingMs` is how long the
+    // head takes to cover the path and `trail` how far the tail lags behind it, so a cut lasts swingMs × (1 + trail).
+    // `width` is the widest the smear gets, in metres. `replaceTrail` stands the sword-trail ribbon down while this
+    // draws, so the two do not stack; both are switches, so the two can be compared from the panel.
+    smear: {
+      enabled: true,
+      replaceTrail: true,
+      swingMs: 160,
+      trail: 0.6,
+      ease: 'out',
+      width: 0.8,
+      height: 1.05,
+      drop: 0.45,
+      spacing: 0.04,
+      opacity: 1,
+      edgeLift: 0.12,
+      dropIn: 0.27,
+      arcs: true,
+      // A wisp of the ground smoke every `every` seconds, just inside the smear, tinted `share` of the way to the
+      // ramp's smoke colour. Sparse on purpose: a cut, not a fire.
+      smoke: { enabled: true, every: 0.09, share: 0.35, size: 0.55, speed: 0.6, inset: 0.3 },
+      light: { enabled: true, head: 0.8, hit: 2.6, hitMs: 180, distance: 6, decay: 2 },
+      // The ramp: 'blend' keeps every band on the body's blended colour, 'layer' gives the deep band the heaviest
+      // card's own hex. `stackBoost` raises the chroma as the hand fills, `hueShift` leans the edge warm and the
+      // deep cool, and `fadeSeconds` is how long a change of hand takes to reach the bands.
+      colours: { mode: 'blend', deepFrom: 'accent', maxChroma: 0.22, stackBoost: 0.12, hueShift: 12, fadeSeconds: 0.15 },
+    },
     dust: {
       enabled: true,
       color: '#CFC9BC',

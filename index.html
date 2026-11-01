@@ -1513,6 +1513,34 @@ const CFG = {
       lift: 1.05,
       liftPerStrength: 0.1,
     },
+    // The blade smear a cut leaves (vfx/smear.js): three flat bands swept along the path of the blade tip, drawn in
+    // the build's own ramp (vfx/slashRamp.js) and lit by one real point light at the head. `swingMs` is how long the
+    // head takes to cover the path and `trail` how far the tail lags behind it, so a cut lasts swingMs × (1 + trail).
+    // `width` is the widest the smear gets, in metres. `replaceTrail` stands the sword-trail ribbon down while this
+    // draws, so the two do not stack; both are switches, so the two can be compared from the panel.
+    smear: {
+      enabled: true,
+      replaceTrail: true,
+      swingMs: 160,
+      trail: 0.6,
+      ease: 'out',
+      width: 0.8,
+      height: 1.05,
+      drop: 0.45,
+      spacing: 0.04,
+      opacity: 1,
+      edgeLift: 0.12,
+      dropIn: 0.27,
+      arcs: true,
+      // A wisp of the ground smoke every `every` seconds, just inside the smear, tinted `share` of the way to the
+      // ramp's smoke colour. Sparse on purpose: a cut, not a fire.
+      smoke: { enabled: true, every: 0.09, share: 0.35, size: 0.55, speed: 0.6, inset: 0.3 },
+      light: { enabled: true, head: 0.8, hit: 2.6, hitMs: 180, distance: 6, decay: 2 },
+      // The ramp: 'blend' keeps every band on the body's blended colour, 'layer' gives the deep band the heaviest
+      // card's own hex. `stackBoost` raises the chroma as the hand fills, `hueShift` leans the edge warm and the
+      // deep cool, and `fadeSeconds` is how long a change of hand takes to reach the bands.
+      colours: { mode: 'blend', deepFrom: 'accent', maxChroma: 0.22, stackBoost: 0.12, hueShift: 12, fadeSeconds: 0.15 },
+    },
     dust: {
       enabled: true,
       color: '#CFC9BC',
@@ -23106,6 +23134,689 @@ function createBladeTrail(scene, rig, color) {
   };
 }
 
+// src/vfx/slashRamp.js
+// The ramp a slash is drawn in: three bands and the colours the rest of an impact borrows, all of them read off the
+// build the blade belongs to (vfx/look.js, cards/colour.js). Nothing here draws and nothing here knows a card.
+//
+// The bands are one hue in three steps, which is what makes a smear read as a blade rather than a stripe:
+//
+//   core  near white, the edge the light sits on, warmed a few degrees
+//   main  the blend itself, the colour the build reads as
+//   deep  darker and more saturated, the body of the smear, leaning blue-violet like a shadow
+//
+// and beside them ink (outlines), smoke (a desaturated tint for the ground smoke) and a light colour and intensity.
+//
+// `mode` decides where the hue comes from when a body carries more than one card: 'blend' keeps the whole ramp on
+// the blended colour, 'layer' gives the deep band the heaviest card's own hex so the loudest card keeps its
+// identity. Stack weight raises the chroma a little and the light a lot, so a full hand cuts brighter, not wider.
+
+const RAMP_DEFAULTS = {
+  mode: 'blend', // 'blend' | 'layer'
+  deepFrom: 'accent', // 'accent' (the heaviest card's own hex) | 'blend'
+  maxChroma: 0.22, // the most saturated the main band may be
+  stackBoost: 0.12, // extra chroma per unit of stack weight above one
+  hueShift: 12, // degrees the core leans warm and the deep leans cool
+  fadeSeconds: 0.15, // how long a change of hand takes to reach the bands
+};
+
+const RAMP_DEG = Math.PI / 180;
+const ramp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+
+// ---- colour space, on top of cards/colour.js -------------------------------------------------------
+
+function oklchOf(hex) {
+  const rgb = rgbOf(hex);
+  if (!rgb) return null;
+  const lab = labOf(rgb);
+  const h = (Math.atan2(lab.b, lab.a) / RAMP_DEG + 360) % 360;
+  return { L: lab.L, C: chromaOf(lab), h };
+}
+
+// OKLCH back to hex, giving up chroma until the colour fits in sRGB: a hue that clips shifts as it clips, so the
+// ramp would drift away from the card's own colour exactly when it is most saturated.
+function hexOfOklch(L, C, h) {
+  const inside = (c) => {
+    const rgb = rgbOfLab({ L, a: c * Math.cos(h * RAMP_DEG), b: c * Math.sin(h * RAMP_DEG) });
+    return [rgb.r, rgb.g, rgb.b].every((v) => Number.isFinite(v) && v > -3 && v < 258);
+  };
+  let c = Math.max(0, C);
+  if (!inside(c)) {
+    let lo = 0;
+    let hi = c;
+    for (let i = 0; i < 16; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (inside(mid)) lo = mid;
+      else hi = mid;
+    }
+    c = lo;
+  }
+  return hexOf(rgbOfLab({ L, a: c * Math.cos(h * RAMP_DEG), b: c * Math.sin(h * RAMP_DEG) }));
+}
+
+// The shortest way from one hue to another, by at most `deg`.
+function shiftToward(hue, target, deg) {
+  const d = Math.max(-deg, Math.min(deg, ((target - hue + 540) % 360) - 180));
+  return (hue + d + 360) % 360;
+}
+
+// ---- the ramp --------------------------------------------------------------------------------------
+
+// A body's look (`look.core`, `look.edge`) plus how much it is carrying (`weight`) → the five colours a slash,
+// its smoke and its light are drawn in. Pure: the same body always gets the same ramp.
+function buildSlashRamp(look = {}, options = {}) {
+  const o = { ...RAMP_DEFAULTS, ...options };
+  const weight = Math.max(1, Number(look.weight ?? 1) || 1);
+  const base = oklchOf(look.core) ?? oklchOf('#d8dee6');
+  const accent = o.deepFrom === 'accent' ? oklchOf(look.edge) : null;
+
+  const chroma = Math.min(Number(o.maxChroma) || RAMP_DEFAULTS.maxChroma, base.C * (1 + o.stackBoost * (weight - 1)));
+  // The loudest card keeps its own hue in the deep band when it is asked to; the blend keeps the rest.
+  const deepHue = accent && accent.C > 0.02 ? shiftToward(accent.h, 268, o.hueShift) : shiftToward(base.h, 268, o.hueShift);
+  const deepChroma = accent && accent.C > 0.02 ? Math.min(0.26, accent.C * 1.1) : Math.min(0.26, chroma * 1.25);
+  const mainHue = o.mode === 'layer' && accent && accent.C > 0.02 ? shiftToward(accent.h, base.h, 180) : base.h;
+  const mainChroma = o.mode === 'layer' && accent && accent.C > 0.02 ? Math.min(Number(o.maxChroma) || 0.22, accent.C) : chroma;
+
+  const light = {
+    color: hexOfOklch(0.78, Math.min(0.2, chroma * 0.9), mainHue),
+    intensity: Math.min(2.5, 1 + 0.25 * (weight - 1)),
+  };
+
+  return {
+    core: hexOfOklch(0.975, Math.min(0.045, chroma * 0.25), shiftToward(base.h, 95, o.hueShift)),
+    main: hexOfOklch(0.83, mainChroma * 0.85, mainHue),
+    deep: hexOfOklch(0.57, deepChroma, deepHue),
+    ink: hexOfOklch(0.19, Math.min(0.08, chroma * 0.5), deepHue),
+    smoke: hexOfOklch(0.56, Math.min(0.035, chroma * 0.18), deepHue),
+    light,
+    stackWeight: weight,
+    source: { hue: base.h, chroma },
+  };
+}
+
+// The bands in draw order, back to front.
+function smearBands(ramp) {
+  return [ramp.deep, ramp.main, ramp.core];
+}
+
+// A particle's colour over its life, stepped on purpose: core → main → deep, no gradient between them.
+function stepRamp(ramp, age01, steps = [0.35, 0.7]) {
+  const t = ramp01(age01);
+  return t < steps[0] ? ramp.core : t < steps[1] ? ramp.main : ramp.deep;
+}
+
+// One ramp towards another, for a hand that changes mid-combo: the bands move over ~0.15 s instead of snapping.
+function lerpRamp(a, b, t) {
+  const k = ramp01(t);
+  if (!a || k >= 1) return b;
+  if (k <= 0) return a;
+  const mix = (from, to) => mixColour(from, to, k);
+  return {
+    core: mix(a.core, b.core),
+    main: mix(a.main, b.main),
+    deep: mix(a.deep, b.deep),
+    ink: mix(a.ink, b.ink),
+    smoke: mix(a.smoke, b.smoke),
+    light: {
+      color: mix(a.light.color, b.light.color),
+      intensity: a.light.intensity + (b.light.intensity - a.light.intensity) * k,
+    },
+    stackWeight: a.stackWeight + (b.stackWeight - a.stackWeight) * k,
+    source: k < 0.5 ? a.source : b.source,
+  };
+}
+
+// Hex → 0..1, sRGB, for a material's colour; and the same in linear light, for a shader's uniform.
+function hexToRgb01(hex) {
+  const rgb = rgbOf(hex) ?? { r: 0, g: 0, b: 0 };
+  return [rgb.r / 255, rgb.g / 255, rgb.b / 255];
+}
+
+const linearOf = (v) => {
+  const c = ramp01(v / 255);
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+
+function hexToLinear01(hex) {
+  const rgb = rgbOf(hex) ?? { r: 0, g: 0, b: 0 };
+  return [linearOf(rgb.r), linearOf(rgb.g), linearOf(rgb.b)];
+}
+
+// src/vfx/slashSmear.js
+// The blade smear, as geometry and timing only. No colour, no materials, no scene: hand it the path the blade tip
+// takes and a head and tail along that path, and it answers ribbons to draw.
+//
+// The shape is what makes a cut read as a sword. The smear follows the TIP, not the hand, and its body fills inward
+// towards the body, so a horizontal cut is an arc of cloth and a straight thrust is a band down the middle. The
+// head runs ahead down the path and the tail lags behind it by `trail`, so the smear grows out of the wind-up,
+// covers the whole arc and then empties. Three bands share one outer edge — deep at full width, main across two
+// thirds, core a thin edge along the blade — and four broken chunks near the tail keep it from ending in a clean
+// straight line.
+//
+//   const path = pathFor({ x, z, facing, radius, arc, height });
+//   const { head, tail } = smearProgress(ms since the swing, swingMs, { trail, ease }, pathLength(path));
+//   const geo = buildSmear(path, head, tail, { width, origin: [x, y, z] });
+
+const EASES = {
+  linear: (p) => p,
+  out: (p) => 1 - (1 - p) ** 3,
+  snap: (p) => (p < 0.5 ? 16 * p ** 5 : 1 - (-2 * p + 2) ** 5 / 2),
+};
+
+const smear01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
+const len3 = (a) => Math.hypot(a[0], a[1], a[2]);
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+// Width across the smear along its length: sharp at both ends, widest about two thirds towards the head.
+const smearProfile = (f) => Math.sin(Math.PI * Math.min(1, Math.max(0, f)) ** 1.7) ** 0.85;
+
+// ---- the path -------------------------------------------------------------------------------------
+
+function pathLength(path) {
+  let total = 0;
+  for (let i = 1; i < path.length; i += 1) total += len3(sub3(path[i], path[i - 1]));
+  return total;
+}
+
+// Even spacing, which buildSmear needs to measure a position along the path as a distance.
+function resamplePath(path, spacing = 0.04) {
+  if (!Array.isArray(path) || path.length < 2) return (path ?? []).slice();
+  const cumulative = [0];
+  for (let i = 1; i < path.length; i += 1) cumulative.push(cumulative[i - 1] + len3(sub3(path[i], path[i - 1])));
+  const total = cumulative[cumulative.length - 1];
+  const count = Math.max(2, Math.ceil(total / Math.max(0.005, spacing)) + 1);
+  const out = [];
+  let j = 0;
+  for (let k = 0; k < count; k += 1) {
+    const s = (k * total) / (count - 1);
+    while (j < cumulative.length - 2 && cumulative[j + 1] < s) j += 1;
+    const span = cumulative[j + 1] - cumulative[j];
+    out.push(lerp3(path[j], path[j + 1], span > 0 ? (s - cumulative[j]) / span : 0));
+  }
+  return out;
+}
+
+// The path the tip of the blade takes through one cut, built from the move's own reach and arc: an arc about the
+// body at the hitbox's radius, or a short straight run for a thrust. `drop` lowers the path towards its end, which
+// is what tells an overhead from a horizontal without a second effect.
+function pathFor({
+  x = 0, z = 0, facing = 0, radius = 2.2, arc = 120, height = 1.1, drop = 0, segments = 0,
+  shape = 'arc', reach = 1,
+} = {}) {
+  const span = Math.max(0, Number(arc) || 0) * (Math.PI / 180);
+  const far = Math.max(0.35, Number(radius) || 1) * Math.max(0.2, Number(reach) || 1);
+  const points = [];
+  if (shape === 'line' || span < 0.3) {
+    // A thrust: the tip runs straight out from a third of the reach to the end of it, held at one height.
+    const steps = Math.max(6, Math.round(Number(segments) || 10));
+    for (let i = 0; i <= steps; i += 1) {
+      const k = i / steps;
+      const out = far * (0.35 + 0.65 * k);
+      points.push([x + Math.sin(facing) * out, height - drop * k, z + Math.cos(facing) * out]);
+    }
+    return points;
+  }
+  const steps = Math.max(8, Math.round(Number(segments) || Math.max(10, (Math.abs(span) * 180) / Math.PI / 1.5)));
+  for (let i = 0; i <= steps; i += 1) {
+    const k = i / steps;
+    const a = facing - span / 2 + span * k;
+    points.push([x + Math.sin(a) * far, height - drop * k, z + Math.cos(a) * far]);
+  }
+  return points;
+}
+
+// ---- timing ---------------------------------------------------------------------------------------
+
+// Where the head and the tail are, as distances along the path. The head covers the path in `swingMs`; the tail
+// lags by `trail` of the path, so the whole effect lasts swingMs × (1 + trail).
+function smearProgress(elapsedMs, swingMs, { trail = 0.6, ease = 'out' } = {}, length = 1) {
+  const total = Math.max(1, Number(swingMs) || 160) * (1 + Math.max(0, trail));
+  const at = smear01(Math.max(0, Number(elapsedMs) || 0) / total);
+  const u = (EASES[ease] ?? EASES.out)(at) * (1 + Math.max(0, trail));
+  return { head: smear01(u) * length, tail: smear01(u - trail) * length, done: elapsedMs >= total };
+}
+
+// ---- geometry -------------------------------------------------------------------------------------
+
+// f: position along the visible smear (0 tail, 1 head). s: across the width (0 the blade's outer edge, 1 inner).
+const BANDS = [
+  { band: 'deep', f0: 0.3, s1: 1 },
+  { band: 'main', f0: 0.2, s1: 0.66 },
+  { band: 'core', f0: 0.42, s1: 0.26 },
+];
+const TAIL_CHUNKS = { from: 0.02, to: 0.3, step: 0.075, len: 0.045 };
+const ARCS = [
+  { band: 'deep', f0: 0.12, f1: 0.72, s: 1.3 },
+  { band: 'main', f0: 0.3, f1: 0.62, s: 1.6 },
+];
+
+function buildSmear(path, headS, tailS, { width = 0.8, origin = [0, 0, 0], edgeLift = [0.12, 0.27], trail = 0.6 } = {}) {
+  const empty = { ribbons: [], arcs: [], head: path?.[0] ?? [0, 0, 0], headDir: [1, 0, 0], sweep: 0 };
+  if (!Array.isArray(path) || path.length < 2) return empty;
+  const length = pathLength(path);
+  if (length <= 0 || headS - tailS < 1e-4) return empty;
+
+  // Which way the blade sweeps round the body, so the smear fills inward on the right side. A straight thrust
+  // barely turns, so its body stays centred instead of hinging to one side.
+  let sweep = 0;
+  for (let i = 1; i < path.length; i += 1) {
+    const ax = path[i - 1][0] - origin[0];
+    const az = path[i - 1][2] - origin[2];
+    const bx = path[i][0] - origin[0];
+    const bz = path[i][2] - origin[2];
+    if (Math.hypot(bx, bz) < 0.25 || Math.hypot(ax, az) < 0.25) continue;
+    let d = Math.atan2(bz, bx) - Math.atan2(az, ax);
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    sweep += d;
+  }
+  const sign = sweep >= 0 ? 1 : -1;
+  const outerShare = 0.5 - 0.35 * Math.min(1, Math.abs(sweep) / (Math.PI / 2));
+  // The smear grows in width as it uncovers, so the first frames of a cut are a thin line, not a full fan.
+  const grow = Math.min(1, Math.max(0.35, (headS - tailS) / (Math.min(1, Math.max(0.2, trail)) * length * 0.45)));
+  const W = Math.max(0, Number(width) || 0) * grow;
+  const lift = Math.max(0, Number(edgeLift?.[0] ?? 0.12));
+  const drop = Math.max(0, Number(edgeLift?.[1] ?? 0.27));
+
+  const n = path.length;
+  const step = length / (n - 1);
+  const at = (s) => {
+    const k = smear01(s / length) * (n - 1);
+    const i = Math.min(n - 2, Math.floor(k));
+    return { point: lerp3(path[i], path[i + 1], k - i), i };
+  };
+  const tangent = (i) => {
+    const a = path[i];
+    const b = path[i + 1];
+    const dx = b[0] - a[0];
+    const dz = b[2] - a[2];
+    const m = Math.hypot(dx, dz) || 1;
+    return [dx / m, dz / m];
+  };
+  const edge = (q, s) => {
+    const w = smearProfile(q.f) * W;
+    const off = -w * outerShare + w * s;
+    return [q.x + q.nx * off, q.h + w * (lift - (lift + drop) * s), q.z + q.nz * off];
+  };
+
+  // Samples along the visible part of the smear.
+  const samples = [];
+  const push = (s) => {
+    const { point, i } = at(s);
+    const [tx, tz] = tangent(i);
+    samples.push({ x: point[0], h: point[1], z: point[2], nx: -tz * sign, nz: tx * sign, f: (s - tailS) / (headS - tailS) });
+  };
+  push(tailS);
+  for (let k = Math.floor(tailS / step) + 1; k * step < headS; k += 1) if (k * step > tailS) push(k * step);
+  push(headS);
+
+  const ribbon = (band, f0, f1, s0, s1) => {
+    const part = samples.filter((q) => q.f >= f0 && q.f <= f1);
+    if (part.length < 2) return null;
+    return { band, outer: part.map((q) => edge(q, s0)), inner: part.map((q) => edge(q, s1)) };
+  };
+
+  const ribbons = [];
+  const deep = ribbon('deep', BANDS[0].f0, 1, 0, BANDS[0].s1);
+  if (deep) ribbons.push(deep);
+  for (let c = TAIL_CHUNKS.from; c < TAIL_CHUNKS.to; c += TAIL_CHUNKS.step) {
+    const chunk = ribbon('deep', c, c + TAIL_CHUNKS.len, 0, 0.45 + c * 1.6);
+    if (chunk) ribbons.push(chunk);
+  }
+  for (const band of BANDS.slice(1)) {
+    const part = ribbon(band.band, band.f0, 1, 0, band.s1);
+    if (part) ribbons.push(part);
+  }
+
+  const arcs = [];
+  for (const arc of ARCS) {
+    const part = samples.filter((q) => q.f >= arc.f0 && q.f <= arc.f1);
+    if (part.length > 1) arcs.push({ band: arc.band, points: part.map((q) => edge(q, arc.s)) });
+  }
+
+  const last = samples[samples.length - 1];
+  const headAt = at(headS);
+  const [hx, hz] = tangent(headAt.i);
+  return { ribbons, arcs, head: [last.x, last.h, last.z], headDir: [hx, 0, hz], sweep, sign };
+}
+
+// One ribbon as a triangle list: two triangles for every stretch between samples.
+function ribbonIndices(count) {
+  const index = [];
+  for (let i = 0; i < count - 1; i += 1) {
+    const a = i * 2;
+    index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+  }
+  return index;
+}
+
+// A ribbon's vertices interleaved as [outer0, inner0, outer1, inner1, …], to pair with ribbonIndices.
+function ribbonPositions(ribbon) {
+  const out = new Float32Array(ribbon.outer.length * 6);
+  ribbon.outer.forEach((outer, i) => {
+    const k = i * 6;
+    const inner = ribbon.inner[i];
+    out[k] = outer[0];
+    out[k + 1] = outer[1];
+    out[k + 2] = outer[2];
+    out[k + 3] = inner[0];
+    out[k + 4] = inner[1];
+    out[k + 5] = inner[2];
+  });
+  return out;
+}
+
+// src/vfx/smear.js
+// The smear a cut leaves: three flat bands swept along the blade tip's path, in the build's own colours, with the
+// head of the sweep carrying a real light and the ground smoke tinted towards it.
+//
+// The colour is never this file's: it is built from the body's look (vfx/slashRamp.js reading vfx/look.js), so a
+// body that draws a card cuts in the new blend a 0.15 s fade later, with nothing rebuilt and no material re-made.
+// The geometry is vfx/slashSmear.js, which knows no colours at all.
+//
+// One instance per body. Three meshes live for the life of the body and are refilled; so do the two speed arcs and
+// the one point light. Nothing is allocated per frame or per swing.
+
+const SMEAR_BANDS = ['deep', 'main', 'core'];
+const MAX_VERTICES = 2048;
+const MAX_INDICES = 8192;
+
+function createSmear({ scene, look, dust = null, weight = () => 1, cfg = null }) {
+  const rules = () => cfg ?? CFG.vfx?.smear ?? {};
+
+  // One mesh per band: flat, untextured, unlit, opaque, no depth write. Drawn late among the opaque geometry so it
+  // sits over the body without being sorted as glass.
+  const banded = SMEAR_BANDS.map((band) => {
+    const geometry = new THREE.BufferGeometry();
+    const position = new THREE.BufferAttribute(new Float32Array(MAX_VERTICES * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const index = new THREE.BufferAttribute(new Uint16Array(MAX_INDICES), 1).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('position', position);
+    geometry.setIndex(index);
+    geometry.setDrawRange(0, 0);
+    const material = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      transparent: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    mesh.visible = false;
+    scene.add(mesh);
+    return { band, geometry, position, index, material, mesh };
+  });
+
+  const arcs = [0, 1].map(() => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(512 * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setDrawRange(0, 0);
+    const material = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: false, toneMapped: false });
+    const line = new THREE.Line(geometry, material);
+    line.frustumCulled = false;
+    line.renderOrder = 5;
+    line.visible = false;
+    scene.add(line);
+    return { geometry, material, line };
+  });
+
+  // One light, moved to the head while it sweeps and to the contact point when a cut lands. A cut brightens the
+  // room rather than painting a round sprite on it.
+  const light = new THREE.PointLight('#ffffff', 0, 6, 2);
+  light.visible = false;
+  scene.add(light);
+
+  let swing = null;
+  let hitFlash = null;
+  const readLook = () => ({ core: look?.core, edge: look?.edge, weight: Math.max(1, Number(weight()) || 1) });
+
+  let ramp = buildSlashRamp(readLook(), rules().colours ?? {});
+  let from = ramp;
+  let since = 1;
+
+  function currentRamp() {
+    return buildSlashRamp(readLook(), rules().colours ?? {});
+  }
+
+  // A cut begins: the tip's path is fixed here, from the move's own reach and arc, so the head can lead it.
+  function start(spec = {}) {
+    const rule = rules();
+    if (rule.enabled === false) return false;
+    const options = {
+      x: Number(spec.x ?? 0),
+      z: Number(spec.z ?? 0),
+      facing: Number(spec.facing ?? 0),
+      radius: Number(spec.radius ?? 2.2),
+      arc: Number(spec.arc ?? 120),
+      height: Number(spec.height ?? rule.height ?? 1.05),
+      drop: Number(spec.drop ?? (String(spec.shape) === 'line' ? 0 : rule.drop ?? 0.45)),
+      shape: spec.shape ?? 'arc',
+      reach: Number(spec.reach ?? 1),
+    };
+    const path = resamplePath(pathFor(options), Number(rule.spacing ?? 0.04));
+    swing = {
+      t: 0,
+      path,
+      length: pathLength(path),
+      origin: [options.x, Number(spec.y ?? 0) + options.height * 0.55, options.z],
+      swingMs: Math.max(30, Number(spec.swingMs ?? rule.swingMs ?? 160)),
+      trail: Math.max(0, Number(rule.trail ?? 0.6)),
+      ease: rule.ease ?? 'out',
+      width: Math.max(0, Number(rule.width ?? 0.8)) * (0.85 + 0.15 * Math.min(2, Math.max(0, Number(spec.strength ?? 1)))),
+      smokeAt: 0,
+    };
+    return true;
+  }
+
+  // A cut landing: the light goes to the contact point for a moment. No ring, no sprite.
+  function hit(spec = {}) {
+    const rule = rules();
+    const at = spec.target?.position ?? spec;
+    if (rule.enabled === false || !at) return;
+    if (!Number.isFinite(Number(at.x)) || !Number.isFinite(Number(at.z))) return;
+    const ms = Math.max(0, Number(rule.light?.hitMs ?? 180));
+    if (ms <= 0) return;
+    hitFlash = {
+      at: new THREE.Vector3(Number(at.x ?? 0), Number(at.y ?? 0) + 1.1, Number(at.z ?? 0)),
+      t: ms / 1000,
+      max: ms / 1000,
+    };
+  }
+
+  function writeBand(entry, ribbons) {
+    const position = entry.position.array;
+    const indices = entry.index.array;
+    let vertices = 0;
+    let count = 0;
+    for (const ribbon of ribbons) {
+      const verts = ribbon.outer.length * 2;
+      if (vertices + verts > MAX_VERTICES || count + (verts - 2) * 3 > MAX_INDICES) break;
+      ribbon.outer.forEach((outer, i) => {
+        const k = (vertices + i) * 6;
+        const inner = ribbon.inner[i];
+        position[k] = outer[0];
+        position[k + 1] = outer[1];
+        position[k + 2] = outer[2];
+        position[k + 3] = inner[0];
+        position[k + 4] = inner[1];
+        position[k + 5] = inner[2];
+      });
+      for (let i = 0; i < ribbon.outer.length - 1; i += 1) {
+        const a = vertices + i * 2;
+        indices[count] = a;
+        indices[count + 1] = a + 1;
+        indices[count + 2] = a + 2;
+        indices[count + 3] = a + 1;
+        indices[count + 4] = a + 3;
+        indices[count + 5] = a + 2;
+        count += 6;
+      }
+      vertices += verts;
+    }
+    entry.position.needsUpdate = true;
+    entry.index.needsUpdate = true;
+    entry.geometry.setDrawRange(0, count);
+    entry.mesh.visible = count > 0;
+  }
+
+  function writeArcs(geo) {
+    arcs.forEach((arc, i) => {
+      const points = geo.arcs?.[i]?.points ?? [];
+      const array = arc.geometry.attributes.position.array;
+      const n = Math.min(points.length, array.length / 3);
+      for (let k = 0; k < n; k += 1) {
+        array[k * 3] = points[k][0];
+        array[k * 3 + 1] = points[k][1];
+        array[k * 3 + 2] = points[k][2];
+      }
+      arc.geometry.attributes.position.needsUpdate = true;
+      arc.geometry.setDrawRange(0, n);
+      arc.line.visible = n > 1 && rules().arcs !== false;
+      if (n > 1) arc.material.color.set(i === 0 ? ramp.deep : ramp.main);
+    });
+  }
+
+  function hide() {
+    for (const entry of banded) entry.mesh.visible = false;
+    for (const arc of arcs) arc.line.visible = false;
+  }
+
+  function update(dt) {
+    const rule = rules();
+
+    // The hand may have changed: the ramp moves over to the new one rather than snapping.
+    const wanted = currentRamp();
+    const fade = Math.max(0.001, Number(rule.colours?.fadeSeconds ?? 0.15));
+    if (wanted.core !== ramp.core || wanted.main !== ramp.main || wanted.deep !== ramp.deep) {
+      from = ramp;
+      since = 0;
+    }
+    if (since < fade) {
+      since += Math.max(0, dt);
+      ramp = lerpRamp(from, wanted, Math.min(1, since / fade));
+    } else {
+      ramp = wanted;
+    }
+
+    const opacity = Math.max(0, Math.min(1, Number(rule.opacity ?? 1)));
+    banded.forEach((entry, i) => {
+      entry.material.color.set([ramp.deep, ramp.main, ramp.core][i]);
+      entry.material.opacity = opacity;
+    });
+
+    // A landed cut lights the contact point for a moment, whatever the blade is doing.
+    if (hitFlash) {
+      hitFlash.t -= dt;
+      if (hitFlash.t <= 0) {
+        hitFlash = null;
+        if (!swing) {
+          light.intensity = 0;
+          light.visible = false;
+        }
+      } else {
+        const k = hitFlash.t / hitFlash.max;
+        light.position.copy(hitFlash.at);
+        light.color.set(ramp.light.color);
+        light.distance = Number(rule.light?.distance ?? 6);
+        light.decay = Number(rule.light?.decay ?? 2);
+        light.intensity = Number(rule.light?.hit ?? 2.6) * ramp.light.intensity * k;
+        light.visible = light.intensity > 0.001;
+      }
+    }
+
+    if (!swing) {
+      hide();
+      return;
+    }
+
+    swing.t += Math.max(0, dt) * 1000;
+    const { head, tail, done } = smearProgress(
+      swing.t,
+      swing.swingMs,
+      { trail: swing.trail, ease: swing.ease },
+      swing.length,
+    );
+    if (done) {
+      swing = null;
+      hide();
+      if (!hitFlash) {
+        light.intensity = 0;
+        light.visible = false;
+      }
+      return;
+    }
+
+    const geo = buildSmear(swing.path, head, tail, {
+      width: swing.width,
+      origin: swing.origin,
+      edgeLift: [Number(rule.edgeLift ?? 0.12), Number(rule.dropIn ?? 0.27)],
+      trail: swing.trail,
+    });
+
+    // Back to front: deep (with its broken tail), then main, then the blade's edge.
+    writeBand(banded[0], geo.ribbons.filter((r) => r.band === 'deep'));
+    writeBand(banded[1], geo.ribbons.filter((r) => r.band === 'main'));
+    writeBand(banded[2], geo.ribbons.filter((r) => r.band === 'core'));
+    writeArcs(geo);
+
+    // The light rides the head only while the head is still moving.
+    if (rule.light?.enabled !== false) {
+      const moving = head < swing.length - 1e-3;
+      light.position.set(geo.head[0], geo.head[1], geo.head[2]);
+      light.color.set(ramp.light.color);
+      light.distance = Number(rule.light?.distance ?? 6);
+      light.decay = Number(rule.light?.decay ?? 2);
+      light.intensity = moving ? Number(rule.light?.head ?? 0.8) * ramp.light.intensity : 0;
+      light.visible = light.intensity > 0.001;
+    }
+
+    // A wisp of the ground smoke now and then, just inside the smear and pushed along the swing: sparse on
+    // purpose, so a cut reads as a cut rather than as a fire.
+    const smoke = rule.smoke ?? {};
+    const every = Math.max(0.02, Number(smoke.every ?? 0.09));
+    swing.smokeAt += Math.max(0, dt);
+    if (dust && smoke.enabled !== false && swing.smokeAt >= every && head > swing.length * 0.2) {
+      swing.smokeAt = 0;
+      const back = Math.min(0.45, Math.max(0.1, Number(smoke.inset ?? 0.3)));
+      const x = geo.head[0] + (swing.origin[0] - geo.head[0]) * back;
+      const z = geo.head[2] + (swing.origin[2] - geo.head[2]) * back;
+      dust.puff({
+        x,
+        z,
+        y: Math.max(0, geo.head[1] - Number(rule.height ?? 1.05) * 0.5),
+        dirX: -geo.headDir[0],
+        dirZ: -geo.headDir[2],
+        size: Number(smoke.size ?? 0.55),
+        speed: Number(smoke.speed ?? 0.6),
+        color: mixColour(CFG.vfx?.dust?.color ?? '#CFC9BC', ramp.smoke, Math.max(0, Math.min(1, Number(smoke.share ?? 0.35)))),
+      });
+    }
+  }
+
+  return {
+    start,
+    hit,
+    update,
+    // What a check reads: the colours in the three materials and whether a swing is under way.
+    get ramp() {
+      return ramp;
+    },
+    get active() {
+      return swing !== null;
+    },
+    get bands() {
+      return banded.map((entry) => ({ band: entry.band, color: `#${entry.material.color.getHexString()}`, visible: entry.mesh.visible }));
+    },
+    get light() {
+      return light;
+    },
+    get meshes() {
+      return banded.map((entry) => entry.mesh);
+    },
+  };
+}
+
 // src/vfx/look.js
 // The look a body wears: the colour its cards blend to, and the accent of the heaviest one (cards/colour.js).
 //
@@ -26058,6 +26769,22 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
   panel.group('Effects').add(
     toggle({ label: 'Slashes', path: 'vfx.slash.enabled' }),
     toggle({ label: 'Flat slash on sword cuts too', path: 'vfx.slash.onBlade' }),
+    // The blade smear a cut leaves (vfx/smear.js, vfx/slashRamp.js): bands on the tip's path, in the body's ramp.
+    toggle({ label: 'Blade smear', path: 'vfx.smear.enabled' }),
+    toggle({ label: 'Smear instead of the sword trail', path: 'vfx.smear.replaceTrail' }),
+    slider({ label: 'Smear swing (ms)', path: 'vfx.smear.swingMs', min: 60, max: 400, step: 10, decimals: 0 }),
+    slider({ label: 'Smear trail (share)', path: 'vfx.smear.trail', min: 0, max: 1.2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Smear light', path: 'vfx.smear.light.head', min: 0, max: 4, step: 0.1, decimals: 1 }),
+    slider({ label: 'Hit light', path: 'vfx.smear.light.hit', min: 0, max: 8, step: 0.1, decimals: 1 }),
+    slider({ label: 'Smoke tint (share)', path: 'vfx.smear.smoke.share', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    // Where the ramp's colour comes from: the whole ramp on the blend, or the deep band on the loudest card.
+    segmented({ label: 'Ramp from', path: 'vfx.smear.colours.mode', options: [{ label: 'blend', value: 'blend' }, { label: 'layer', value: 'layer' }] }),
+    segmented({ label: 'Deep band', path: 'vfx.smear.colours.deepFrom', options: [{ label: 'accent', value: 'accent' }, { label: 'blend', value: 'blend' }] }),
+    slider({ label: 'Ramp chroma (max)', path: 'vfx.smear.colours.maxChroma', min: 0, max: 0.35, step: 0.01, decimals: 2 }),
+    slider({ label: 'Ramp stack boost', path: 'vfx.smear.colours.stackBoost', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
+    slider({ label: 'Ramp hue shift', path: 'vfx.smear.colours.hueShift', min: 0, max: 40, step: 1, decimals: 0 }),
+    slider({ label: 'Ramp fade (s)', path: 'vfx.smear.colours.fadeSeconds', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
     toggle({ label: 'Sword trail', path: 'vfx.bladeTrail.enabled' }),
     slider({ label: 'Sword trail life (s)', path: 'vfx.bladeTrail.life', min: 0.05, max: 0.5, step: 0.01, decimals: 2 }),
     slider({ label: 'Sword trail follow (ticks)', path: 'vfx.bladeTrail.follow', min: 0, max: 20, step: 1, decimals: 0 }),
@@ -28140,6 +28867,9 @@ let feel = null;
 const landHit = (payload) => {
   feel?.beforeHit(payload);
   resolver.hit(payload);
+  // The blow's own light, at the point it landed, in the striker's ramp: brightness on an impact comes from a real
+  // light rather than a sprite drawn over it (vfx/smear.js). Nothing here draws when no cut is under way.
+  for (const player of players) player.smear.hit(payload);
 };
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 // The summit's own outline, so the frame is never walked out over the lip (camera/clamp.js).
@@ -28181,6 +28911,15 @@ const players = CFG.players.map((entry, index) => {
   const rig = buildVagrant(color);
   const aura = createAura({ look, cfg: CFG.vfx.aura });
   rig.add(aura.group);
+  // The smear a cut leaves (vfx/smear.js): swept along the blade tip's own path and drawn in the body's ramp, so a
+  // card attached mid-fight changes the cut's colour a fade later. `weight` is how much the body is carrying, which
+  // the ramp reads to raise its chroma and its light.
+  const smear = createSmear({
+    scene: stage.scene,
+    look,
+    dust,
+    weight: () => Number(battle?.colour?.weight ?? 1) || 1,
+  });
   // Each footstep of the rigged model puts a small round gust through the grass where the foot lands.
   rig.userData.onStep = (at) => {
     const step = CFG.vagrant.model?.step ?? {};
@@ -28240,6 +28979,20 @@ const players = CFG.players.map((entry, index) => {
       }
       const trail = CFG.vfx.bladeTrail ?? {};
       const bladed = trail.enabled !== false && !(trail.skip ?? []).includes(def.id);
+      // The banded smear (vfx/smear.js) is the cut's own swipe: it starts on the active frame and sweeps the tip's
+      // path from the move's reach and arc. A cut keeps a sword trail too when `replaceTrail` is off, but by
+      // default the two do not stack.
+      smear.start({
+        x: land.x,
+        y: state.position.y,
+        z: land.z,
+        facing: state.facing,
+        radius: def.hitbox.radius,
+        arc: def.hitbox.arc,
+        shape: def.hitbox.shape,
+        swingMs: Number(def.frames?.active ?? 10) * (1000 / 60),
+        strength: def.hit === 'heavy' ? 1.4 : 1,
+      });
       if (def.hitbox.shape !== 'line' && (!bladed || CFG.vfx.slash.onBlade)) slashes.spawn({
         x: land.x,
         y: state.position.y,
@@ -28285,6 +29038,7 @@ const players = CFG.players.map((entry, index) => {
     rig,
     look,
     aura,
+    smear,
     trail: createDashTrail(dust, { look }),
     blade: createBladeTrail(stage.scene, rig, look.edge),
   };
@@ -28541,7 +29295,10 @@ function simulate(tickDt) {
     if (own > 0) {
       player.hero.update(own, player.control, player.aim);
       player.trail.update(own, player.hero.state);
-      player.blade.update(own, player.hero.state);
+      // The sword trail's ribbon stands down while the banded smear draws, so a cut is one swipe and not two.
+      const smeared = CFG.vfx.smear?.enabled !== false && CFG.vfx.smear?.replaceTrail !== false;
+      if (!smeared) player.blade.update(own, player.hero.state);
+      player.smear.update(own);
       stirSmoke(player, own);
     }
     player.hero.settle();
