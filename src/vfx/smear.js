@@ -120,11 +120,13 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
       t: 0,
       // The fallback path: where the move reaches, from its own hitbox.
       fallback: path,
-      // Where the blade tip has actually been since the active frame, in world space, in the order it went.
-      live: first ? [first] : [],
+      // Where the blade tip has actually been since the active frame, in world space, in the order it went, each
+      // read stamped with the swing's own clock so the trail can drain by age rather than by a timer.
+      samples: first ? [{ p: first, t: 0 }] : [],
       byTip: Boolean(first),
-      // The path being drawn, and its length: the blade's own sweep once there is enough of it to draw, else
-      // nothing (a live swing waits for the tip), or the move's arc.
+      // The path being drawn, and its length: the blade's own sweep, or the move's arc when the blade cannot be
+      // read. Null while a live blade has not moved yet (a guard held into a cut), so nothing is drawn across
+      // the body before the sword actually goes anywhere.
       drawn: first ? null : path,
       drawnLength: first ? 0 : pathLength(path),
       origin: [options.x, Number(spec.y ?? 0) + options.height * 0.55, options.z],
@@ -133,47 +135,102 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
       ease: rule.ease ?? 'out',
       width: Math.max(0, Number(rule.width ?? 0.8)) * (0.85 + 0.15 * Math.min(2, Math.max(0, Number(spec.strength ?? 1)))),
       spacing: Math.max(0.01, spacing),
-      // How close two reads of the tip must be before one is dropped (the guard's own tremor), how far apart
-      // they may be before the blade has been cut to another pose, and how much path is needed to draw the
-      // blade's own sweep instead of the move's arc.
+      // How close two reads of the tip must be before one is dropped (the guard's own tremor) and how far apart
+      // they may be before the blade has been cut to another pose (the path starts again).
       minStep: Math.max(0.001, Number(rule.tipStep ?? 0.02)),
-      maxJump: Math.max(0.1, Number(rule.tipJump ?? 0.9)),
-      minLength: Math.max(0.05, Number(rule.tipLength ?? 0.3)),
+      maxJump: Math.max(0.5, Number(rule.tipJump ?? 4)),
+      // How far apart the filled-in points of a fast sweep are: a strike crosses its arc in two ticks, and the
+      // ribbon needs points along that crossing to be a swipe rather than one straight chord.
+      fill: Math.max(0.02, Number(rule.tipFill ?? 0.12)),
+      // A step this big before the swing has laid any path down is the body changing pose (the guard letting go),
+      // so the path starts there instead of drawing a stroke across the body.
+      jumpOff: Math.max(0.1, Number(rule.tipJumpOff ?? 0.5)),
+      // How long one swept point stays in the trail, and the longest a single cut's smear may live at all.
+      life: Math.max(20, Number(rule.lifeMs ?? 190)),
+      // Whether this cut has had a trail to draw yet (a swing whose trail has drained is finished, one that has
+      // not started yet is still waiting on the blade), and whether the blade has turned for home and the swipe
+      // is closed to further reads.
+      drew: false,
+      closed: false,
+      // The last raw read of the tip and the direction it was going, kept apart from the filled-in points: the
+      // turn for home is judged on the real reads, never on the fill.
+      read: first,
+      dir: null,
+      maxMs: Math.max(100, Number(rule.maxMs ?? 700)),
       smokeAt: 0,
     };
     return true;
   }
 
-  // The blade tip's own path through the cut. Two rules make it a swipe and not a scribble: a read within
-  // `minStep` of the last is the same pose (the guard's tremor, a clip that has slowed), so it is dropped; and a
-  // read that steps back along the way the tip was going is the blade coming home at the end of the swing, so
-  // nothing after it is taken. A jump too big to be a swing means the clip was cut to another pose: the path
-  // starts again from there.
+  // The blade tip's own path through the cut, kept as reads stamped with the swing clock. The trail is whatever
+  // the tip has swept in the last `life` milliseconds, so it begins on the first frame the sword moves — however
+  // few ticks the move counts as active — keeps trailing after the blade stops, and thins to nothing on its own.
+  // Two rules keep it a swipe and not a scribble: a read within `minStep` of the last is the same pose (a guard's
+  // tremor, a clip that has slowed), so it is dropped; and a read that turns back on the way the tip was going is
+  // the arm coming home at the end of the swing, so nothing after it is taken.
   function sampleTip() {
     if (!swing.byTip) return;
-    const point = readTip();
-    const live = swing.live;
+    const samples = swing.samples;
+    const point = swing.closed ? null : readTip();
     if (point) {
-      const last = live[live.length - 1];
-      if (!last) live.push(point);
-      else {
-        const dx = point[0] - last[0];
-        const dz = point[2] - last[2];
-        const step = Math.hypot(dx, point[1] - last[1], dz);
-        if (step > swing.maxJump) live.length = 0;
-        if (step >= swing.minStep) {
-          const before = live.length > 1 ? live[live.length - 2] : null;
-          const back = before
-            ? (last[0] - before[0]) * dx + (last[2] - before[2]) * dz < -0.2 * step * Math.hypot(last[0] - before[0], last[2] - before[2])
-            : false;
-          if (!back) live.push(point);
+      const read = swing.read;
+      if (!read) {
+        swing.read = point;
+        samples.push({ p: point, t: swing.t });
+      } else {
+        const dx = point[0] - read[0];
+        const dy = point[1] - read[1];
+        const dz = point[2] - read[2];
+        const step = Math.hypot(dx, dy, dz);
+        if (step > swing.maxJump) {
+          // A jump too big for any swing: the clip was cut to another pose, so the path starts again from there.
+          samples.length = 0;
+          samples.push({ p: point, t: swing.t });
+          swing.dir = null;
+          swing.read = point;
+        } else if (step >= swing.minStep) {
+          const dir = [dx / step, dy / step, dz / step];
+          const turn = swing.dir
+            ? dir[0] * swing.dir[0] + dir[1] * swing.dir[1] + dir[2] * swing.dir[2]
+            : 1;
+          const last = samples[samples.length - 1] ?? { p: read, t: swing.t };
+          if (turn < -0.35 && pathLength(samples.map((sample) => sample.p)) > 0.4) {
+            // The arm coming home once the cut is done is not a second swipe.
+            swing.closed = true;
+          } else if (step > swing.jumpOff && samples.length <= 1) {
+            // A pose jump before the swing has laid any path down — the guard letting go into a cut — is where
+            // the swipe starts, not a stroke to be drawn across the body.
+            samples.length = 0;
+            samples.push({ p: point, t: swing.t });
+          } else {
+            // A strike is squeezed into two ticks, so the tip can cross a metre and more between one read and the
+            // next. The space between the two is filled in rather than dropped: it is the swipe.
+            const parts = Math.max(1, Math.ceil(step / swing.fill));
+            for (let i = 1; i <= parts; i += 1) {
+              const k = i / parts;
+              samples.push({
+                p: [
+                  read[0] + (point[0] - read[0]) * k,
+                  read[1] + (point[1] - read[1]) * k,
+                  read[2] + (point[2] - read[2]) * k,
+                ],
+                t: last.t + (swing.t - last.t) * k,
+              });
+            }
+          }
+          swing.dir = dir;
+          swing.read = point;
         }
       }
     }
-    const swept = live.length > 1 ? pathLength(live) : 0;
-    if (live.length >= 5 && swept >= swing.minLength) {
-      swing.drawn = resamplePath(live, swing.spacing);
+    while (samples.length && swing.t - samples[0].t > swing.life) samples.shift();
+    if (samples.length >= 2) {
+      swing.drawn = resamplePath(samples.map((sample) => sample.p), swing.spacing);
       swing.drawnLength = pathLength(swing.drawn);
+      swing.drew = true;
+    } else {
+      swing.drawn = null;
+      swing.drawnLength = 0;
     }
   }
 
@@ -300,14 +357,33 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
 
     swing.t += Math.max(0, dt) * 1000;
     sampleTip();
-    // The timing is a share of the path, so the same clock sweeps the blade's own path and the fallback arc:
-    // the head runs ahead and the tail lags by `trail` of it, and the whole thing drains towards the tip.
-    const { head: headShare, tail: tailShare, done } = smearProgress(
-      swing.t,
-      swing.swingMs,
-      { trail: swing.trail, ease: swing.ease },
-      1,
-    );
+    // Two clocks. A blade that can be read draws its own trail: the whole of what it has swept inside `life`,
+    // so the head is the tip and the tail drains behind it by age. A cut with no blade to read (a model still
+    // loading) sweeps the move's arc on the clock instead, head ahead and tail lagging by `trail`.
+    let head = 0;
+    let tail = 0;
+    let length = swing.drawnLength;
+    let moving = false;
+    let done = false;
+    if (swing.byTip) {
+      const last = swing.samples[swing.samples.length - 1];
+      head = length;
+      tail = 0;
+      moving = Boolean(last) && swing.t - last.t < 60;
+      // A cut is over once its trail has drained and the blade has stopped, or at the cap.
+      done = swing.t > swing.maxMs || (swing.drew && !swing.drawn);
+    } else {
+      const progress = smearProgress(
+        swing.t,
+        swing.swingMs,
+        { trail: swing.trail, ease: swing.ease },
+        1,
+      );
+      head = progress.head * length;
+      tail = progress.tail * length;
+      moving = progress.head < 1 - 1e-3;
+      done = progress.done;
+    }
     if (done) {
       swing = null;
       hide();
@@ -317,9 +393,8 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
       }
       return;
     }
-    const length = swing.drawnLength;
-    // A live swing whose blade has not swept `tipLength` yet has nothing to draw: wait for it rather than
-    // painting a band across the body from the arc it is not using.
+    // A blade that has not moved yet has nothing to draw: wait for it rather than painting a band across the
+    // body from the arc it is not using.
     if (!swing.drawn || !(length > 0)) {
       hide();
       if (!hitFlash) {
@@ -328,8 +403,6 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
       }
       return;
     }
-    const head = headShare * length;
-    const tail = tailShare * length;
 
     const geo = buildSmear(swing.drawn, head, tail, {
       width: swing.width,
@@ -349,7 +422,6 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
 
     // The light rides the head only while the head is still moving.
     if (rule.light?.enabled !== false) {
-      const moving = headShare < 1 - 1e-3;
       light.position.set(geo.head[0], geo.head[1], geo.head[2]);
       light.color.set(ramp.light.color);
       light.distance = Number(rule.light?.distance ?? 6);
@@ -363,7 +435,7 @@ export function createSmear({ scene, look, dust = null, weight = () => 1, tip = 
     const smoke = rule.smoke ?? {};
     const every = Math.max(0.02, Number(smoke.every ?? 0.09));
     swing.smokeAt += Math.max(0, dt);
-    if (dust && smoke.enabled !== false && swing.smokeAt >= every && headShare > 0.2) {
+    if (dust && smoke.enabled !== false && swing.smokeAt >= every && moving) {
       swing.smokeAt = 0;
       const back = Math.min(0.45, Math.max(0.1, Number(smoke.inset ?? 0.3)));
       const x = geo.head[0] + (swing.origin[0] - geo.head[0]) * back;

@@ -405,12 +405,18 @@ export const CFG = {
       drop: 0.45,
       spacing: 0.04,
       // Reading the blade's own tip: a read closer than `tipStep` metres to the last is the same pose and is
-      // dropped, a read further than `tipJump` means the clip was cut to another pose (the path starts again),
-      // and the blade's path is drawn instead of the move's arc once it is `tipLength` metres long. Without
-      // these a guard's tremor and the blade coming home would scribble the smear across the body.
+      // dropped, a read further than `tipJump` means the clip was cut to another pose (the path starts again).
+      // A strike is squeezed into two ticks, so the tip can cross two metres between one read and the next: that
+      // crossing is filled in at `tipFill` metres and drawn, not thrown away.
+      // The trail itself is every read from the last `lifeMs` milliseconds, so it starts on the first frame the
+      // sword moves — a cut only counts two active ticks, far too few to fill a swipe — keeps trailing after the
+      // blade stops and thins to nothing, and `maxMs` caps one cut however long the clip runs. Without these a
+      // guard's tremor and the blade coming home would scribble the smear across the body.
       tipStep: 0.02,
-      tipJump: 0.9,
-      tipLength: 0.3,
+      tipJump: 4,
+      tipFill: 0.12,
+      lifeMs: 190,
+      maxMs: 700,
       opacity: 1,
       edgeLift: 0.12,
       dropIn: 0.27,

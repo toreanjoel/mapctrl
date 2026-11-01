@@ -269,7 +269,8 @@ const players = CFG.players.map((entry, index) => {
         radius: def.hitbox.radius,
         arc: def.hitbox.arc,
         shape: def.hitbox.shape,
-        swingMs: Number(def.frames?.active ?? 10) * (1000 / 60),
+        // No swing clock for a blade that can be read: its own trail is timed by age (smear.js `lifeMs`). The
+        // clock below only drives the fallback arc of a body whose blade cannot be read yet.
         strength: def.hit === 'heavy' ? 1.4 : 1,
       });
       // The cut stirs the grass: a gust at the body's feet, as wide as the move reaches, aimed the way the

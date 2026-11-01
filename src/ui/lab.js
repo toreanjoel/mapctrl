@@ -403,6 +403,7 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     toggle({ label: 'Smear follows the blade tip', path: 'vfx.smear.tip' }),
     slider({ label: 'Smear swing (ms)', path: 'vfx.smear.swingMs', min: 60, max: 400, step: 10, decimals: 0 }),
     slider({ label: 'Smear trail (share)', path: 'vfx.smear.trail', min: 0, max: 1.2, step: 0.05, decimals: 2 }),
+    slider({ label: 'Smear life (ms)', path: 'vfx.smear.lifeMs', min: 40, max: 480, step: 10, decimals: 0 }),
     slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear light', path: 'vfx.smear.light.head', min: 0, max: 4, step: 0.1, decimals: 1 }),
     slider({ label: 'Hit light', path: 'vfx.smear.light.hit', min: 0, max: 8, step: 0.1, decimals: 1 }),
