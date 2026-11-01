@@ -11,6 +11,7 @@ import { createFeelLab } from './feelLab.js';
 import { createClipSlotsLab } from './clipSlots.js';
 import { createCardShelfLab } from './cardShelf.js';
 import { createPlacementLab } from './placement.js';
+import { createAuraLab } from './aura.js';
 
 // Every look control, in panel order: the group, the label, the CFG path and the widget. Bounds are
 // not written here on purpose — lookField reads them from LOOK_RANGES by the same path, so there is
@@ -413,6 +414,9 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
   // Where the shrine and the dummies stand: the pieces of the world that are placed by hand. The shrine's
   // piece moves with the slider and the summit rebuilds after it settles; a dummy moves at once.
   createPlacementLab({ panel, dummies, hub: () => (rooms?.hub ?? null) });
+
+  // What a body wears for its cards: the ring on the ground, or the card's own shape (vfx/aura.js).
+  createAuraLab({ panel });
 
   panel.group('Time').add(
     segmented({

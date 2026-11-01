@@ -19,6 +19,19 @@ export const AURA_FALLBACK = 'plain-ring';
 
 const ring = (radius, size, role = 'core', extra = {}) => ({ kind: 'ring', radius, size, role, ...extra });
 
+// The basic indicator, drawn instead of a card's shape while CFG.vfx.aura.shapes is false: one ring on the ground
+// under the body, in the build's colour, and nothing worn on the body at all. Every body has it, cards or not —
+// an empty build shows it in the pale-steel colour cards/colour.js starts from.
+export const RING = {
+  at: 'feet',
+  pulse: { period: 2.2, amount: 0.05 },
+  parts: [
+    // A soft pool inside the ring, so the ring sits on light rather than on paint.
+    { kind: 'disc', radius: 0.56, role: 'core', opacity: 0.22, height: 0.004 },
+    ring(0.58, 0.032, 'edge', { opacity: 0.95, height: 0.014 }),
+  ],
+};
+
 export const AURAS = {
   // ---- stat cards ------------------------------------------------------------------------------
   // Heavy Edge: a dust ring at the feet that thumps on each swing.

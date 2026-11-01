@@ -79,21 +79,30 @@ export function buildVagrant(teamColor) {
     ring.visible = share <= 0;
   };
 
+  // The body's indicator ring: additive, so it adds light to the grass rather than painting over it, and taken
+  // from the build's glow so it reads as the same light the blade and the trail are drawn in.
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.4, 40),
-    new THREE.MeshBasicMaterial({ color: teamColor, transparent: true, opacity: 0.32, depthWrite: false }),
+    new THREE.MeshBasicMaterial({
+      color: teamColor,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02;
   rig.add(ring);
 
-  // The body's colour is its build (cards/colour.js): the band at the chest and the ring on the ground take the
-  // blend, so two bodies carrying different cards read apart at a glance and shift as cards come and go.
-  rig.userData.recolour = (hex) => {
+  // The body's colour is its build (cards/colour.js): the band at the chest takes the blend, the ring on the
+  // ground its glow, so two bodies carrying different cards read apart at a glance and shift as cards come and go.
+  rig.userData.recolour = (hex, glow) => {
     if (!hex) return;
     team.color.set(hex);
     team.emissive?.set(hex);
-    ring.material.color.set(hex);
+    ring.material.color.set(glow || hex);
   };
   rig.userData.colour = () => `#${team.color.getHexString()}`;
 

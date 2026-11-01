@@ -414,6 +414,9 @@ export const CFG = {
     // knobs that belong to the effect rather than to the build.
     aura: {
       enabled: true,
+      // The basic indicator: one ring on the ground under the body, in the build's colour, and nothing worn.
+      // Off, every card's own silhouette is drawn instead (auraShapes.js AURAS) — the spiky, layered look.
+      shapes: false,
       scale: 1,
       opacity: 0.7,
       fade: 0.25,

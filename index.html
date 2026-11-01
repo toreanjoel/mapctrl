@@ -1535,6 +1535,9 @@ const CFG = {
     // knobs that belong to the effect rather than to the build.
     aura: {
       enabled: true,
+      // The basic indicator: one ring on the ground under the body, in the build's colour, and nothing worn.
+      // Off, every card's own silhouette is drawn instead (auraShapes.js AURAS) — the spiky, layered look.
+      shapes: false,
       scale: 1,
       opacity: 0.7,
       fade: 0.25,
@@ -21156,21 +21159,30 @@ function buildVagrant(teamColor) {
     ring.visible = share <= 0;
   };
 
+  // The body's indicator ring: additive, so it adds light to the grass rather than painting over it, and taken
+  // from the build's glow so it reads as the same light the blade and the trail are drawn in.
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.3, 0.4, 40),
-    new THREE.MeshBasicMaterial({ color: teamColor, transparent: true, opacity: 0.32, depthWrite: false }),
+    new THREE.MeshBasicMaterial({
+      color: teamColor,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.02;
   rig.add(ring);
 
-  // The body's colour is its build (cards/colour.js): the band at the chest and the ring on the ground take the
-  // blend, so two bodies carrying different cards read apart at a glance and shift as cards come and go.
-  rig.userData.recolour = (hex) => {
+  // The body's colour is its build (cards/colour.js): the band at the chest takes the blend, the ring on the
+  // ground its glow, so two bodies carrying different cards read apart at a glance and shift as cards come and go.
+  rig.userData.recolour = (hex, glow) => {
     if (!hex) return;
     team.color.set(hex);
     team.emissive?.set(hex);
-    ring.material.color.set(hex);
+    ring.material.color.set(glow || hex);
   };
   rig.userData.colour = () => `#${team.color.getHexString()}`;
 
@@ -23115,11 +23127,14 @@ const GLOW_SHARE = 0.4;
 function createLook({ colour = null, fallback = NO_CARD_COLOUR, glow = GLOW_SHARE, weights = null } = {}) {
   const share = Math.max(0, Math.min(1, Number(glow) || 0));
 
-  // `colour` is a cards/colour.js build colour (or a plain object with `hex` / `accent`), or a function returning
-  // one — the fight's colour is created after the body that wears it, so a getter is the usual form.
+  // `colour` is a cards/colour.js build colour (a live handle reading out `hex` and `accent`), a one-off blend
+  // from colourOf() (`primary` and `accent`), or a function returning either — the fight's colour is created
+  // after the body that wears it, so a getter is the usual form.
   function source() {
     const found = typeof colour === 'function' ? colour() : colour;
-    return found ?? null;
+    if (!found) return null;
+    if (found.hex !== undefined || found.primary === undefined) return found;
+    return { hex: found.primary, accent: found.accent };
   }
 
   const look = {
@@ -23171,6 +23186,19 @@ const AURA_KINDS = ['ring', 'disc', 'halo', 'spike', 'chevron', 'mote', 'crystal
 const AURA_FALLBACK = 'plain-ring';
 
 const ring = (radius, size, role = 'core', extra = {}) => ({ kind: 'ring', radius, size, role, ...extra });
+
+// The basic indicator, drawn instead of a card's shape while CFG.vfx.aura.shapes is false: one ring on the ground
+// under the body, in the build's colour, and nothing worn on the body at all. Every body has it, cards or not —
+// an empty build shows it in the pale-steel colour cards/colour.js starts from.
+const RING = {
+  at: 'feet',
+  pulse: { period: 2.2, amount: 0.05 },
+  parts: [
+    // A soft pool inside the ring, so the ring sits on light rather than on paint.
+    { kind: 'disc', radius: 0.56, role: 'core', opacity: 0.22, height: 0.004 },
+    ring(0.58, 0.032, 'edge', { opacity: 0.95, height: 0.014 }),
+  ],
+};
 
 const AURAS = {
   // ---- stat cards ------------------------------------------------------------------------------
@@ -23354,16 +23382,16 @@ function knowsAura(name) {
 }
 
 // src/vfx/aura.js
-// The aura a body wears: the shape its heaviest card names (vfx/auraShapes.js), drawn in the body's own colour
-// (vfx/look.js). One aura per body, never one per card — a body carrying five effect cards still shows the one
-// silhouette of the loudest, which is what makes a build readable at a glance and keeps the scene from filling.
+// The aura a body wears: the circle on the ground under it, in the body's own colour (vfx/look.js). With
+// CFG.vfx.aura.shapes on it wears instead the shape its heaviest card names (vfx/auraShapes.js); with it off —
+// the shipped default — there is one ring and nothing on the body, and the blade and the slash carry the rest.
 //
 // Nothing here has a colour of its own: every material is re-tinted from the look each frame, so the aura moves
 // with the 0.4 s colour fade when a card is attached or put back.
 //
 //   const aura = createAura({ look, cfg: CFG.vfx.aura });
 //   rig.add(aura.group);
-//   aura.setCard('rising-embers');     // whenever the hand changes; '' hides it
+//   aura.setCard('rising-embers');     // whenever the hand changes; '' is the bare ring
 //   aura.update(dt);                   // once a frame
 
 const TAU = Math.PI * 2;
@@ -23402,6 +23430,8 @@ function createAura({ name = '', look = null, cfg = null } = {}) {
   const rules = cfg ?? CFG.vfx?.aura ?? {};
   const scale = Math.max(0.05, Number(rules.scale ?? 1));
   const fade = Math.max(0.01, Number(rules.fade ?? 0.25));
+  // Off: the body wears nothing, and the build shows as the ring on the ground. On: the card's own silhouette.
+  const shapes = rules.shapes !== false;
 
   const group = new THREE.Group();
   group.name = 'aura';
@@ -23409,7 +23439,9 @@ function createAura({ name = '', look = null, cfg = null } = {}) {
 
   const pieces = [];
   const materials = [];
-  let spec = null;
+  // `cardSpec` is what the card names; `drawn` is what is actually built (RING while shapes are off).
+  let cardSpec = null;
+  let drawn = null;
   let card = '';
   let time = 0;
   let shown = 0;
@@ -23422,16 +23454,23 @@ function createAura({ name = '', look = null, cfg = null } = {}) {
     pieces.length = 0;
     for (const material of materials) material.dispose();
     materials.length = 0;
-    spec = null;
+    drawn = null;
   }
 
-  function build(next) {
+  // What a card's shape is drawn as: itself when shapes are on, the one ground ring when they are off.
+  function drawnFor(shapeSpec) {
+    return shapes ? shapeSpec : RING;
+  }
+
+  function build(shapeSpec) {
     clear();
-    spec = next;
-    if (!next) {
+    cardSpec = shapeSpec;
+    drawn = drawnFor(shapeSpec);
+    if (!drawn) {
       group.visible = false;
       return;
     }
+    const next = drawn;
     const base = (AURA_AT[next.at] ?? 0) * scale;
     const whole = Math.max(0, Math.min(1, Number(rules.opacity ?? 1)));
 
@@ -23497,13 +23536,19 @@ function createAura({ name = '', look = null, cfg = null } = {}) {
     const wanted = String(next ?? '').trim();
     if (wanted === card) return false;
     card = wanted;
-    shown = 0;
-    build(auraSpec(card));
+    const wantedSpec = auraSpec(card);
+    // With the ring only, a change of card changes the tint, not the geometry — do not rebuild for it.
+    if (drawnFor(wantedSpec) !== drawn) {
+      shown = 0;
+      build(wantedSpec);
+    } else {
+      cardSpec = wantedSpec;
+    }
     return true;
   }
 
   function update(dt) {
-    if (!spec) {
+    if (!drawn) {
       group.visible = false;
       return;
     }
@@ -23513,8 +23558,8 @@ function createAura({ name = '', look = null, cfg = null } = {}) {
     }
     time += Math.max(0, Number(dt) || 0);
     shown = Math.min(1, shown + Math.max(0, Number(dt) || 0) / fade);
-    const spin = Number(spec.spin ?? 0) * AURA_DEG;
-    const pulse = spec.pulse ?? null;
+    const spin = Number(drawn.spin ?? 0) * AURA_DEG;
+    const pulse = drawn.pulse ?? null;
     const beat = pulse && pulse.period > 0 ? 1 + Number(pulse.amount ?? 0) * Math.sin((time / pulse.period) * TAU) : 1;
 
     for (const piece of pieces) {
@@ -23542,18 +23587,27 @@ function createAura({ name = '', look = null, cfg = null } = {}) {
     group.parent?.remove(group);
   }
 
-  setCard(name);
+  // Built once at creation, so a body with no card still has its ring from the first frame.
+  card = String(name ?? '').trim();
+  build(auraSpec(card));
 
   return {
     group,
     setCard,
     update,
     dispose,
+    // What is actually built, and whether the card's own shape is among it.
+    get shapes() {
+      return shapes;
+    },
     get card() {
       return card;
     },
     get spec() {
-      return spec;
+      return cardSpec;
+    },
+    get drawn() {
+      return drawn;
     },
     get pieces() {
       return pieces.length;
@@ -25579,6 +25633,43 @@ function createPlacementLab({ panel, dummies = null, hub = null }) {
   };
 }
 
+// src/ui/aura.js
+// The panel's build-indicator group: what a body wears for the cards it carries. Off is the basic
+// indicator — one ring on the ground under the body, in the build's colour, and nothing worn; on draws the
+// card's own silhouette (vfx/auraShapes.js). The colour itself is not a control: it is the cards' blend
+// (cards/colour.js), so it is read out here rather than picked.
+
+function createAuraLab({ panel, colour = null }) {
+  const group = panel.group('Look · build');
+
+  group.add(
+    toggle({
+      label: 'Wear the card\'s shape',
+      path: 'vfx.aura.shapes',
+      onChange: () => draw(),
+    }),
+  );
+  group.add(note('Off: the ring on the ground only, in the build\'s colour — the blade, the slash and the trail carry the rest. On: the heaviest card\'s silhouette on the body.'));
+
+  group.add(slider({ label: 'Ring size', path: 'vfx.aura.scale', min: 0.4, max: 2.5, step: 0.05 }));
+  group.add(slider({ label: 'Ring brightness', path: 'vfx.aura.opacity', min: 0.1, max: 1, step: 0.05 }));
+  group.add(slider({ label: 'Colour fade (s)', path: 'vfx.aura.fade', min: 0.05, max: 1.5, step: 0.05 }));
+
+  const read = note('', 'status');
+  group.add(read);
+
+  function draw() {
+    const name = auraNameOf(CFG.cards?.start?.cards ?? []);
+    const spec = auraSpec(name);
+    const shapes = CFG.vfx?.aura?.shapes !== false;
+    const what = shapes ? (spec ? `the ${name} shape` : 'nothing yet') : 'the ring on the ground';
+    read.textContent = `a body starting on that deck wears ${what}${colour ? `, in ${colour()}` : ''}`;
+  }
+  draw();
+
+  return { group, draw };
+}
+
 // src/ui/lab.js
 // The tuning lab: Room, Camera, Aim, Movement, Shooting, every move, Combat feel, Dummies, Time and
 // Presets, then the whole look table below them.
@@ -25982,6 +26073,9 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
   // Where the shrine and the dummies stand: the pieces of the world that are placed by hand. The shrine's
   // piece moves with the slider and the summit rebuilds after it settles; a dummy moves at once.
   createPlacementLab({ panel, dummies, hub: () => (rooms?.hub ?? null) });
+
+  // What a body wears for its cards: the ring on the ground, or the card's own shape (vfx/aura.js).
+  createAuraLab({ panel });
 
   panel.group('Time').add(
     segmented({
@@ -28439,7 +28533,7 @@ function simulate(tickDt) {
     // The build's colour, on the body and on everything it draws (vfx/look.js). Read every frame, so a card
     // attached mid-fight reaches the band at the chest, the trail tail, the roll smoke and the aura as the blend
     // fades over its 0.4 s.
-    player.rig.userData.recolour?.(player.look.core);
+    player.rig.userData.recolour?.(player.look.core, player.look.glow);
     setBladeTrailColor(player.blade.material, player.look.edge);
     player.aura.setCard(auraNameOf(battle?.deck?.hand?.filter((card) => !card.base) ?? []));
     player.aura.update(dt);

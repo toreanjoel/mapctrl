@@ -533,7 +533,7 @@ function simulate(tickDt) {
     // The build's colour, on the body and on everything it draws (vfx/look.js). Read every frame, so a card
     // attached mid-fight reaches the band at the chest, the trail tail, the roll smoke and the aura as the blend
     // fades over its 0.4 s.
-    player.rig.userData.recolour?.(player.look.core);
+    player.rig.userData.recolour?.(player.look.core, player.look.glow);
     setBladeTrailColor(player.blade.material, player.look.edge);
     player.aura.setCard(auraNameOf(battle?.deck?.hand?.filter((card) => !card.base) ?? []));
     player.aura.update(dt);

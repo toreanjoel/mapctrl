@@ -1,18 +1,18 @@
-// The aura a body wears: the shape its heaviest card names (vfx/auraShapes.js), drawn in the body's own colour
-// (vfx/look.js). One aura per body, never one per card — a body carrying five effect cards still shows the one
-// silhouette of the loudest, which is what makes a build readable at a glance and keeps the scene from filling.
+// The aura a body wears: the circle on the ground under it, in the body's own colour (vfx/look.js). With
+// CFG.vfx.aura.shapes on it wears instead the shape its heaviest card names (vfx/auraShapes.js); with it off —
+// the shipped default — there is one ring and nothing on the body, and the blade and the slash carry the rest.
 //
 // Nothing here has a colour of its own: every material is re-tinted from the look each frame, so the aura moves
 // with the 0.4 s colour fade when a card is attached or put back.
 //
 //   const aura = createAura({ look, cfg: CFG.vfx.aura });
 //   rig.add(aura.group);
-//   aura.setCard('rising-embers');     // whenever the hand changes; '' hides it
+//   aura.setCard('rising-embers');     // whenever the hand changes; '' is the bare ring
 //   aura.update(dt);                   // once a frame
 
 import * as THREE from 'three';
 import { CFG } from '../config.js';
-import { AURA_AT, auraSpec } from './auraShapes.js';
+import { AURA_AT, RING, auraSpec } from './auraShapes.js';
 
 const TAU = Math.PI * 2;
 const AURA_DEG = Math.PI / 180;
@@ -50,6 +50,8 @@ export function createAura({ name = '', look = null, cfg = null } = {}) {
   const rules = cfg ?? CFG.vfx?.aura ?? {};
   const scale = Math.max(0.05, Number(rules.scale ?? 1));
   const fade = Math.max(0.01, Number(rules.fade ?? 0.25));
+  // Off: the body wears nothing, and the build shows as the ring on the ground. On: the card's own silhouette.
+  const shapes = rules.shapes !== false;
 
   const group = new THREE.Group();
   group.name = 'aura';
@@ -57,7 +59,9 @@ export function createAura({ name = '', look = null, cfg = null } = {}) {
 
   const pieces = [];
   const materials = [];
-  let spec = null;
+  // `cardSpec` is what the card names; `drawn` is what is actually built (RING while shapes are off).
+  let cardSpec = null;
+  let drawn = null;
   let card = '';
   let time = 0;
   let shown = 0;
@@ -70,16 +74,23 @@ export function createAura({ name = '', look = null, cfg = null } = {}) {
     pieces.length = 0;
     for (const material of materials) material.dispose();
     materials.length = 0;
-    spec = null;
+    drawn = null;
   }
 
-  function build(next) {
+  // What a card's shape is drawn as: itself when shapes are on, the one ground ring when they are off.
+  function drawnFor(shapeSpec) {
+    return shapes ? shapeSpec : RING;
+  }
+
+  function build(shapeSpec) {
     clear();
-    spec = next;
-    if (!next) {
+    cardSpec = shapeSpec;
+    drawn = drawnFor(shapeSpec);
+    if (!drawn) {
       group.visible = false;
       return;
     }
+    const next = drawn;
     const base = (AURA_AT[next.at] ?? 0) * scale;
     const whole = Math.max(0, Math.min(1, Number(rules.opacity ?? 1)));
 
@@ -145,13 +156,19 @@ export function createAura({ name = '', look = null, cfg = null } = {}) {
     const wanted = String(next ?? '').trim();
     if (wanted === card) return false;
     card = wanted;
-    shown = 0;
-    build(auraSpec(card));
+    const wantedSpec = auraSpec(card);
+    // With the ring only, a change of card changes the tint, not the geometry — do not rebuild for it.
+    if (drawnFor(wantedSpec) !== drawn) {
+      shown = 0;
+      build(wantedSpec);
+    } else {
+      cardSpec = wantedSpec;
+    }
     return true;
   }
 
   function update(dt) {
-    if (!spec) {
+    if (!drawn) {
       group.visible = false;
       return;
     }
@@ -161,8 +178,8 @@ export function createAura({ name = '', look = null, cfg = null } = {}) {
     }
     time += Math.max(0, Number(dt) || 0);
     shown = Math.min(1, shown + Math.max(0, Number(dt) || 0) / fade);
-    const spin = Number(spec.spin ?? 0) * AURA_DEG;
-    const pulse = spec.pulse ?? null;
+    const spin = Number(drawn.spin ?? 0) * AURA_DEG;
+    const pulse = drawn.pulse ?? null;
     const beat = pulse && pulse.period > 0 ? 1 + Number(pulse.amount ?? 0) * Math.sin((time / pulse.period) * TAU) : 1;
 
     for (const piece of pieces) {
@@ -190,18 +207,27 @@ export function createAura({ name = '', look = null, cfg = null } = {}) {
     group.parent?.remove(group);
   }
 
-  setCard(name);
+  // Built once at creation, so a body with no card still has its ring from the first frame.
+  card = String(name ?? '').trim();
+  build(auraSpec(card));
 
   return {
     group,
     setCard,
     update,
     dispose,
+    // What is actually built, and whether the card's own shape is among it.
+    get shapes() {
+      return shapes;
+    },
     get card() {
       return card;
     },
     get spec() {
-      return spec;
+      return cardSpec;
+    },
+    get drawn() {
+      return drawn;
     },
     get pieces() {
       return pieces.length;
