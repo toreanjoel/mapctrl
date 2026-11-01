@@ -137,8 +137,10 @@ export const CFG = {
     // `deflectPerDamage`, so a deflect is cheaper than a hold; one that lands takes `hitCost` plus
     // `hitPerDamage` as the wind goes out of the body. A heavy blow multiplies the cost by `heavyScale`.
     // It comes back `regenDelay` seconds after the last spend, at `regen` points a second, and at zero the
-    // guard breaks: it drops, `breakStun` ticks of nothing, and cannot be raised again until the pool is back
-    // to `recoverShare` of its ceiling. `max` is only the ceiling when no deck says one (a card's `stam`).
+    // guard breaks: it drops, stays down `breakStun` ticks at the least, and cannot be raised again until the
+    // pool is back to `recoverShare` of its ceiling. All of that is the guard's; the body keeps its limbs —
+    // a roll or a cut is always theirs to ask for, at 0 breath as much as at 100. `max` is only the ceiling
+    // when no deck says one (a card's `stam`).
     //
     // A blow that lands is the heaviest thing that happens to the pool — a third of it from one Creep blow, and
     // `hitRegenDelay` seconds before any of it comes back — because a body that just took one has had the wind

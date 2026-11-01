@@ -1130,8 +1130,10 @@ const CFG = {
     // `deflectPerDamage`, so a deflect is cheaper than a hold; one that lands takes `hitCost` plus
     // `hitPerDamage` as the wind goes out of the body. A heavy blow multiplies the cost by `heavyScale`.
     // It comes back `regenDelay` seconds after the last spend, at `regen` points a second, and at zero the
-    // guard breaks: it drops, `breakStun` ticks of nothing, and cannot be raised again until the pool is back
-    // to `recoverShare` of its ceiling. `max` is only the ceiling when no deck says one (a card's `stam`).
+    // guard breaks: it drops, stays down `breakStun` ticks at the least, and cannot be raised again until the
+    // pool is back to `recoverShare` of its ceiling. All of that is the guard's; the body keeps its limbs —
+    // a roll or a cut is always theirs to ask for, at 0 breath as much as at 100. `max` is only the ceiling
+    // when no deck says one (a card's `stam`).
     //
     // A blow that lands is the heaviest thing that happens to the pool — a third of it from one Creep blow, and
     // `hitRegenDelay` seconds before any of it comes back — because a body that just took one has had the wind
@@ -21011,6 +21013,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     // The breath the guard is paid out of (game/vitals.js): whether the pool is empty enough that the guard
     // will not come up, how many blows broke it, and what the last blow cost.
     staminaBroken: false,
+    guardLocked: false,
     guardBreaks: 0,
     staminaSpent: 0,
     lastCost: 0,
@@ -21057,6 +21060,9 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     Object.assign(knock, { x: dx * far, z: dz * far, ticks, total: ticks, phasing: 'enemies', even: true });
   }
   let stun = 0;
+  // A broken guard keeps the blade down for `breakStun` ticks; it does not keep the body still. The roll and
+  // the swing stay theirs to ask for — an empty pool costs the guard, never the limbs.
+  let guardLock = 0;
   let flash = null;
   let flashHost = null;
 
@@ -21074,7 +21080,8 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
   }
 
   // Spend it and report what the body has to do about it: a pool that ran dry breaks the guard — the blade
-  // comes down, the body is open for `breakStun` ticks, and nothing raises the guard until the breath is back.
+  // comes down for at least `breakStun` ticks, and nothing raises it until the breath is back. The body itself
+  // is never held: the guard is what an empty pool costs.
   function spendBreath(cost, hold = null) {
     const breath = pool();
     const took = breath ? breath.spend(cost, hold) : 0;
@@ -21087,7 +21094,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       state.guard = 0;
       state.blocking = false;
       state.guardTicks = 0;
-      stun = Math.max(stun, Number(rules.breakStun ?? 20));
+      guardLock = Math.max(guardLock, Number(rules.breakStun ?? 20));
       return { took, broken: true };
     }
     return { took, broken: false };
@@ -21467,7 +21474,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     const breathless = Boolean(pool()?.broken);
     state.staminaBroken = breathless;
     const down = Boolean(input.held.block) && !runner.def;
-    const up = down && stun <= 0 && !breathless;
+    const up = down && stun <= 0 && guardLock <= 0 && !breathless;
     const rate = up ? 1 / Math.max(1, Number(guard.raise ?? 4)) : -1 / Math.max(1, Number(guard.lower ?? 6));
     state.guard = runner.def || breathless ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
     // The deflect window counts from the key, not from the blade being free to come up (combat/deflect.js): an
@@ -21533,6 +21540,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
     }
     stun = Math.max(0, stun - ticks);
+    guardLock = Math.max(0, guardLock - ticks);
     tickDown(dt);
     tickReact(dt);
     // A body that is down does nothing at all until the fight puts it back on its feet.
@@ -21618,6 +21626,7 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     state.phase = runner.phase;
     state.hitbox = runner.def?.hitbox ?? null;
     state.roll = state.move === 'roll' ? runner.progress : 0;
+    state.guardLocked = guardLock > 0;
 
     rig.position.copy(state.position);
     rig.rotation.y = state.facing;
@@ -23774,7 +23783,7 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 6, step: 0.05, decimals: 2 }),
     slider({ label: 'After a blow lands (s)', path: 'vagrant.stamina.hitRegenDelay', min: 0, max: 4, step: 0.05, decimals: 2 }),
     slider({ label: 'Guard back at (share)', path: 'vagrant.stamina.recoverShare', min: 0, max: 1, step: 0.05, decimals: 2 }),
-    slider({ label: 'Break stun (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'Guard locked after a break (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
     note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body — a third of the pool from one Creep blow, and nothing comes back for a beat after it. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
   );
 

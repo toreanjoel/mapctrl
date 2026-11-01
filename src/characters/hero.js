@@ -85,6 +85,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     // The breath the guard is paid out of (game/vitals.js): whether the pool is empty enough that the guard
     // will not come up, how many blows broke it, and what the last blow cost.
     staminaBroken: false,
+    guardLocked: false,
     guardBreaks: 0,
     staminaSpent: 0,
     lastCost: 0,
@@ -131,6 +132,9 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     Object.assign(knock, { x: dx * far, z: dz * far, ticks, total: ticks, phasing: 'enemies', even: true });
   }
   let stun = 0;
+  // A broken guard keeps the blade down for `breakStun` ticks; it does not keep the body still. The roll and
+  // the swing stay theirs to ask for — an empty pool costs the guard, never the limbs.
+  let guardLock = 0;
   let flash = null;
   let flashHost = null;
 
@@ -148,7 +152,8 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
   }
 
   // Spend it and report what the body has to do about it: a pool that ran dry breaks the guard — the blade
-  // comes down, the body is open for `breakStun` ticks, and nothing raises the guard until the breath is back.
+  // comes down for at least `breakStun` ticks, and nothing raises it until the breath is back. The body itself
+  // is never held: the guard is what an empty pool costs.
   function spendBreath(cost, hold = null) {
     const breath = pool();
     const took = breath ? breath.spend(cost, hold) : 0;
@@ -161,7 +166,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       state.guard = 0;
       state.blocking = false;
       state.guardTicks = 0;
-      stun = Math.max(stun, Number(rules.breakStun ?? 20));
+      guardLock = Math.max(guardLock, Number(rules.breakStun ?? 20));
       return { took, broken: true };
     }
     return { took, broken: false };
@@ -541,7 +546,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     const breathless = Boolean(pool()?.broken);
     state.staminaBroken = breathless;
     const down = Boolean(input.held.block) && !runner.def;
-    const up = down && stun <= 0 && !breathless;
+    const up = down && stun <= 0 && guardLock <= 0 && !breathless;
     const rate = up ? 1 / Math.max(1, Number(guard.raise ?? 4)) : -1 / Math.max(1, Number(guard.lower ?? 6));
     state.guard = runner.def || breathless ? 0 : THREE.MathUtils.clamp(state.guard + rate * ticks, 0, 1);
     // The deflect window counts from the key, not from the blade being free to come up (combat/deflect.js): an
@@ -607,6 +612,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
     }
     stun = Math.max(0, stun - ticks);
+    guardLock = Math.max(0, guardLock - ticks);
     tickDown(dt);
     tickReact(dt);
     // A body that is down does nothing at all until the fight puts it back on its feet.
@@ -692,6 +698,7 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     state.phase = runner.phase;
     state.hitbox = runner.def?.hitbox ?? null;
     state.roll = state.move === 'roll' ? runner.progress : 0;
+    state.guardLocked = guardLock > 0;
 
     rig.position.copy(state.position);
     rig.rotation.y = state.facing;

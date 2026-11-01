@@ -248,7 +248,7 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'After (seconds)', path: 'vagrant.stamina.regenDelay', min: 0, max: 6, step: 0.05, decimals: 2 }),
     slider({ label: 'After a blow lands (s)', path: 'vagrant.stamina.hitRegenDelay', min: 0, max: 4, step: 0.05, decimals: 2 }),
     slider({ label: 'Guard back at (share)', path: 'vagrant.stamina.recoverShare', min: 0, max: 1, step: 0.05, decimals: 2 }),
-    slider({ label: 'Break stun (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
+    slider({ label: 'Guard locked after a break (ticks)', path: 'vagrant.stamina.breakStun', min: 0, max: 60, step: 1, decimals: 0 }),
     note('A stopped blow spends the breath, a turned one spends far less, and a blow that lands takes the wind out of the body — a third of the pool from one Creep blow, and nothing comes back for a beat after it. At zero the guard breaks: the blade drops, the body is open for the break stun, and nothing raises the guard again until the pool is back to its recover share. The ceiling is the deck\'s STAM, so it is a card that makes the tank bigger.'),
   );
 
