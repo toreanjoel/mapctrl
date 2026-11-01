@@ -226,7 +226,10 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Blocks from (ticks up)', path: 'vagrant.block.holdFrom', min: 0, max: 12, step: 1, decimals: 0 }),
     slider({ label: 'Move while guarding ×', path: 'vagrant.block.move', min: 0, max: 1, step: 0.05, decimals: 2 }),
     slider({ label: 'Front arc (°)', path: 'vagrant.block.arc', min: 60, max: 360, step: 5, decimals: 0 }),
+    slider({ label: 'Deflect window (ticks)', path: 'vagrant.block.deflectWindow', min: 0, max: 30, step: 1, decimals: 0 }),
+    slider({ label: 'Deflect hitstop (ticks)', path: 'vagrant.block.deflectHitstop', min: 0, max: 20, step: 1, decimals: 0 }),
     slider({ label: 'Pose · clip time', path: 'vagrant.model.guard.at', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    note('A blow that arrives within the deflect window of the key going down is a perfect deflect: no damage either way, but the blade rings and the Creep is thrown out of its swing. The window has to be longer than "blocks from", or the guard is only ever a block; 0 turns the deflect off.'),
   );
 
   // ---- Turning to the cursor ---------------------------------------------------------------------------------
@@ -299,6 +302,8 @@ export function createFeelLab({ panel, players, notify = () => {} }) {
   panel.group('Feel · Creep swing', { top: true }).add(
     slider({ label: 'Swing lands at (frame)', path: 'creep.swing.contactFrame', min: 1, max: 90, step: 1, decimals: 0 }),
     slider({ label: 'Swing arc (deg)', path: 'creep.swing.arc', min: 40, max: 360, step: 5, decimals: 0 }),
+    slider({ label: 'Deflect · reels it for (ticks)', path: 'creep.deflect.ticks', min: 0, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Deflect · stands it off (s)', path: 'creep.deflect.cooldown', min: 0, max: 3, step: 0.05, decimals: 2 }),
     note('The frame the SWINGING hand comes round on, not a share of the clip and not the wind-up\'s pass: the clip carries one hand out across the front while the other is drawn back, and the blow is the drawn-back hand coming through (frame 39 of 75, the left hand). The hit comes on the first tick the playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints every pass through the front on the clip in place.'),
   );
 

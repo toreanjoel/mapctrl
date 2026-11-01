@@ -922,7 +922,16 @@ const CFG = {
     // and down over `lower`, and stops blows from `holdFrom` ticks raised. The body moves at `move` of its
     // pace and does not sprint. A blow inside `arc` degrees of the facing is stopped: no stun, a `hitstop`
     // tick freeze, a `push` metre shove and a `flash` tick white flash; one from behind lands as ever.
-    block: { raise: 4, lower: 6, holdFrom: 3, move: 0.45, arc: 150, hitstop: 4, push: 0.3, flash: 2 },
+    //
+    // A blow that arrives within `deflectWindow` ticks of the key going down is a perfect deflect instead
+    // (combat/deflect.js): the blade rings, the freeze is `deflectHitstop` ticks, the shove only
+    // `deflectPush` metres, and the body behind the blow is thrown out of its swing (CFG.creep.deflect). The
+    // guard still has to be up past `holdFrom` for any of it, so the window has to be longer than that to
+    // mean anything, and a window of 0 turns the deflect off.
+    block: {
+      raise: 4, lower: 6, holdFrom: 3, move: 0.45, arc: 150, hitstop: 4, push: 0.3, flash: 2,
+      deflectWindow: 12, deflectHitstop: 9, deflectPush: 0.12, deflectFlash: 4,
+    },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
     // point); the blade is scaled to `length` metres with the point `grip` of the way in from the pommel in
@@ -1043,6 +1052,9 @@ const CFG = {
     // A Creep's swing landing on a hero who is not rolling: the hero's hitstop and flash in ticks, the shove
     // in metres and the camera's shake.
     playerHit: { hitstop: 6, shake: 0.08, knockback: 0.8, flash: 3, color: '#E83A8C' },
+    // The ring off a perfect deflect, on the camera where an ordinary block barely moves it: metres of shake
+    // and its ticks (combat/resolve.js). The blow's own shake still runs; this is the blade turning it.
+    deflect: { shake: 0.12, shakeTicks: 8 },
   },
 
   // Hit feedback, every piece of it switchable and scaled here for all moves at once; each move's hit
@@ -1276,6 +1288,11 @@ const CFG = {
     // of the swing. `arc` is how wide the swing covers at that frame (degrees, the same measure a move's
     // hitbox uses), out to `reach` above.
     swing: { contactFrame: 39, hand: 'left', clipFps: 30, clipSeconds: 2.5, arc: 140 },
+    // A swing that comes off a perfect deflect (CFG.vagrant.block, combat/deflect.js) is thrown out of its
+    // swing: the body is held in the reaction for `ticks` (a longer opening than any poise break), the hit
+    // clip plays straight from its first frame, and it takes `stop` ticks of freeze where the blade rang. It
+    // then stands off for `cooldown` seconds before it swings again, so a deflect buys a real opening.
+    deflect: { ticks: 40, cooldown: 1.2, stop: 5, lean: 0.34, vibrate: 0.09, flashColor: '#BFE9FF' },
     // The colour its blows' damage numbers come up in.
     color: '#C2456A',
     body: { radius: 2.0, push: 1.5 },
@@ -1591,7 +1608,7 @@ const CFG = {
     smoke: 0.7,
     dust: 2,
     wide: [1.55, 0.45],
-    force: { hit: 0.85, heavy: 1.7, hurt: 1, block: 1.3, fall: 2.2 },
+    force: { hit: 0.85, heavy: 1.7, hurt: 1, block: 1.3, deflect: 1.9, fall: 2.2 },
   },
 
   // Seeing yourself behind cover. A tree, a bush, a boulder or a log between the camera and the hero is
@@ -14794,7 +14811,8 @@ function inSwing(creep, box, target) {
 // (CFG.creep.swing, combat/swing.js), on every body inside the arc it covers at that frame, and it goes
 // through the same resolver as a hero's cut (the `hit` it is given) — so the blow has the hero's hitstop and
 // the camera's punch, and the Creep is held on the frame its own swing lands. A rolling hero's invulnerable
-// ticks take it whole.
+// ticks take it whole, and a guard raised in the last moment turns it (combat/deflect.js): the body is thrown
+// out of its swing for the deflect's ticks (takeDeflect(), CFG.creep.deflect) instead of landing the blow.
 //
 // bodies() hands each one over as a body moving through the world — where it stands, how fast it is going —
 // so the grass and the smoke answer an enemy walking exactly as they answer a hero (main.js feeds both).
@@ -14896,6 +14914,31 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
         }
         return { killed: false };
       },
+
+      // A swing turned off a perfect deflect (combat/resolve.js, combat/deflect.js): the blade rang and this
+      // body is thrown out of whatever it was doing — its swing above all, which is the point of the parry.
+      // It is held in the reaction for CFG.creep.deflect.ticks, the hit clip playing straight from its first
+      // frame, and then stands off `cooldown` seconds before it swings again.
+      takeDeflect({ dirX = 0, dirZ = 0 } = {}) {
+        if (!creep.alive) return false;
+        const def = CFG.creep.deflect ?? {};
+        const seconds = Math.max(1, Number(def.ticks ?? 40)) / 60;
+        // Freeze where the blade rang, as a hit does, so the two bodies stop together.
+        creep.time.hold(Number(def.stop ?? 5));
+        creep.flash.flash(def.flashColor ?? '#BFE9FF', 0.06);
+        creep.react.hit({
+          dirX,
+          dirZ,
+          facing: creep.facing,
+          vibrate: Number(def.vibrate ?? 0.09),
+          lean: Number(def.lean ?? 0.34),
+          leanTicks: 14,
+        });
+        creep.poise = Number(CFG.creep.react?.poise ?? 15);
+        creep.cooldown = Math.max(creep.cooldown, seconds + Number(def.cooldown ?? 1.2));
+        enter(creep, 'stagger', seconds);
+        return true;
+      },
     };
     creep.facing = creepAngleTo(group.position, { x: 0, z: 0 });
     group.rotation.y = creep.facing;
@@ -14953,6 +14996,11 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
       // Held in the reaction: the additive flinch plays over the idle, so nothing snaps.
       creep.timer = seconds ?? (creep.body?.duration('hit') || CREEP_FALLBACK.hit);
       creep.body?.play('idle', 0.05);
+    } else if (state === 'stagger') {
+      // The deflect's reaction is the hit clip in full, not a flinch over an idle: the body is reeling, and
+      // nothing it was about to do comes out of it.
+      creep.timer = seconds ?? (creep.body?.duration('hit') || CREEP_FALLBACK.hit);
+      creep.body?.play(creep.body?.duration('hit') ? 'hit' : 'idle', 0);
     } else if (state === 'attack') {
       creep.timer = creep.body?.duration(state) || CREEP_FALLBACK[state];
       creep.landed = false;
@@ -15075,6 +15123,10 @@ function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], hit = n
           if (creep.sunk > Number(config.respawn ?? 6)) respawn(creep);
           break;
         case 'hit':
+          if (creep.timer <= 0) enter(creep, hero && distance < config.aggro ? 'chase' : 'idle');
+          break;
+        case 'stagger':
+          // Held in the reeling until the deflect's ticks are spent, then back after whoever it was after.
           if (creep.timer <= 0) enter(creep, hero && distance < config.aggro ? 'chase' : 'idle');
           break;
         case 'attack':
@@ -15210,6 +15262,15 @@ function createResolver({ hitstop, shake, punch, numbers, onGround = null }) {
     // there reads as a blow that landed (characters/hero.js answers a blocked hit with 0 damage and the pools
     // keep what they have — game/battle.js).
     if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height);
+
+    // A perfect deflect (combat/deflect.js): the guard went up in the last moment, so the blade turns the
+    // blow and the body behind it is thrown out of its swing — whatever it was doing, its arm is spent for a
+    // while (combat/creeps.js takeDeflect). The ringing is the camera's: a shorter, harder punch than the block's.
+    if (result?.deflected) {
+      const deflect = combat.deflect ?? {};
+      attacker.takeDeflect?.({ dirX: -dirX, dirZ: -dirZ });
+      punch?.shake(dirX, dirZ, Number(deflect.shake ?? 0.12), Number(deflect.shakeTicks ?? 8));
+    }
 
     // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
     // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow
@@ -19370,6 +19431,27 @@ function createMoveRunner({ get, hit, activate }) {
   };
 }
 
+// src/combat/deflect.js
+// A perfect deflect, as one rule: the guard was up in the last moment before the blow arrived.
+//
+// The block key stops blows from `holdFrom` ticks up and holds them for as long as it is held. A blow that
+// arrives inside `deflectWindow` ticks of the key going down is not just stopped — the blade turns it, and the
+// body behind the blow is thrown out of its swing (combat/resolve.js asks combat/creeps.js to stagger it).
+// Hold the guard up and every blow is an ordinary block; raise it as the blow comes and it is a deflect.
+//
+// The window is counted from the key press, not from the tick the guard starts stopping blows, so `holdFrom`
+// eats into it: with holdFrom 3 and a window of 12, nine ticks are left to be perfect in. A window of 0 turns
+// the deflect off and every stopped blow is a block again.
+
+// `guardTicks` is how many ticks the block key has been held (characters/hero.js keeps it), `blocking` whether
+// the guard stops blows at all on this tick.
+function isDeflect(block, guardTicks, blocking) {
+  if (!blocking) return false;
+  const window = Number(block?.deflectWindow ?? 0);
+  if (!(window > 0)) return false;
+  return Number(guardTicks ?? 0) <= window;
+}
+
 // src/core/turn.js
 // Turning toward the aim for one body: the feet are not on the cursor, so the facing lags it. The aim has
 // to hold outside a deadzone for a delay before the body starts to turn, the turn eases up to its rate and
@@ -19582,12 +19664,13 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
     cooldowns: { roll: 0, special: 0 },
     // How long the attack key has been held, in ticks, for the string.
     held: 0,
-    // The guard: how far up the blade is, 0 to 1, ticks it has been up, whether it stops blows now, and the
-    // blows it has stopped.
+    // The guard: how far up the blade is, 0 to 1, ticks it has been up, whether it stops blows now, the blows
+    // it has stopped, and the ones it turned.
     guard: 0,
     guardTicks: 0,
     blocking: false,
     blocked: 0,
+    deflected: 0,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -19670,17 +19753,24 @@ function createHero(rig, stats, { moveset, world, color, onHit, onActive, onGrou
       const guard = stats.block ?? {};
       const against = -(dirX * Math.sin(state.facing) + dirZ * Math.cos(state.facing));
       if (state.blocking && against >= Math.cos((Number(guard.arc ?? 150) * HERO_DEG) / 2)) {
-        state.blocked += 1;
-        flashOn().flash('#FFFFFF', Number(guard.flash ?? 2) / 60);
-        time.hold(Number(guard.hitstop ?? 4) * Number(CFG.combat.hitstopScale ?? 1));
-        const metres = Number(guard.push ?? 0.3) * Number(CFG.combat.knockbackScale ?? 1);
+        // Raised as the blow came, the guard does not just stop it: it turns it (combat/deflect.js), and the
+        // resolver throws the body behind it out of its swing (combat/resolve.js, CFG.creep.deflect).
+        const deflect = isDeflect(guard, state.guardTicks, state.blocking);
+        const hold = deflect ? Number(guard.deflectHitstop ?? guard.hitstop ?? 4) : Number(guard.hitstop ?? 4);
+        const shove = deflect ? Number(guard.deflectPush ?? guard.push ?? 0) : Number(guard.push ?? 0.3);
+        if (deflect) state.deflected += 1;
+        else state.blocked += 1;
+        flashOn().flash('#FFFFFF', Number(deflect ? guard.deflectFlash ?? guard.flash ?? 2 : guard.flash ?? 2) / 60);
+        time.hold(hold * Number(CFG.combat.hitstopScale ?? 1));
+        const metres = shove * Number(CFG.combat.knockbackScale ?? 1);
         Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
         // A stopped blow goes somewhere: the blade does not move, so the ground under the feet takes it. It is
-        // the heaviest of the three answers for that reason (CFG.ground.force.block).
-        onGround?.({ x: state.position.x, z: state.position.z, kind: 'block' });
+        // the heaviest of the three answers for that reason (CFG.ground.force.block), and a deflect heavier
+        // still, because the blade turned it and the body behind it is off balance.
+        onGround?.({ x: state.position.x, z: state.position.z, kind: deflect ? 'deflect' : 'block' });
         // A stopped blow costs the pools nothing: the guard is what armour is instead of.
-        onHurt?.({ damage: 0, blocked: true });
-        return { dodged: false, blocked: true };
+        onHurt?.({ damage: 0, blocked: true, deflected: deflect });
+        return { dodged: false, blocked: true, deflected: deflect };
       }
       const hit = CFG.combat.playerHit ?? {};
       state.struck += 1;
@@ -20393,9 +20483,9 @@ function createDust(scene) {
 // A fight reads light when the hit only moves the thing that was hit. A heavy one reads heavy because the
 // WORLD takes it — the turf gives under the body, the ground smoke is blown out of the way, the grass bends
 // away from the point and springs back, and the trees round it lean a moment later. So every impact calls
-// here: a cut landing on an enemy, an enemy's blow landing on the hero, that blow stopped dead on the guard,
-// and a body going down. It is the same ring every time, differing only in force — no second effect, no
-// flash, nothing that says "this blow was different" except how far it reaches.
+// here: a cut landing on an enemy, an enemy's blow landing on the hero, that blow stopped dead on the guard
+// or turned by a perfect deflect, and a body going down. It is the same ring every time, differing only in
+// force — no second effect, no flash, nothing that says "this blow was different" except how far it reaches.
 //
 // It answers on the world's clock, not the bodies': hitstop freezes the two bodies, not the grass and not the
 // smoke. The ring therefore opens on the very tick the blow stops, over a frozen pose — the pause is the blow
@@ -20407,8 +20497,8 @@ function createDust(scene) {
 
 function createGroundForce({ grass, dust, groundAt = () => 0 }) {
   // One impact at (x, z): `kind` picks its weight out of CFG.ground.force ('hit', 'heavy', 'hurt', 'block',
-  // 'fall', 'settle'), or `force` gives it directly. Returns the ring's radius in metres (0 when nothing was
-  // pushed), so a caller — or a check — can see how far the ground answered.
+  // 'deflect', 'fall', 'settle'), or `force` gives it directly. Returns the ring's radius in metres (0 when
+  // nothing was pushed), so a caller — or a check — can see how far the ground answered.
   function at({ x = 0, z = 0, kind = 'hit', force = null, reach = 1 } = {}) {
     const cfg = CFG.ground ?? {};
     if (cfg.on === false) return 0;
@@ -21842,7 +21932,10 @@ function createFeelLab({ panel, players, notify = () => {} }) {
     slider({ label: 'Blocks from (ticks up)', path: 'vagrant.block.holdFrom', min: 0, max: 12, step: 1, decimals: 0 }),
     slider({ label: 'Move while guarding ×', path: 'vagrant.block.move', min: 0, max: 1, step: 0.05, decimals: 2 }),
     slider({ label: 'Front arc (°)', path: 'vagrant.block.arc', min: 60, max: 360, step: 5, decimals: 0 }),
+    slider({ label: 'Deflect window (ticks)', path: 'vagrant.block.deflectWindow', min: 0, max: 30, step: 1, decimals: 0 }),
+    slider({ label: 'Deflect hitstop (ticks)', path: 'vagrant.block.deflectHitstop', min: 0, max: 20, step: 1, decimals: 0 }),
     slider({ label: 'Pose · clip time', path: 'vagrant.model.guard.at', min: 0, max: 1, step: 0.01, decimals: 2 }),
+    note('A blow that arrives within the deflect window of the key going down is a perfect deflect: no damage either way, but the blade rings and the Creep is thrown out of its swing. The window has to be longer than "blocks from", or the guard is only ever a block; 0 turns the deflect off.'),
   );
 
   // ---- Turning to the cursor ---------------------------------------------------------------------------------
@@ -21915,6 +22008,8 @@ function createFeelLab({ panel, players, notify = () => {} }) {
   panel.group('Feel · Creep swing', { top: true }).add(
     slider({ label: 'Swing lands at (frame)', path: 'creep.swing.contactFrame', min: 1, max: 90, step: 1, decimals: 0 }),
     slider({ label: 'Swing arc (deg)', path: 'creep.swing.arc', min: 40, max: 360, step: 5, decimals: 0 }),
+    slider({ label: 'Deflect · reels it for (ticks)', path: 'creep.deflect.ticks', min: 0, max: 90, step: 1, decimals: 0 }),
+    slider({ label: 'Deflect · stands it off (s)', path: 'creep.deflect.cooldown', min: 0, max: 3, step: 0.05, decimals: 2 }),
     note('The frame the SWINGING hand comes round on, not a share of the clip and not the wind-up\'s pass: the clip carries one hand out across the front while the other is drawn back, and the blow is the drawn-back hand coming through (frame 39 of 75, the left hand). The hit comes on the first tick the playhead reaches it, on whatever is inside the arc and the Creep\'s reach from where it stands. .nullrouter/tools/creep-swing-frame.mjs prints every pass through the front on the clip in place.'),
   );
 
@@ -23780,9 +23875,11 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard. A blow
   // the guard stopped (`blocked`) never reaches the pools at all: takeDamage's floor of one point is there so
   // a heavy guard cannot make a body untouchable by real blows, and a blocked blow is not a blow that landed.
-  function hurt(amount, { blocked = false } = {}) {
+  // `deflected` says it was turned (combat/deflect.js) rather than held: nothing off the pools either way, but
+  // the answer keeps it, so what comes next (the stamina drain) can tell the two apart.
+  function hurt(amount, { blocked = false, deflected = false } = {}) {
     if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
-    if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true };
+    if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true, deflected: deflected === true };
     const result = vitals.hurt(takeDamage(amount, stats));
     if (result.lost > 0) announce('hurt', `-${result.lost}`, result.lost);
     else if (result.absorbed > 0) announce('guard', `-${result.absorbed} armour`, result.absorbed);
@@ -24867,7 +24964,7 @@ const players = CFG.players.map((entry, index) => {
     onHit: landHit,
     onGround: (impact) => groundForce.at(impact),
     // A blow that got past the guard comes off the pools (game/battle.js), which answer with DEF and armour.
-    onHurt: (hurt) => battle?.hurt(hurt.damage, { blocked: hurt.blocked === true }),
+    onHurt: (hurt) => battle?.hurt(hurt.damage, { blocked: hurt.blocked === true, deflected: hurt.deflected === true }),
     mods: heroMods,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;

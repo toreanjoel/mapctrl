@@ -182,7 +182,7 @@ const players = CFG.players.map((entry, index) => {
     onHit: landHit,
     onGround: (impact) => groundForce.at(impact),
     // A blow that got past the guard comes off the pools (game/battle.js), which answer with DEF and armour.
-    onHurt: (hurt) => battle?.hurt(hurt.damage, { blocked: hurt.blocked === true }),
+    onHurt: (hurt) => battle?.hurt(hurt.damage, { blocked: hurt.blocked === true, deflected: hurt.deflected === true }),
     mods: heroMods,
     onActive: (def, state, travel = {}) => {
       if (!def.hitbox) return;

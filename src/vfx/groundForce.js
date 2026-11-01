@@ -3,9 +3,9 @@
 // A fight reads light when the hit only moves the thing that was hit. A heavy one reads heavy because the
 // WORLD takes it — the turf gives under the body, the ground smoke is blown out of the way, the grass bends
 // away from the point and springs back, and the trees round it lean a moment later. So every impact calls
-// here: a cut landing on an enemy, an enemy's blow landing on the hero, that blow stopped dead on the guard,
-// and a body going down. It is the same ring every time, differing only in force — no second effect, no
-// flash, nothing that says "this blow was different" except how far it reaches.
+// here: a cut landing on an enemy, an enemy's blow landing on the hero, that blow stopped dead on the guard
+// or turned by a perfect deflect, and a body going down. It is the same ring every time, differing only in
+// force — no second effect, no flash, nothing that says "this blow was different" except how far it reaches.
 //
 // It answers on the world's clock, not the bodies': hitstop freezes the two bodies, not the grass and not the
 // smoke. The ring therefore opens on the very tick the blow stops, over a frozen pose — the pause is the blow
@@ -20,8 +20,8 @@ import { smokeStir, stirImpact } from '../render/smokeStir.js';
 
 export function createGroundForce({ grass, dust, groundAt = () => 0 }) {
   // One impact at (x, z): `kind` picks its weight out of CFG.ground.force ('hit', 'heavy', 'hurt', 'block',
-  // 'fall', 'settle'), or `force` gives it directly. Returns the ring's radius in metres (0 when nothing was
-  // pushed), so a caller — or a check — can see how far the ground answered.
+  // 'deflect', 'fall', 'settle'), or `force` gives it directly. Returns the ring's radius in metres (0 when
+  // nothing was pushed), so a caller — or a check — can see how far the ground answered.
   function at({ x = 0, z = 0, kind = 'hit', force = null, reach = 1 } = {}) {
     const cfg = CFG.ground ?? {};
     if (cfg.on === false) return 0;

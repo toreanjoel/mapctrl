@@ -394,6 +394,7 @@
       "heavy": 1.7,
       "hurt": 1,
       "block": 1.3,
+      "deflect": 1.9,
       "fall": 2.2
     }
   },

@@ -60,6 +60,15 @@ export function createResolver({ hitstop, shake, punch, numbers, onGround = null
     // keep what they have — game/battle.js).
     if (combat.damageNumbers && !result?.blocked) numbers.spawn(target.position, damage, attacker.color, target.height);
 
+    // A perfect deflect (combat/deflect.js): the guard went up in the last moment, so the blade turns the
+    // blow and the body behind it is thrown out of its swing — whatever it was doing, its arm is spent for a
+    // while (combat/creeps.js takeDeflect). The ringing is the camera's: a shorter, harder punch than the block's.
+    if (result?.deflected) {
+      const deflect = combat.deflect ?? {};
+      attacker.takeDeflect?.({ dirX: -dirX, dirZ: -dirZ });
+      punch?.shake(dirX, dirZ, Number(deflect.shake ?? 0.12), Number(deflect.shakeTicks ?? 8));
+    }
+
     // The ground under the body it landed on, on the contact tick — while the two bodies are frozen, so the
     // turf gives round the impact instead of after it. The class carries the weight, not the move, and a blow
     // that puts the body down lands as one going down. The ring itself has no front (vfx/groundForce.js): it

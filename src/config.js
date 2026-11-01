@@ -118,7 +118,16 @@ export const CFG = {
     // and down over `lower`, and stops blows from `holdFrom` ticks raised. The body moves at `move` of its
     // pace and does not sprint. A blow inside `arc` degrees of the facing is stopped: no stun, a `hitstop`
     // tick freeze, a `push` metre shove and a `flash` tick white flash; one from behind lands as ever.
-    block: { raise: 4, lower: 6, holdFrom: 3, move: 0.45, arc: 150, hitstop: 4, push: 0.3, flash: 2 },
+    //
+    // A blow that arrives within `deflectWindow` ticks of the key going down is a perfect deflect instead
+    // (combat/deflect.js): the blade rings, the freeze is `deflectHitstop` ticks, the shove only
+    // `deflectPush` metres, and the body behind the blow is thrown out of its swing (CFG.creep.deflect). The
+    // guard still has to be up past `holdFrom` for any of it, so the window has to be longer than that to
+    // mean anything, and a window of 0 turns the deflect off.
+    block: {
+      raise: 4, lower: 6, holdFrom: 3, move: 0.45, arc: 150, hitstop: 4, push: 0.3, flash: 2,
+      deflectWindow: 12, deflectHitstop: 9, deflectPush: 0.12, deflectFlash: 4,
+    },
     // How the blade model (assets/vagrant/vagrant_blade.glb) sits in the fist. The fist's own frame comes
     // from the finger bones (grip across the palm, blade out of the thumb side, edge the way the fingers
     // point); the blade is scaled to `length` metres with the point `grip` of the way in from the pommel in
@@ -239,6 +248,9 @@ export const CFG = {
     // A Creep's swing landing on a hero who is not rolling: the hero's hitstop and flash in ticks, the shove
     // in metres and the camera's shake.
     playerHit: { hitstop: 6, shake: 0.08, knockback: 0.8, flash: 3, color: '#E83A8C' },
+    // The ring off a perfect deflect, on the camera where an ordinary block barely moves it: metres of shake
+    // and its ticks (combat/resolve.js). The blow's own shake still runs; this is the blade turning it.
+    deflect: { shake: 0.12, shakeTicks: 8 },
   },
 
   // Hit feedback, every piece of it switchable and scaled here for all moves at once; each move's hit
@@ -472,6 +484,11 @@ export const CFG = {
     // of the swing. `arc` is how wide the swing covers at that frame (degrees, the same measure a move's
     // hitbox uses), out to `reach` above.
     swing: { contactFrame: 39, hand: 'left', clipFps: 30, clipSeconds: 2.5, arc: 140 },
+    // A swing that comes off a perfect deflect (CFG.vagrant.block, combat/deflect.js) is thrown out of its
+    // swing: the body is held in the reaction for `ticks` (a longer opening than any poise break), the hit
+    // clip plays straight from its first frame, and it takes `stop` ticks of freeze where the blade rang. It
+    // then stands off for `cooldown` seconds before it swings again, so a deflect buys a real opening.
+    deflect: { ticks: 40, cooldown: 1.2, stop: 5, lean: 0.34, vibrate: 0.09, flashColor: '#BFE9FF' },
     // The colour its blows' damage numbers come up in.
     color: '#C2456A',
     body: { radius: 2.0, push: 1.5 },
@@ -788,7 +805,7 @@ export const CFG = {
     smoke: 0.7,
     dust: 2,
     wide: [1.55, 0.45],
-    force: { hit: 0.85, heavy: 1.7, hurt: 1, block: 1.3, fall: 2.2 },
+    force: { hit: 0.85, heavy: 1.7, hurt: 1, block: 1.3, deflect: 1.9, fall: 2.2 },
   },
 
   // Seeing yourself behind cover. A tree, a bush, a boulder or a log between the camera and the hero is

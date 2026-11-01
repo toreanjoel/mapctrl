@@ -110,9 +110,11 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // A blow that got past the guard. `amount` is the attacker's own number, before this body's guard. A blow
   // the guard stopped (`blocked`) never reaches the pools at all: takeDamage's floor of one point is there so
   // a heavy guard cannot make a body untouchable by real blows, and a blocked blow is not a blow that landed.
-  function hurt(amount, { blocked = false } = {}) {
+  // `deflected` says it was turned (combat/deflect.js) rather than held: nothing off the pools either way, but
+  // the answer keeps it, so what comes next (the stamina drain) can tell the two apart.
+  function hurt(amount, { blocked = false, deflected = false } = {}) {
     if (!stats || down) return { absorbed: 0, lost: 0, dead: down };
-    if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true };
+    if (blocked) return { absorbed: 0, lost: 0, dead: down, blocked: true, deflected: deflected === true };
     const result = vitals.hurt(takeDamage(amount, stats));
     if (result.lost > 0) announce('hurt', `-${result.lost}`, result.lost);
     else if (result.absorbed > 0) announce('guard', `-${result.absorbed} armour`, result.absorbed);

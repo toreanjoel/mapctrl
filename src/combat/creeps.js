@@ -14,7 +14,8 @@
 // (CFG.creep.swing, combat/swing.js), on every body inside the arc it covers at that frame, and it goes
 // through the same resolver as a hero's cut (the `hit` it is given) — so the blow has the hero's hitstop and
 // the camera's punch, and the Creep is held on the frame its own swing lands. A rolling hero's invulnerable
-// ticks take it whole.
+// ticks take it whole, and a guard raised in the last moment turns it (combat/deflect.js): the body is thrown
+// out of its swing for the deflect's ticks (takeDeflect(), CFG.creep.deflect) instead of landing the blow.
 //
 // bodies() hands each one over as a body moving through the world — where it stands, how fast it is going —
 // so the grass and the smoke answer an enemy walking exactly as they answer a hero (main.js feeds both).
@@ -126,6 +127,31 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         }
         return { killed: false };
       },
+
+      // A swing turned off a perfect deflect (combat/resolve.js, combat/deflect.js): the blade rang and this
+      // body is thrown out of whatever it was doing — its swing above all, which is the point of the parry.
+      // It is held in the reaction for CFG.creep.deflect.ticks, the hit clip playing straight from its first
+      // frame, and then stands off `cooldown` seconds before it swings again.
+      takeDeflect({ dirX = 0, dirZ = 0 } = {}) {
+        if (!creep.alive) return false;
+        const def = CFG.creep.deflect ?? {};
+        const seconds = Math.max(1, Number(def.ticks ?? 40)) / 60;
+        // Freeze where the blade rang, as a hit does, so the two bodies stop together.
+        creep.time.hold(Number(def.stop ?? 5));
+        creep.flash.flash(def.flashColor ?? '#BFE9FF', 0.06);
+        creep.react.hit({
+          dirX,
+          dirZ,
+          facing: creep.facing,
+          vibrate: Number(def.vibrate ?? 0.09),
+          lean: Number(def.lean ?? 0.34),
+          leanTicks: 14,
+        });
+        creep.poise = Number(CFG.creep.react?.poise ?? 15);
+        creep.cooldown = Math.max(creep.cooldown, seconds + Number(def.cooldown ?? 1.2));
+        enter(creep, 'stagger', seconds);
+        return true;
+      },
     };
     creep.facing = creepAngleTo(group.position, { x: 0, z: 0 });
     group.rotation.y = creep.facing;
@@ -183,6 +209,11 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
       // Held in the reaction: the additive flinch plays over the idle, so nothing snaps.
       creep.timer = seconds ?? (creep.body?.duration('hit') || CREEP_FALLBACK.hit);
       creep.body?.play('idle', 0.05);
+    } else if (state === 'stagger') {
+      // The deflect's reaction is the hit clip in full, not a flinch over an idle: the body is reeling, and
+      // nothing it was about to do comes out of it.
+      creep.timer = seconds ?? (creep.body?.duration('hit') || CREEP_FALLBACK.hit);
+      creep.body?.play(creep.body?.duration('hit') ? 'hit' : 'idle', 0);
     } else if (state === 'attack') {
       creep.timer = creep.body?.duration(state) || CREEP_FALLBACK[state];
       creep.landed = false;
@@ -305,6 +336,10 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
           if (creep.sunk > Number(config.respawn ?? 6)) respawn(creep);
           break;
         case 'hit':
+          if (creep.timer <= 0) enter(creep, hero && distance < config.aggro ? 'chase' : 'idle');
+          break;
+        case 'stagger':
+          // Held in the reeling until the deflect's ticks are spent, then back after whoever it was after.
           if (creep.timer <= 0) enter(creep, hero && distance < config.aggro ? 'chase' : 'idle');
           break;
         case 'attack':

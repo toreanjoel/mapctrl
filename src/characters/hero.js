@@ -15,6 +15,7 @@ import { CFG } from '../config.js';
 import { angleDelta } from '../core/math.js';
 import { resolveCollision } from '../world/collide.js';
 import { createMoveRunner } from '../combat/moves.js';
+import { isDeflect } from '../combat/deflect.js';
 import { createBodyTime } from '../core/bodyTime.js';
 import { createTurn } from '../core/turn.js';
 import { createFeetTurn } from '../core/turnFeet.js';
@@ -74,12 +75,13 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     cooldowns: { roll: 0, special: 0 },
     // How long the attack key has been held, in ticks, for the string.
     held: 0,
-    // The guard: how far up the blade is, 0 to 1, ticks it has been up, whether it stops blows now, and the
-    // blows it has stopped.
+    // The guard: how far up the blade is, 0 to 1, ticks it has been up, whether it stops blows now, the blows
+    // it has stopped, and the ones it turned.
     guard: 0,
     guardTicks: 0,
     blocking: false,
     blocked: 0,
+    deflected: 0,
   };
   // Pitch is turned inside the facing, so the tumble is about the body's own side-to-side axis.
   rig.rotation.order = 'YXZ';
@@ -162,17 +164,24 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       const guard = stats.block ?? {};
       const against = -(dirX * Math.sin(state.facing) + dirZ * Math.cos(state.facing));
       if (state.blocking && against >= Math.cos((Number(guard.arc ?? 150) * HERO_DEG) / 2)) {
-        state.blocked += 1;
-        flashOn().flash('#FFFFFF', Number(guard.flash ?? 2) / 60);
-        time.hold(Number(guard.hitstop ?? 4) * Number(CFG.combat.hitstopScale ?? 1));
-        const metres = Number(guard.push ?? 0.3) * Number(CFG.combat.knockbackScale ?? 1);
+        // Raised as the blow came, the guard does not just stop it: it turns it (combat/deflect.js), and the
+        // resolver throws the body behind it out of its swing (combat/resolve.js, CFG.creep.deflect).
+        const deflect = isDeflect(guard, state.guardTicks, state.blocking);
+        const hold = deflect ? Number(guard.deflectHitstop ?? guard.hitstop ?? 4) : Number(guard.hitstop ?? 4);
+        const shove = deflect ? Number(guard.deflectPush ?? guard.push ?? 0) : Number(guard.push ?? 0.3);
+        if (deflect) state.deflected += 1;
+        else state.blocked += 1;
+        flashOn().flash('#FFFFFF', Number(deflect ? guard.deflectFlash ?? guard.flash ?? 2 : guard.flash ?? 2) / 60);
+        time.hold(hold * Number(CFG.combat.hitstopScale ?? 1));
+        const metres = shove * Number(CFG.combat.knockbackScale ?? 1);
         Object.assign(knock, { x: dirX * metres, z: dirZ * metres, ticks: 6, total: 6, phasing: false, even: false });
         // A stopped blow goes somewhere: the blade does not move, so the ground under the feet takes it. It is
-        // the heaviest of the three answers for that reason (CFG.ground.force.block).
-        onGround?.({ x: state.position.x, z: state.position.z, kind: 'block' });
+        // the heaviest of the three answers for that reason (CFG.ground.force.block), and a deflect heavier
+        // still, because the blade turned it and the body behind it is off balance.
+        onGround?.({ x: state.position.x, z: state.position.z, kind: deflect ? 'deflect' : 'block' });
         // A stopped blow costs the pools nothing: the guard is what armour is instead of.
-        onHurt?.({ damage: 0, blocked: true });
-        return { dodged: false, blocked: true };
+        onHurt?.({ damage: 0, blocked: true, deflected: deflect });
+        return { dodged: false, blocked: true, deflected: deflect };
       }
       const hit = CFG.combat.playerHit ?? {};
       state.struck += 1;
