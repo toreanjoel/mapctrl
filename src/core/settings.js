@@ -6,10 +6,10 @@ export const STORE_KEY = 'mapctrl.presets.v1';
 
 // Playback values that would make a reload look broken (slow motion) start at spec. `gust.max` sizes a
 // shader array that is fixed when the grass module loads, before this runs, so it is never restored.
-// The model's clip list, which clip each move plays and the portal's measured shape are the code's, not
+// The model's clip slots, which clip each role plays and the portal's measured shape are the code's, not
 // tuning: they change with the files, so a save never carries an old copy over a new model.
 const SKIP = new Set([
-  'time.scale', 'gust.max', 'gust.held', 'vagrant.model.clipFiles', 'vagrant.model.clips',
+  'time.scale', 'gust.max', 'gust.held', 'vagrant.model.clipSlots',
   'portal.model', 'portal.frameModel', 'portal.scale',
 ]);
 

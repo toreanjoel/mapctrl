@@ -41,7 +41,7 @@ import { createBladeTrail } from './vfx/bladeTrail.js';
 import { smokeStir, stirWalk, stirSlash } from './render/smokeStir.js';
 import { createLab } from './ui/lab.js';
 import { createHud } from './ui/hud.js';
-import { probeModels } from './assets/paths.js';
+import { probeModels, onClipReport } from './assets/paths.js';
 import { restore } from './core/settings.js';
 import { createTimeControl, DEBUG_TICK } from './debug/timeControl.js';
 import { createFeelMeters } from './debug/feelMeters.js';
@@ -250,6 +250,8 @@ worlds = createWorlds({
 });
 
 probeModels().then((results) => hud.setModels(results));
+// The clip slots the rig resolved, on the HUD the moment the model mounts (assets/paths.js).
+onClipReport((report) => hud.setClips(report));
 
 feel = createFeelMeters({ players, targets: () => [...dummies.list, ...creeps.list], hitstop });
 const feelOverlay = createFeelOverlay({ meters: feel, time: timeControl, player: players[0] });

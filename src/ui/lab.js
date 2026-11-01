@@ -8,6 +8,7 @@ import { createPresets } from './presets.js';
 import { stash } from '../core/settings.js';
 import { leafRampFrom } from '../world/hub/plantColours.js';
 import { createFeelLab } from './feelLab.js';
+import { createClipSlotsLab } from './clipSlots.js';
 
 // Every look control, in panel order: the group, the label, the CFG path and the widget. Bounds are
 // not written here on purpose — lookField reads them from LOOK_RANGES by the same path, so there is
@@ -452,6 +453,8 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
   function feel({ time, players }) {
     feelTime = time;
     feelLab = createFeelLab({ panel, players, notify: () => {} });
+    // The clip slots last, so they sit under the Feel groups they belong to and fill in once the rig lands.
+    createClipSlotsLab({ panel });
     time.onChange((paused) => {
       feelStatus.textContent = paused ? 'Paused · . steps one tick' : 'Running';
     });

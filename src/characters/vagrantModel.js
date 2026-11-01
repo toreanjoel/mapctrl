@@ -23,18 +23,19 @@ import * as THREE from 'three';
 import { CFG } from '../config.js';
 import { toonifyKit } from '../render/toon.js';
 import { addSkinnedOutline } from '../render/outline.js';
-import { characterModel, weaponModel } from '../assets/paths.js';
+import {
+  characterModel, weaponModel, HERO_CLIP_ROLES, clipNameFromFile, heroClipSlots, resolveClipSlots, setClipReport,
+} from '../assets/paths.js';
 import { EASE } from '../core/math.js';
 
 const VAGRANT_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
 const VAGRANT_FBX_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/FBXLoader.js';
 
 // The clips that come as their own files (Mixamo's, downloaded onto this rig without the skin), in
-// assets/vagrant/anims/, each named in the game by its file name: lower case, words joined by '_'.
-function clipName(file) {
-  return file.replace(/\.fbx$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-}
-function loadClipFiles(files) {
+// assets/vagrant/anims/. Which file each role plays is a clip slot (CFG.vagrant.model.clipSlots, read
+// through assets/paths.js): one load per file, however many roles point at it.
+function loadClipFiles(slots) {
+  const files = [...new Set(HERO_CLIP_ROLES.map((role) => slots?.[role]).filter(Boolean))];
   if (!files.length) return Promise.resolve([]);
   return import(VAGRANT_FBX_LOADER).then(({ FBXLoader }) => {
     const loader = new FBXLoader();
@@ -42,31 +43,18 @@ function loadClipFiles(files) {
       .then((fbx) => {
         const clip = fbx.animations[0];
         if (!clip) return null;
-        clip.name = clipName(file);
+        clip.name = clipNameFromFile(file);
         // FBX lengths are centimetres; the hips' travel is brought back to the model's own units below.
         clip.userData = { fbx: true };
         return clip;
       })
       .catch(() => {
-        console.info(`vagrant · assets/vagrant/anims/${file} not loaded`);
+        console.info(`vagrant · assets/vagrant/anims/${file} not loaded — its role keeps the clip it has`);
         return null;
       })));
   }).then((clips) => clips.filter(Boolean));
 }
 
-// Which clip each move plays when CFG.vagrant.model.clips does not say: Mixamo's clips, known by their file
-// names (see clipName); a list is tried in order, and the first name the files have wins.
-const VAGRANT_CLIPS = {
-  idle: 'standing_idle',
-  walk: 'standing_walk_forward',
-  run: 'standing_run_forward',
-  sprint: 'unarmed_run_forward',
-  light1: 'standing_melee_attack_horizontal',
-  light3: 'standing_melee_attack_downward',
-  light4: 'standing_melee_attack_360_low',
-  special: 'standing_melee_attack_360_high',
-  roll: 'sprinting_forward_roll',
-};
 // Moves that are not one strike but a motion from start to end — the spin's whole turn, the roll's tumble —
 // play this stretch of their clip — start and end as shares of its length — across the whole move instead of
 // being timed round a strike.
@@ -394,7 +382,7 @@ export function attachVagrantModel(rig, { standIn, hand, ring }) {
         .catch(() => {});
       return Promise.all([
         loader.loadAsync(characterModel('vagrant')),
-        loadClipFiles(CFG.vagrant.model?.clipFiles ?? []),
+        loadClipFiles(heroClipSlots()),
       ]);
     })
     .then(([gltf, extra]) => {
@@ -453,7 +441,16 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     for (let i = 0; i < track.values.length; i += 1) track.values[i] *= ratio;
   }
   for (const clip of gltf.animations) pinRoot(clip);
-  const names = { ...VAGRANT_CLIPS, ...(cfg.clips ?? {}) };
+  // The clip slots, resolved against the clips the files and the model actually carry: each role plays its
+  // own slot's clip, and a role whose file is not there keeps the clip it plays today (assets/paths.js). The
+  // resolution is reported out, so the panel and the HUD can say which slot loaded and which fell back.
+  const slots = resolveClipSlots(heroClipSlots(), gltf.animations.map((clip) => clip.name));
+  const names = slots.names;
+  rig.userData.clipSlots = slots.report;
+  setClipReport(slots.report);
+  console.info(`vagrant · clips ${slots.report.filter((slot) => slot.clip && !slot.fellBack).length}/${slots.report.length} slots`
+    + `${slots.report.some((slot) => slot.fellBack) ? ` · fell back: ${slots.report.filter((slot) => slot.fellBack).map((slot) => slot.role).join(', ')}` : ''}`
+    + `${slots.report.some((slot) => slot.missing) ? ` · missing: ${slots.report.filter((slot) => slot.missing).map((slot) => slot.role).join(', ')}` : ''}`);
   const mixer = new THREE.AnimationMixer(root);
   const actionOf = (clip) => {
     const action = mixer.clipAction(clip);

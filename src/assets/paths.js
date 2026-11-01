@@ -20,6 +20,89 @@ export function creepClip(role) {
   return `${CFG.assets.root}/creep/anims/${role}.fbx`;
 }
 
+// The Vagrant's clips by role, as the Creep's already are: a system asks for a role ('idle', 'light1',
+// 'stagger'), and the slot says which file in assets/vagrant/anims/ plays it (CFG.vagrant.model.clipSlots).
+// Pointing a slot at another file re-skins that role with no code change, and git keeps the old files, so a
+// slot can always be pointed back. The files are Mixamo's, downloaded onto this rig without the skin: a clip
+// is known by its file name, lower case with the words joined by '_'.
+//
+// A slot whose file is not there is not a hole: the role falls back to the clip it plays today
+// (HERO_CLIP_FALLBACK, which is also the list tried when a config says nothing about a role), so a missing
+// file never leaves the body in a T-pose. What resolved is kept as a report the panel and the HUD read.
+export const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger'];
+
+export const HERO_CLIP_FALLBACK = {
+  idle: 'standing_idle',
+  walk: 'standing_walk_forward',
+  run: 'standing_run_forward',
+  sprint: 'unarmed_run_forward',
+  light1: 'standing_melee_attack_horizontal',
+  light3: 'standing_melee_attack_downward',
+  light4: 'standing_melee_attack_360_low',
+  special: 'standing_melee_attack_360_high',
+  roll: ['sprinting_forward_roll', 'roll'],
+  stagger: 'standing_react_large_gut',
+};
+
+// A clip file's name as the game knows it: what a role's own file is called once it is loaded.
+export function clipNameFromFile(file) {
+  return String(file ?? '').replace(/\.fbx$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+
+// The live slot table: role → file name, off the config so the panel and a settings import reach it.
+export function heroClipSlots() {
+  return CFG.vagrant?.model?.clipSlots ?? {};
+}
+
+export function heroClipFile(role) {
+  const file = heroClipSlots()[role];
+  return file ? `${CFG.assets.root}/vagrant/anims/${encodeURIComponent(file)}` : null;
+}
+
+// What each role plays, given the slot table and the clip names the loaded files and the model actually
+// have. Pure, so a check can resolve slots without a renderer: `names` is what the hero plays by role, and
+// `report` is one line per role for the panel and the HUD (its own file, a fallback, or nothing at all).
+export function resolveClipSlots(slots = {}, loaded = []) {
+  const have = new Set(loaded.filter(Boolean).map((name) => String(name).toLowerCase()));
+  const names = {};
+  const report = [];
+  for (const role of HERO_CLIP_ROLES) {
+    const file = slots[role] ?? null;
+    const own = file ? clipNameFromFile(file) : null;
+    const fallbacks = [HERO_CLIP_FALLBACK[role]].flat().filter(Boolean);
+    let clip = own && have.has(own.toLowerCase()) ? own : null;
+    let fellBack = false;
+    if (!clip) {
+      // The role keeps the clip it plays today when its own file is not there.
+      clip = fallbacks.find((name) => have.has(name.toLowerCase())) ?? null;
+      fellBack = Boolean(clip);
+    }
+    if (clip) names[role] = clip;
+    report.push({ role, file, clip, fellBack, missing: !clip });
+  }
+  return { names, report };
+}
+
+// The report the model publishes once it mounts, read by the panel's clip group and the HUD's line. The
+// subscribers are told on the spot, so neither has to poll for it across the model's async load.
+let lastClipReport = [];
+const clipReportListeners = new Set();
+
+export function setClipReport(report = []) {
+  lastClipReport = report;
+  for (const listener of clipReportListeners) listener(report);
+}
+
+export function clipReport() {
+  return lastClipReport;
+}
+
+export function onClipReport(listener) {
+  clipReportListeners.add(listener);
+  if (lastClipReport.length) listener(lastClipReport);
+  return () => clipReportListeners.delete(listener);
+}
+
 export function weaponModel(name, weapon) {
   return `${CFG.assets.root}/${name}/${weapon}${CFG.assets.ext}`;
 }

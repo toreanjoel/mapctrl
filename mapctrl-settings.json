@@ -20,9 +20,9 @@
     "archWidth": 4,
     "pillarSize": 1,
     "pillarHeight": 2,
-    "fogColor": "#d0d2d7",
-    "fogDensity": 0,
-    "fogMax": 0.4,
+    "fogColor": "#603c96",
+    "fogDensity": 0.05,
+    "fogMax": 0.5,
     "mode": "kit",
     "kitPieces": 20,
     "pillars": [
@@ -154,31 +154,17 @@
       "roll": 0
     },
     "model": {
-      "clipFiles": [
-        "standing idle.fbx",
-        "standing walk forward.fbx",
-        "standing run forward.fbx",
-        "standing melee attack horizontal.fbx",
-        "standing melee attack downward.fbx",
-        "standing melee attack 360 high.fbx",
-        "standing react large gut.fbx",
-        "sprinting forward roll.fbx",
-        "unarmed run forward.fbx",
-        "standing melee attack 360 low.fbx"
-      ],
-      "clips": {
-        "idle": "standing_idle",
-        "walk": "standing_walk_forward",
-        "run": "standing_run_forward",
-        "sprint": "unarmed_run_forward",
-        "light1": "standing_melee_attack_horizontal",
-        "light3": "standing_melee_attack_downward",
-        "special": "standing_melee_attack_360_high",
-        "roll": [
-          "sprinting_forward_roll",
-          "roll"
-        ],
-        "light4": "standing_melee_attack_360_low"
+      "clipSlots": {
+        "idle": "standing idle.fbx",
+        "walk": "standing walk forward.fbx",
+        "run": "standing run forward.fbx",
+        "sprint": "unarmed run forward.fbx",
+        "light1": "standing melee attack horizontal.fbx",
+        "light3": "standing melee attack downward.fbx",
+        "light4": "standing melee attack 360 low.fbx",
+        "special": "standing melee attack 360 high.fbx",
+        "roll": "sprinting forward roll.fbx",
+        "stagger": "standing react large gut.fbx"
       },
       "runRate": 1.55,
       "swing": 1.05,
@@ -793,7 +779,7 @@
     }
   },
   "render": {
-    "scale": 0.6,
+    "scale": 0.9,
     "ratioCap": 0.85,
     "samples": 2,
     "shaftsHalf": false
@@ -808,7 +794,7 @@
     "softness": 0.07
   },
   "outline": {
-    "px": 1.1,
+    "px": 0.9,
     "color": "#000000",
     "on": true
   },
@@ -818,25 +804,25 @@
   "wind": {
     "dir": 15,
     "breakScale": 0.92,
-    "gust": 0.4,
+    "gust": 1.35,
     "gustScale": 0.05,
     "gustSpeed": 1.7
   },
   "grass": {
-    "count": 189000,
+    "count": 203000,
     "height": 0.39,
     "width": 0.255,
     "wind": 0.2,
-    "chunk": 12,
-    "fade": 31,
+    "chunk": 6,
+    "fade": 30,
     "reach": 0,
-    "detail": 36,
+    "detail": 15,
     "receiveShadow": true,
-    "root": "#000000",
+    "root": "#68743e",
     "mid": "#405e5e",
     "tip": "#083e04",
-    "accent": "#1f4745",
-    "accentRatio": 0.46
+    "accent": "#30783e",
+    "accentRatio": 0.16
   },
   "hub": {
     "enabled": true,
@@ -1119,7 +1105,7 @@
     "glow": 18
   },
   "daynight": {
-    "hours": 15.75,
+    "hours": 11.25,
     "speed": 0.68,
     "on": false,
     "factor": 1,
@@ -1145,10 +1131,10 @@
     "max": 10,
     "held": 2,
     "ease": 0.18,
-    "scale": 0.2,
-    "life": 1.12,
+    "scale": 0.55,
+    "life": 0.91,
     "reach": 1.6,
-    "spread": 0.6,
+    "spread": 0.75,
     "pathStep": 2,
     "pathRadius": 1
   },
@@ -1180,9 +1166,9 @@
   },
   "smoke": {
     "on": true,
-    "density": 0.36,
-    "height": 0.35,
-    "scale": 1.23,
+    "density": 0.12,
+    "height": 0.6,
+    "scale": 0.24,
     "vertical": 4,
     "erode": 0,
     "drift": 0.04,
@@ -1235,30 +1221,30 @@
       "radius": 0
     },
     "dof": {
-      "band": 0.56,
+      "band": 0.79,
       "centre": 0.48,
-      "blur": 0.11
+      "blur": 0.15
     },
     "grade": {
       "exposure": 0.1,
-      "contrast": 1.29,
-      "saturation": 1.35,
-      "temperature": -0.71,
-      "tint": 0.42,
-      "vignette": 0.62,
+      "contrast": 1.18,
+      "saturation": 1.04,
+      "temperature": -0.19,
+      "tint": -0.11,
+      "vignette": 0.88,
       "grain": 0
     }
   },
   "lights": {
-    "keyIntensity": 2.65,
-    "keyColor": "#c7c366",
-    "hemiIntensity": 0.7,
+    "keyIntensity": 4.5,
+    "keyColor": "#d0cd86",
+    "hemiIntensity": 0.6,
     "keyPosition": [
       -17.5,
       12.5,
-      -17
+      -25
     ],
-    "shadowMapSize": 1792,
+    "shadowMapSize": 512,
     "shadowSoftness": -0.5,
     "rimIntensity": 3.8,
     "rimColor": "#d6806b",
@@ -1267,7 +1253,7 @@
       12,
       24
     ],
-    "brazierIntensity": 60,
+    "brazierIntensity": 20,
     "brazierColor": "#ffffff",
     "brazierDistance": 31.5,
     "brazierDecay": 1.35,

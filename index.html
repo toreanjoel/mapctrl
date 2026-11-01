@@ -925,27 +925,24 @@ const CFG = {
     // the palm. `flip` turns it end for end if a file has the pommel at the other end, `edge` (±1) picks which
     // long side leads, and `roll` turns it about its own line.
     blade: { length: 0.95, grip: 0.1, flip: false, edge: -1, roll: 0 },
-    // The rigged model's clips (characters/vagrantModel.js). `clipFiles` are Mixamo's, in
-    // assets/vagrant/anims/, downloaded onto this rig without the skin; each is known by its file name in
-    // lower case with the words joined by '_'. `clips` says which clip each move plays. The walk and the run
-    // set the body's own speeds, and every clip plays at its own pace.
+    // The rigged model's clip slots (assets/paths.js, characters/vagrantModel.js): one role to one file in
+    // assets/vagrant/anims/, the way the Creep's clips already work. The files are Mixamo's, downloaded onto
+    // this rig without the skin, and a clip is known by its file name in lower case with the words joined by
+    // '_'. A role whose file is not there falls back to the clip it plays today, so a missing file never
+    // leaves the body in a T-pose. The walk and the run set the body's own speeds and every clip plays at its
+    // own pace. `stagger` is the flinch; the death, sit and get-up slots come with their goals.
     model: {
-      clipFiles: [
-        'standing idle.fbx', 'standing walk forward.fbx', 'standing run forward.fbx',
-        'standing melee attack horizontal.fbx', 'standing melee attack downward.fbx',
-        'standing melee attack 360 high.fbx', 'standing react large gut.fbx', 'sprinting forward roll.fbx',
-        'unarmed run forward.fbx', 'standing melee attack 360 low.fbx',
-      ],
-      clips: {
-        idle: 'standing_idle',
-        walk: 'standing_walk_forward',
-        run: 'standing_run_forward',
-        sprint: 'unarmed_run_forward',
-        light1: 'standing_melee_attack_horizontal',
-        light3: 'standing_melee_attack_downward',
-        special: 'standing_melee_attack_360_high',
-        roll: ['sprinting_forward_roll', 'roll'],
-        light4: 'standing_melee_attack_360_low',
+      clipSlots: {
+        idle: 'standing idle.fbx',
+        walk: 'standing walk forward.fbx',
+        run: 'standing run forward.fbx',
+        sprint: 'unarmed run forward.fbx',
+        light1: 'standing melee attack horizontal.fbx',
+        light3: 'standing melee attack downward.fbx',
+        light4: 'standing melee attack 360 low.fbx',
+        special: 'standing melee attack 360 high.fbx',
+        roll: 'sprinting forward roll.fbx',
+        stagger: 'standing react large gut.fbx',
       },
       // How fast the walking clips play, and the body with it: the run's rate also scales the speed the body
       // moves at, so a planted foot stays planted at any rate. The moves' clips are timed by their frame data
@@ -3567,6 +3564,89 @@ const CREEP_CLIP_ROLES = ['idle', 'walk', 'attack', 'hit', 'death'];
 
 function creepClip(role) {
   return `${CFG.assets.root}/creep/anims/${role}.fbx`;
+}
+
+// The Vagrant's clips by role, as the Creep's already are: a system asks for a role ('idle', 'light1',
+// 'stagger'), and the slot says which file in assets/vagrant/anims/ plays it (CFG.vagrant.model.clipSlots).
+// Pointing a slot at another file re-skins that role with no code change, and git keeps the old files, so a
+// slot can always be pointed back. The files are Mixamo's, downloaded onto this rig without the skin: a clip
+// is known by its file name, lower case with the words joined by '_'.
+//
+// A slot whose file is not there is not a hole: the role falls back to the clip it plays today
+// (HERO_CLIP_FALLBACK, which is also the list tried when a config says nothing about a role), so a missing
+// file never leaves the body in a T-pose. What resolved is kept as a report the panel and the HUD read.
+const HERO_CLIP_ROLES = ['idle', 'walk', 'run', 'sprint', 'light1', 'light3', 'light4', 'special', 'roll', 'stagger'];
+
+const HERO_CLIP_FALLBACK = {
+  idle: 'standing_idle',
+  walk: 'standing_walk_forward',
+  run: 'standing_run_forward',
+  sprint: 'unarmed_run_forward',
+  light1: 'standing_melee_attack_horizontal',
+  light3: 'standing_melee_attack_downward',
+  light4: 'standing_melee_attack_360_low',
+  special: 'standing_melee_attack_360_high',
+  roll: ['sprinting_forward_roll', 'roll'],
+  stagger: 'standing_react_large_gut',
+};
+
+// A clip file's name as the game knows it: what a role's own file is called once it is loaded.
+function clipNameFromFile(file) {
+  return String(file ?? '').replace(/\.fbx$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+}
+
+// The live slot table: role → file name, off the config so the panel and a settings import reach it.
+function heroClipSlots() {
+  return CFG.vagrant?.model?.clipSlots ?? {};
+}
+
+function heroClipFile(role) {
+  const file = heroClipSlots()[role];
+  return file ? `${CFG.assets.root}/vagrant/anims/${encodeURIComponent(file)}` : null;
+}
+
+// What each role plays, given the slot table and the clip names the loaded files and the model actually
+// have. Pure, so a check can resolve slots without a renderer: `names` is what the hero plays by role, and
+// `report` is one line per role for the panel and the HUD (its own file, a fallback, or nothing at all).
+function resolveClipSlots(slots = {}, loaded = []) {
+  const have = new Set(loaded.filter(Boolean).map((name) => String(name).toLowerCase()));
+  const names = {};
+  const report = [];
+  for (const role of HERO_CLIP_ROLES) {
+    const file = slots[role] ?? null;
+    const own = file ? clipNameFromFile(file) : null;
+    const fallbacks = [HERO_CLIP_FALLBACK[role]].flat().filter(Boolean);
+    let clip = own && have.has(own.toLowerCase()) ? own : null;
+    let fellBack = false;
+    if (!clip) {
+      // The role keeps the clip it plays today when its own file is not there.
+      clip = fallbacks.find((name) => have.has(name.toLowerCase())) ?? null;
+      fellBack = Boolean(clip);
+    }
+    if (clip) names[role] = clip;
+    report.push({ role, file, clip, fellBack, missing: !clip });
+  }
+  return { names, report };
+}
+
+// The report the model publishes once it mounts, read by the panel's clip group and the HUD's line. The
+// subscribers are told on the spot, so neither has to poll for it across the model's async load.
+let lastClipReport = [];
+const clipReportListeners = new Set();
+
+function setClipReport(report = []) {
+  lastClipReport = report;
+  for (const listener of clipReportListeners) listener(report);
+}
+
+function clipReport() {
+  return lastClipReport;
+}
+
+function onClipReport(listener) {
+  clipReportListeners.add(listener);
+  if (lastClipReport.length) listener(lastClipReport);
+  return () => clipReportListeners.delete(listener);
 }
 
 function weaponModel(name, weapon) {
@@ -17876,11 +17956,10 @@ const VAGRANT_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/
 const VAGRANT_FBX_LOADER = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/FBXLoader.js';
 
 // The clips that come as their own files (Mixamo's, downloaded onto this rig without the skin), in
-// assets/vagrant/anims/, each named in the game by its file name: lower case, words joined by '_'.
-function clipName(file) {
-  return file.replace(/\.fbx$/i, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-}
-function loadClipFiles(files) {
+// assets/vagrant/anims/. Which file each role plays is a clip slot (CFG.vagrant.model.clipSlots, read
+// through assets/paths.js): one load per file, however many roles point at it.
+function loadClipFiles(slots) {
+  const files = [...new Set(HERO_CLIP_ROLES.map((role) => slots?.[role]).filter(Boolean))];
   if (!files.length) return Promise.resolve([]);
   return import(VAGRANT_FBX_LOADER).then(({ FBXLoader }) => {
     const loader = new FBXLoader();
@@ -17888,31 +17967,18 @@ function loadClipFiles(files) {
       .then((fbx) => {
         const clip = fbx.animations[0];
         if (!clip) return null;
-        clip.name = clipName(file);
+        clip.name = clipNameFromFile(file);
         // FBX lengths are centimetres; the hips' travel is brought back to the model's own units below.
         clip.userData = { fbx: true };
         return clip;
       })
       .catch(() => {
-        console.info(`vagrant · assets/vagrant/anims/${file} not loaded`);
+        console.info(`vagrant · assets/vagrant/anims/${file} not loaded — its role keeps the clip it has`);
         return null;
       })));
   }).then((clips) => clips.filter(Boolean));
 }
 
-// Which clip each move plays when CFG.vagrant.model.clips does not say: Mixamo's clips, known by their file
-// names (see clipName); a list is tried in order, and the first name the files have wins.
-const VAGRANT_CLIPS = {
-  idle: 'standing_idle',
-  walk: 'standing_walk_forward',
-  run: 'standing_run_forward',
-  sprint: 'unarmed_run_forward',
-  light1: 'standing_melee_attack_horizontal',
-  light3: 'standing_melee_attack_downward',
-  light4: 'standing_melee_attack_360_low',
-  special: 'standing_melee_attack_360_high',
-  roll: 'sprinting_forward_roll',
-};
 // Moves that are not one strike but a motion from start to end — the spin's whole turn, the roll's tumble —
 // play this stretch of their clip — start and end as shares of its length — across the whole move instead of
 // being timed round a strike.
@@ -18240,7 +18306,7 @@ function attachVagrantModel(rig, { standIn, hand, ring }) {
         .catch(() => {});
       return Promise.all([
         loader.loadAsync(characterModel('vagrant')),
-        loadClipFiles(CFG.vagrant.model?.clipFiles ?? []),
+        loadClipFiles(heroClipSlots()),
       ]);
     })
     .then(([gltf, extra]) => {
@@ -18299,7 +18365,16 @@ function mount(rig, gltf, { standIn, hand, ring }) {
     for (let i = 0; i < track.values.length; i += 1) track.values[i] *= ratio;
   }
   for (const clip of gltf.animations) pinRoot(clip);
-  const names = { ...VAGRANT_CLIPS, ...(cfg.clips ?? {}) };
+  // The clip slots, resolved against the clips the files and the model actually carry: each role plays its
+  // own slot's clip, and a role whose file is not there keeps the clip it plays today (assets/paths.js). The
+  // resolution is reported out, so the panel and the HUD can say which slot loaded and which fell back.
+  const slots = resolveClipSlots(heroClipSlots(), gltf.animations.map((clip) => clip.name));
+  const names = slots.names;
+  rig.userData.clipSlots = slots.report;
+  setClipReport(slots.report);
+  console.info(`vagrant · clips ${slots.report.filter((slot) => slot.clip && !slot.fellBack).length}/${slots.report.length} slots`
+    + `${slots.report.some((slot) => slot.fellBack) ? ` · fell back: ${slots.report.filter((slot) => slot.fellBack).map((slot) => slot.role).join(', ')}` : ''}`
+    + `${slots.report.some((slot) => slot.missing) ? ` · missing: ${slots.report.filter((slot) => slot.missing).map((slot) => slot.role).join(', ')}` : ''}`);
   const mixer = new THREE.AnimationMixer(root);
   const actionOf = (clip) => {
     const action = mixer.clipAction(clip);
@@ -20809,10 +20884,10 @@ const STORE_KEY = 'mapctrl.presets.v1';
 
 // Playback values that would make a reload look broken (slow motion) start at spec. `gust.max` sizes a
 // shader array that is fixed when the grass module loads, before this runs, so it is never restored.
-// The model's clip list, which clip each move plays and the portal's measured shape are the code's, not
+// The model's clip slots, which clip each role plays and the portal's measured shape are the code's, not
 // tuning: they change with the files, so a save never carries an old copy over a new model.
 const SKIP = new Set([
-  'time.scale', 'gust.max', 'gust.held', 'vagrant.model.clipFiles', 'vagrant.model.clips',
+  'time.scale', 'gust.max', 'gust.held', 'vagrant.model.clipSlots',
   'portal.model', 'portal.frameModel', 'portal.scale',
 ]);
 
@@ -21739,6 +21814,45 @@ function createFeelLab({ panel, players, notify = () => {} }) {
   };
 }
 
+// src/ui/clipSlots.js
+// The panel's clip-slot group: one row per role of the Vagrant's rig, the file in assets/vagrant/anims/ that
+// plays it, and what the loaded model made of it — its own clip, a fallback to the clip the role already
+// played, or nothing at all. It reads the report the model publishes once it mounts (assets/paths.js), so the
+// rows fill in when the rig lands and never go stale.
+//
+// The rows are read-only on purpose: a slot belongs to the code and the files, not to the tuning, so a pick
+// made here would only last until the next reload. To re-point one, change CFG.vagrant.model.clipSlots (or the
+// run's settings file) and reload; git keeps the old clip files, so a slot can always be pointed back.
+
+// One row's wording, so a check can read it without a browser.
+function clipSlotText(role, file = null, slot = null) {
+  const name = file ?? 'no file';
+  if (!slot) return `${role} · ${name} · waiting for the rig`;
+  const clip = [slot.clip].flat().filter(Boolean).join(' / ');
+  if (slot.fellBack) return `${role} · ${name} · not loaded, fell back to ${clip}`;
+  if (slot.missing) return `${role} · ${name} · not loaded, no fallback either`;
+  return `${role} · ${name} · ${clip}`;
+}
+
+function createClipSlotsLab({ panel }) {
+  const rows = new Map();
+  const group = panel.group('Feel · clips', { top: true });
+  for (const role of HERO_CLIP_ROLES) {
+    const file = CFG.vagrant?.model?.clipSlots?.[role] ?? null;
+    const status = note(clipSlotText(role, file), 'status');
+    rows.set(role, { file, status });
+    group.add(status);
+  }
+  group.add(note('Every role names one file in assets/vagrant/anims/ (CFG.vagrant.model.clipSlots, or the run\'s settings file). A role whose file is not there keeps the clip it plays today, so a missing file never leaves the body in a T-pose; the row says which. Reload after changing a slot — the files are loaded once, at boot.'));
+
+  const draw = (report = []) => {
+    const byRole = new Map(report.map((slot) => [slot.role, slot]));
+    for (const [role, row] of rows) row.status.textContent = clipSlotText(role, row.file, byRole.get(role) ?? null);
+  };
+  draw(clipReport());
+  onClipReport(draw);
+}
+
 // src/ui/lab.js
 // The tuning lab: Room, Camera, Aim, Movement, Shooting, every move, Combat feel, Dummies, Time and
 // Presets, then the whole look table below them.
@@ -22184,6 +22298,8 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
   function feel({ time, players }) {
     feelTime = time;
     feelLab = createFeelLab({ panel, players, notify: () => {} });
+    // The clip slots last, so they sit under the Feel groups they belong to and fill in once the rig lands.
+    createClipSlotsLab({ panel });
     time.onChange((paused) => {
       feelStatus.textContent = paused ? 'Paused · . steps one tick' : 'Running';
     });
@@ -22220,6 +22336,17 @@ function hudStats(fps, calls) {
   return `${rate} fps · ${draws} draw${draws === 1 ? '' : 's'}`;
 }
 
+// The hero's clip slots as one line: how many roles loaded from their own file, then any that fell back to
+// the clip they already played, or found nothing at all. Wording lives here so a check can read it.
+function hudClips(report = []) {
+  if (!report.length) return 'clips: waiting for the rig';
+  const own = report.filter((slot) => slot.clip && !slot.fellBack).length;
+  const fell = report.filter((slot) => slot.fellBack).map((slot) => slot.role);
+  const gone = report.filter((slot) => slot.missing).map((slot) => slot.role);
+  const tail = fell.length ? ` · fell back: ${fell.join(', ')}` : gone.length ? ` · missing: ${gone.join(', ')}` : '';
+  return `clips: ${own}/${report.length} slots${tail}`;
+}
+
 // A file name that sorts by time and never overwrites the last capture.
 function hudCaptureName(date = new Date()) {
   const stamp = date.toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
@@ -22240,6 +22367,12 @@ function createHud({ capture = null } = {}) {
   const models = document.createElement('div');
   models.id = 'models';
   models.textContent = 'models: checking assets/…';
+
+  // The hero's clip slots: how many roles loaded from their own file, and any that fell back to the clip
+  // they already played. Filled once the model mounts (assets/paths.js reports it).
+  const clips = document.createElement('div');
+  clips.id = 'clips';
+  clips.textContent = hudClips([]);
 
   const readout = document.createElement('div');
   readout.id = 'readout';
@@ -22281,7 +22414,7 @@ function createHud({ capture = null } = {}) {
   ].join(';');
   document.body.append(prompt);
 
-  root.append(hint, models, readout, stats, shot, dummy);
+  root.append(hint, models, clips, readout, stats, shot, dummy);
   document.body.append(root);
 
   let lastWrite = -Infinity;
@@ -22325,6 +22458,11 @@ function createHud({ capture = null } = {}) {
       if (blocked) models.textContent = 'models: serve from the project root (npx serve) to load assets/';
       else if (!found.length) models.textContent = 'models: none in assets/ — placeholder bodies';
       else models.textContent = `models: ${found.join(', ')} · others placeholder`;
+    },
+
+    // The clip slots the model resolved (assets/paths.js): its own file, a fallback, or nothing.
+    setClips(report) {
+      clips.textContent = hudClips(report);
     },
 
     // `cost` is { fps, calls } from the loop: the same meter the shaft march budgets on, and the draw
@@ -24461,6 +24599,8 @@ worlds = createWorlds({
 });
 
 probeModels().then((results) => hud.setModels(results));
+// The clip slots the rig resolved, on the HUD the moment the model mounts (assets/paths.js).
+onClipReport((report) => hud.setClips(report));
 
 feel = createFeelMeters({ players, targets: () => [...dummies.list, ...creeps.list], hitstop });
 const feelOverlay = createFeelOverlay({ meters: feel, time: timeControl, player: players[0] });

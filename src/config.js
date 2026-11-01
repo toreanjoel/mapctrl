@@ -121,27 +121,24 @@ export const CFG = {
     // the palm. `flip` turns it end for end if a file has the pommel at the other end, `edge` (±1) picks which
     // long side leads, and `roll` turns it about its own line.
     blade: { length: 0.95, grip: 0.1, flip: false, edge: -1, roll: 0 },
-    // The rigged model's clips (characters/vagrantModel.js). `clipFiles` are Mixamo's, in
-    // assets/vagrant/anims/, downloaded onto this rig without the skin; each is known by its file name in
-    // lower case with the words joined by '_'. `clips` says which clip each move plays. The walk and the run
-    // set the body's own speeds, and every clip plays at its own pace.
+    // The rigged model's clip slots (assets/paths.js, characters/vagrantModel.js): one role to one file in
+    // assets/vagrant/anims/, the way the Creep's clips already work. The files are Mixamo's, downloaded onto
+    // this rig without the skin, and a clip is known by its file name in lower case with the words joined by
+    // '_'. A role whose file is not there falls back to the clip it plays today, so a missing file never
+    // leaves the body in a T-pose. The walk and the run set the body's own speeds and every clip plays at its
+    // own pace. `stagger` is the flinch; the death, sit and get-up slots come with their goals.
     model: {
-      clipFiles: [
-        'standing idle.fbx', 'standing walk forward.fbx', 'standing run forward.fbx',
-        'standing melee attack horizontal.fbx', 'standing melee attack downward.fbx',
-        'standing melee attack 360 high.fbx', 'standing react large gut.fbx', 'sprinting forward roll.fbx',
-        'unarmed run forward.fbx', 'standing melee attack 360 low.fbx',
-      ],
-      clips: {
-        idle: 'standing_idle',
-        walk: 'standing_walk_forward',
-        run: 'standing_run_forward',
-        sprint: 'unarmed_run_forward',
-        light1: 'standing_melee_attack_horizontal',
-        light3: 'standing_melee_attack_downward',
-        special: 'standing_melee_attack_360_high',
-        roll: ['sprinting_forward_roll', 'roll'],
-        light4: 'standing_melee_attack_360_low',
+      clipSlots: {
+        idle: 'standing idle.fbx',
+        walk: 'standing walk forward.fbx',
+        run: 'standing run forward.fbx',
+        sprint: 'unarmed run forward.fbx',
+        light1: 'standing melee attack horizontal.fbx',
+        light3: 'standing melee attack downward.fbx',
+        light4: 'standing melee attack 360 low.fbx',
+        special: 'standing melee attack 360 high.fbx',
+        roll: 'sprinting forward roll.fbx',
+        stagger: 'standing react large gut.fbx',
       },
       // How fast the walking clips play, and the body with it: the run's rate also scales the speed the body
       // moves at, so a planted foot stays planted at any rate. The moves' clips are timed by their frame data

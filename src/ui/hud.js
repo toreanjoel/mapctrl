@@ -14,6 +14,17 @@ export function hudStats(fps, calls) {
   return `${rate} fps · ${draws} draw${draws === 1 ? '' : 's'}`;
 }
 
+// The hero's clip slots as one line: how many roles loaded from their own file, then any that fell back to
+// the clip they already played, or found nothing at all. Wording lives here so a check can read it.
+export function hudClips(report = []) {
+  if (!report.length) return 'clips: waiting for the rig';
+  const own = report.filter((slot) => slot.clip && !slot.fellBack).length;
+  const fell = report.filter((slot) => slot.fellBack).map((slot) => slot.role);
+  const gone = report.filter((slot) => slot.missing).map((slot) => slot.role);
+  const tail = fell.length ? ` · fell back: ${fell.join(', ')}` : gone.length ? ` · missing: ${gone.join(', ')}` : '';
+  return `clips: ${own}/${report.length} slots${tail}`;
+}
+
 // A file name that sorts by time and never overwrites the last capture.
 export function hudCaptureName(date = new Date()) {
   const stamp = date.toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 19);
@@ -34,6 +45,12 @@ export function createHud({ capture = null } = {}) {
   const models = document.createElement('div');
   models.id = 'models';
   models.textContent = 'models: checking assets/…';
+
+  // The hero's clip slots: how many roles loaded from their own file, and any that fell back to the clip
+  // they already played. Filled once the model mounts (assets/paths.js reports it).
+  const clips = document.createElement('div');
+  clips.id = 'clips';
+  clips.textContent = hudClips([]);
 
   const readout = document.createElement('div');
   readout.id = 'readout';
@@ -75,7 +92,7 @@ export function createHud({ capture = null } = {}) {
   ].join(';');
   document.body.append(prompt);
 
-  root.append(hint, models, readout, stats, shot, dummy);
+  root.append(hint, models, clips, readout, stats, shot, dummy);
   document.body.append(root);
 
   let lastWrite = -Infinity;
@@ -119,6 +136,11 @@ export function createHud({ capture = null } = {}) {
       if (blocked) models.textContent = 'models: serve from the project root (npx serve) to load assets/';
       else if (!found.length) models.textContent = 'models: none in assets/ — placeholder bodies';
       else models.textContent = `models: ${found.join(', ')} · others placeholder`;
+    },
+
+    // The clip slots the model resolved (assets/paths.js): its own file, a fallback, or nothing.
+    setClips(report) {
+      clips.textContent = hudClips(report);
     },
 
     // `cost` is { fps, calls } from the loop: the same meter the shaft march budgets on, and the draw
