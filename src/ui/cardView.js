@@ -1,15 +1,14 @@
 // The card, looked at: one card, big, in the middle of the screen, while the game stands still.
 //
-// Clicking a card in the hand opens this. It is a card in the hand's own face, drawn several times larger and
-// given a few degrees of lean that follows the cursor, so the card is a thing you are holding up rather than a
-// row of numbers — there is no art on it yet, and the stats are what the lean is there to show off.
+// Clicking a card in the hand (or the stat column, for the body's own card) opens this: the hand's own
+// trading-card face (ui/cardFace.js) three times larger, with every row, where each lands the body, and the
+// flavour, leaning a few degrees with the cursor.
 //
-// While it is open the fight is held (main.js stops stepping the simulation), which is the point: reading a
-// card costs no time on the draw clock. The one thing it can do is put the card under the deck, and only when
-// the hand is full and waiting to be cut down — that decision is the deck's, so it is offered here rather than
-// as a click on the card itself.
+// While it is open the fight is held (main.js stops stepping the simulation), so reading a card costs no time
+// on the draw clock. A drawn card can be put back under the deck from here at any time.
 
 import { SUITS } from '../cards/shelf.js';
+import { cardFace, cardClasses } from './cardFace.js';
 
 export function createCardView({ onDiscard = null, onClose = null } = {}) {
   const root = document.createElement('div');
@@ -25,78 +24,46 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   const tilt = document.createElement('div');
   tilt.className = 'tilt';
   const card = document.createElement('div');
-  card.className = 'bigcard';
-  card.innerHTML =
-    '<span class="frame"></span>' +
-    '<span class="sheen"></span>' +
-    '<span class="bigtitle"></span>' +
-    '<span class="bigsuit"></span>' +
-    '<span class="bighead"></span>' +
-    '<span class="bigmods"></span>' +
-    '<span class="bigtext"></span>' +
-    '<span class="bigfoot"></span>';
   tilt.append(card);
 
+  const foot = document.createElement('div');
+  foot.className = 'foot';
   const acts = document.createElement('div');
   acts.className = 'acts';
   const put = document.createElement('button');
   put.type = 'button';
-  put.className = 'ghost put';
-  put.textContent = 'Put it under the deck';
+  put.className = 'put';
+  put.textContent = 'Put under the deck';
   const shut = document.createElement('button');
   shut.type = 'button';
-  shut.className = 'ghost shut';
+  shut.className = 'shut';
   shut.textContent = 'Back to the fight';
   const note = document.createElement('div');
   note.className = 'note';
   acts.append(put, shut);
-  board.append(tilt, acts, note);
+  board.append(tilt, foot, acts, note);
 
   root.append(scrim, board);
   document.body.append(root);
-
-  const title = card.querySelector('.bigtitle');
-  const suit = card.querySelector('.bigsuit');
-  const head = card.querySelector('.bighead');
-  const mods = card.querySelector('.bigmods');
-  const text = card.querySelector('.bigtext');
-  const foot = card.querySelector('.bigfoot');
 
   let visible = false;
   let current = null;
   let index = -1;
 
+  // The hand's own face (ui/cardFace.js), big: every row, where each lands the body, and the flavour.
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
-    const colour = next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8';
+    card.className = `${cardClasses(next.card)} big`;
     card.dataset.suit = next.card.suit ?? 'ash';
-    title.textContent = next.card.name;
-    suit.textContent = `${SUITS[next.card.suit]?.name ?? 'Card'} · ${next.card.base ? 'body' : 'attached'}`;
-    // Two readings of the same card. A drawn card is its own mods on the left and where they leave the body on
-    // the right; the base card is the body itself as it stands, with what the hand has changed beside each stat.
-    head.textContent = next.card.base ? 'the body, as it stands now' : 'this card → in hand';
-    mods.textContent = '';
-    for (const line of next.lines ?? []) {
-      const row = document.createElement('i');
-      row.className = line.good ? 'up' : 'down';
-      const tail = line.delta != null
-        ? `<em class="d ${line.delta >= 0 ? 'up' : 'down'}">${line.delta > 0 ? '+' : ''}${line.delta}</em>`
-        : line.after
-          ? `<em class="d">${line.after}</em>`
-          : '';
-      row.innerHTML = `<span>${line.name}</span><b>${line.shown}</b>${tail}`;
-      mods.append(row);
-    }
-    text.textContent = next.card.text ?? '';
+    card.style.setProperty('--tint', next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8');
+    card.innerHTML = cardFace(next.card, { lines: next.lines ?? [], big: true }) + '<span class="sheen"></span>';
     foot.textContent = [next.foot, next.after ? `the body now — ${next.after}` : ''].filter(Boolean).join(' · ');
     // The put-back is the deck's question, and only for a card that is not the body's own floor.
     put.hidden = !next.canDiscard;
-    put.textContent = `Put ${next.card.name} under the deck`;
     note.textContent = next.canDiscard
-      ? 'putting it back sends it to the bottom of the deck and starts the wait again'
-      : 'the fight is held while you read';
-    root.style.setProperty('--tint', colour);
+      ? 'it goes to the bottom of the deck and the wait starts again · esc to close'
+      : 'the fight is held while you read · esc to close';
   }
 
   function open(next) {

@@ -39,7 +39,7 @@ export function createHud({ capture = null } = {}) {
   hint.id = 'hint';
   hint.innerHTML =
     '<b>WASD</b> run · <b>Shift</b> sprint · <b>LMB</b> three-cut combo · <b>hold LMB</b> string · <b>RMB</b> guard · ' +
-    '<b>Space</b> roll · <b>T</b> attacks on/off · <b>F</b> free-fly · <b>`</b> panel' +
+    '<b>Space</b> roll · <b>R</b> draw a card · <b>T</b> attacks on/off · <b>F</b> free-fly · <b>`</b> panel · <b>H</b> hide dev tools' +
     '<span class="muted">mouse turns the hero · jump and block land in M5</span>';
 
   const models = document.createElement('div');

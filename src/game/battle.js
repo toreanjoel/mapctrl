@@ -33,6 +33,7 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // actually changed what the body is.
   let rev = 0;
   let started = false;
+  let wasReady = false;
   let down = false;
   const events = [];
 
@@ -61,7 +62,7 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     base = chosen;
     // The hand is the body's card plus the player's slots (cards/slots.js), so a slot count in the settings is
     // what a drawn card has to fit into.
-    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds });
+    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds, manual: () => cardsCfg().draw !== 'timed' });
     started = false;
     down = false;
     refresh();
@@ -114,10 +115,22 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
       refresh(true);
       announce('draw', drawn.name);
     }
+    if (deck.manual && deck.ready() && !wasReady) announce('ready', 'a card is ready — R or click the deck');
+    wasReady = deck.manual && deck.ready();
     if (deck.needsDiscard()) {
       // Said once, not every tick: the HUD reads the flag, so nothing here has to repeat itself.
       if (events[events.length - 1]?.kind !== 'full') announce('full', 'hand full');
     }
+  }
+
+  // The player draws (the deck, or R): only once the wait has passed and there is room. The clock only gates.
+  function drawCard() {
+    if (!deck || down) return null;
+    const card = deck.pull();
+    if (!card) return null;
+    refresh(true);
+    announce('draw', card.name);
+    return card;
   }
 
   // A card back under the deck, and the wait starts over.
@@ -182,6 +195,7 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     // heaviest card's own colour. `set` is called by refresh(), `tick` from the fight's clock.
     colour,
     arm,
+    drawCard,
     discard,
     hurt,
     revive,

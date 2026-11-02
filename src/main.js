@@ -52,6 +52,9 @@ import { createBattle } from './game/battle.js';
 import { createShrineMenu } from './ui/shrineMenu.js';
 import { createCardHud } from './ui/cardHud.js';
 import { createNameplates } from './ui/nameplates.js';
+import { createTopOverlay } from './ui/topOverlay.js';
+import { installOverlayStyle } from './ui/overlayStyle.js';
+import { createDevToggle } from './ui/devToggle.js';
 import { edgeRadius } from './world/hub/groundShape.js';
 import { cardById, loadShelf, shelfProblems, startDeck } from './cards/shelf.js';
 import { showBootNote } from './core/bootNotice.js';
@@ -269,6 +272,10 @@ const players = CFG.players.map((entry, index) => {
         radius: def.hitbox.radius,
         arc: def.hitbox.arc,
         shape: def.hitbox.shape,
+        // The move's own blade path and direction for the fallback (config moves.*.smear), measured off its clip.
+        keys: def.smear?.keys,
+        sweep: def.smear?.sweep,
+        height: def.smear?.height,
         // No swing clock for a blade that can be read: its own trail is timed by age (smear.js `lifeMs`). The
         // clock below only drives the fallback arc of a body whose blade cannot be read yet.
         strength: def.hit === 'heavy' ? 1.4 : 1,
@@ -358,7 +365,12 @@ const shrineMenu = createShrineMenu({
   },
   onClose: () => suspend(),
 });
+installOverlayStyle();
+// The developer's overlays behind one switch (button at the top centre, or H).
+const devToggle = createDevToggle();
 const cardHud = createCardHud({ battle });
+// The vitals in the top left and the foe count in the top right (ui/topOverlay.js).
+const topOverlay = createTopOverlay();
 // The two pools are not on the HUD: they float over the bodies that own them — the hero's base sigil and its
 // two bars, and every Creep's health — projected from the world each frame (ui/nameplates.js).
 const nameplates = createNameplates();
@@ -391,6 +403,10 @@ window.mapctrl.battle = battle;
 window.mapctrl.shrine = shrineMenu;
 window.mapctrl.cardHud = cardHud;
 window.mapctrl.nameplates = nameplates;
+window.mapctrl.topOverlay = topOverlay;
+window.mapctrl.devToggle = devToggle;
+// The shelf's lookups, so a check can arm a deck without walking to the shrine.
+window.mapctrl.cards = { cardById, startDeck };
 // A body moving through the ground smoke (render/smokeStir.js stirWalk); a roll is just a faster walk
 // and parts the smoke harder. The body's motion is read from where it went this frame, not its velocity,
 // because a roll moves the body without one.
@@ -440,6 +456,10 @@ window.addEventListener('keydown', (event) => {
     else if (atShrine) openShrine();
   }
   if (event.code === 'Escape' && shrineMenu.visible) closeShrine();
+  // R draws the next card once the wait has passed (game/battle.js drawCard); the deck can be clicked as well.
+  if (event.code === 'KeyR' && !event.metaKey && !event.ctrlKey && !event.altKey && !shrineMenu.visible) battle?.drawCard();
+  // H hides or shows the developer overlays (ui/devToggle.js).
+  if (event.code === 'KeyH' && !event.metaKey && !event.ctrlKey && !event.altKey) devToggle.toggle();
 });
 
 // One frame: whole 60 Hz ticks of simulation (core/fixedStep.js), unless the debug time control is holding
@@ -697,5 +717,6 @@ function present(dt, flyDt) {
   // The bars over the bodies, from the camera that has just been placed: the base card's sigil and the two
   // pools over the hero, and a Creep's health over the Creep.
   nameplates.update(cameras.active(), bodyPlates());
+  topOverlay.update(battle, creeps.list);
   cardHud.prompt(atShrine && !shrineMenu.visible ? 'E — the shrine' : null);
 }

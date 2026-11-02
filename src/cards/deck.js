@@ -42,7 +42,10 @@ export function drawCards(pool = [], count = 0, seed = 1) {
   return size ? shuffled(pool, seed).slice(0, size) : [];
 }
 
-export function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
+// `manual`: the clock does not draw. It charges to the wait and holds there, and the player pulls the card
+// (`pull`) once it is ready; the wait starts again from the pull. Without it the clock draws on its own, as an
+// enemy's deck or a check may want.
+export function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS, manual = false } = {}) {
   if (!base) throw new Error('createDeck needs a base card');
   let uid = 0;
   const stamp = (card) => {
@@ -63,6 +66,7 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
   let drawn = 0;
   let discarded = 0;
 
+  const isManual = () => (typeof manual === 'function' ? manual() : manual) === true;
   const wait = () => Math.max(0.5, Number(typeof drawSeconds === 'function' ? drawSeconds() : drawSeconds));
 
   function full() {
@@ -90,6 +94,10 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
   function tick(dt) {
     if (!active || full() || !pile.length) return null;
     clock += Math.max(0, Number(dt) || 0);
+    if (isManual()) {
+      clock = Math.min(clock, wait());
+      return null;
+    }
     let last = null;
     // A while loop, not an if: a long frame (or a harness stepping 60 ticks at once) still draws what it owes.
     while (clock >= wait() && !full() && pile.length) {
@@ -97,6 +105,18 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
       last = draw();
     }
     return last;
+  }
+
+  // Whether the player may draw now: the fight is on, there is room and a card, and the wait has passed.
+  function ready() {
+    return active && !full() && pile.length > 0 && clock >= wait() - 1e-6;
+  }
+
+  // The player's draw: one card off the top once the wait has passed, and the wait starts again.
+  function pull() {
+    if (!ready()) return null;
+    clock = 0;
+    return draw();
   }
 
   // Hand full and cards left under it: the player has to put one back before another can come up.
@@ -143,7 +163,12 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
     get wait() {
       return wait();
     },
+    get manual() {
+      return isManual();
+    },
     full,
+    ready,
+    pull,
     needsDiscard,
     draw,
     discard,

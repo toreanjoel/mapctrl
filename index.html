@@ -477,245 +477,7 @@
   #shrine .begin:disabled { background: rgba(24, 24, 30, 0.9); border-color: #34343d; color: #5d616a; cursor: default; }
   #shrine .ghost { background: none; border-color: #3b3a3f; color: #b9bdc6; }
 
-  /* ---- the bars over the bodies (src/ui/nameplates.js) -------------------------------------- */
-  /* The base card's sigil and the two pools, above each head. Armour sits over health as its own pool: a */
-  /* deck built on armour reads as armoured rather than as merely healthy. */
-  #nameplates { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
-  #nameplates .plate {
-    position: absolute;
-    left: 0;
-    top: 0;
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 8px 5px 6px;
-    background: rgba(10, 11, 16, 0.62);
-    border: 1px solid rgba(52, 52, 61, 0.9);
-    border-radius: 5px;
-    transition: opacity 0.12s;
-    will-change: transform;
-  }
-  #nameplates .plate .icon {
-    width: 24px;
-    height: 24px;
-    flex: 0 0 auto;
-    display: grid;
-    place-items: center;
-    transform: rotate(45deg);
-    border: 1px solid var(--tint, #8a6fa8);
-    background: rgba(20, 21, 27, 0.9);
-  }
-  #nameplates .plate .icon i {
-    transform: rotate(-45deg);
-    font-style: normal;
-    font-size: 13px;
-    line-height: 1;
-    color: var(--tint, #8a6fa8);
-  }
-  #nameplates .plate .pools { display: flex; flex-direction: column; gap: 3px; }
-  #nameplates .plate .bar {
-    display: block;
-    width: 96px;
-    height: 8px;
-    background: #15161c;
-    border: 1px solid rgba(38, 39, 48, 0.95);
-    overflow: hidden;
-  }
-  #nameplates .plate .bar b { display: block; height: 100%; width: 100%; transition: width 0.12s linear; }
-  #nameplates .plate .bar.arm b { background: linear-gradient(90deg, #34536e, #6ba6c8); }
-  #nameplates .plate .bar.hp b { background: linear-gradient(90deg, #8c2f3e, #d4564e); }
-  #nameplates .plate .bar.arm.bare { opacity: 0.28; }
-  /* The breath under the health, thin: the pool the guard is paid out of. It reads as a line until the guard
-     is broken, when it dims and the plate's number takes the whole width beside it again. */
-  #nameplates .plate .bar.stam { width: 96px; height: 5px; }
-  #nameplates .plate .bar.stam b { background: linear-gradient(90deg, #4d5f32, #a9c46a); }
-  #nameplates .plate .bar.stam.broken { opacity: 0.35; }
-  #nameplates .plate .bar.stam.broken b { background: linear-gradient(90deg, #5a4030, #b0684a); }
-  /* The numbers beside the bars: health as it stands over its ceiling, and the armour pool when there is one. */
-  #nameplates .plate .num {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
-    font-size: 11px;
-    line-height: 1;
-    color: #8d929c;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  #nameplates .plate .num b { font-weight: 500; color: #d6dae2; }
-  #nameplates .plate .num em { font-style: normal; color: #6ba6c8; }
-  #nameplates .plate[data-suit="blade"] { --tint: #c25a48; }
-  #nameplates .plate[data-suit="ward"] { --tint: #4f7fa8; }
-  #nameplates .plate[data-suit="step"] { --tint: #7fa05a; }
-  #nameplates .plate[data-suit="ash"] { --tint: #8a6fa8; }
-  #nameplates .plate[data-suit="foe"] { --tint: #cf7a74; border-color: rgba(88, 46, 46, 0.9); }
-  #nameplates .plate[data-suit="foe"] .bar { width: 76px; }
-
-  /* ---- the fight's hand (src/ui/cardHud.js) ------------------------------------------------- */
-  /* The hand along the bottom left, the deck into the bottom right. Both are half off the screen until the */
-  /* cursor is on them, so the fight is never covered by the cards it is fought with. */
-  #cards { position: fixed; inset: 0; pointer-events: none; z-index: 8; }
-  #cards.hidden { display: none; }
-  #cards .hand {
-    position: absolute;
-    left: 16px;
-    bottom: 0;
-    display: flex;
-    gap: 10px;
-    align-items: flex-end;
-    padding-top: 30px;
-  }
-  #cards .card {
-    position: relative;
-    width: 116px;
-    height: 164px;
-    margin-bottom: 0;
-    padding: 9px 10px 8px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    background: linear-gradient(180deg, rgba(44, 44, 54, 0.96), rgba(18, 19, 25, 0.97));
-    border: 1px solid #3b3c46;
-    border-radius: 9px;
-    color: #d8d8d8;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transform: translateY(56%);
-    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1), border-color 0.18s, box-shadow 0.18s;
-    pointer-events: auto;
-    overflow: hidden;
-  }
-  /* The card's own frame, inset a few pixels, as a printed card's border. */
-  #cards .card .frame {
-    position: absolute;
-    inset: 4px;
-    border: 1px solid rgba(180, 180, 190, 0.14);
-    border-radius: 6px;
-    pointer-events: none;
-  }
-  #cards .card::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    height: 3px;
-    background: var(--tint, #8a6fa8);
-  }
-  #cards .card.base { border-color: #b8925a; }
-  #cards .card.base::before { background: linear-gradient(90deg, #b8925a, var(--tint, #8a6fa8)); }
-  #cards .card .cn { position: relative; font-size: 11px; color: #ece7dd; line-height: 1.2; padding-right: 2px; }
-  #cards .card .cs { position: relative; font-size: 8px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tint, #8a6fa8); }
-  #cards .card .cm { position: relative; display: flex; flex-wrap: wrap; gap: 3px 6px; font-size: 10px; margin-top: 2px; }
-  #cards .card .cm i { font-style: normal; color: #8b8f99; }
-  #cards .card .cm i.up { color: #93c27a; }
-  #cards .card .cm i.down { color: #cf7a74; }
-  /* Where the card leaves the body, after its own mod: dim, so the card is still read as a card. */
-  #cards .card .cm i em {
-    font-style: normal;
-    margin-left: 3px;
-    color: #6f747e;
-    font-variant-numeric: tabular-nums;
-  }
-  #cards .card .cm i em.up { color: #6f9a5c; }
-  #cards .card .cm i em.down { color: #a5615c; }
-  #cards .card .ct {
-    position: relative;
-    margin-top: auto;
-    font-size: 9px;
-    color: #6d717a;
-    line-height: 1.25;
-    font-style: italic;
-  }
-  #cards .hand:hover .card { transform: translateY(46%); }
-  #cards .card:hover, #cards .card:focus-visible {
-    transform: translateY(0);
-    border-color: var(--tint, #8a6fa8);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
-    outline: none;
-    z-index: 2;
-  }
-  #cards .hand.cutting .card:not(.base) { border-color: #b8925a; }
-  #cards .hint {
-    position: absolute;
-    left: 18px;
-    bottom: 176px;
-    color: #ffd9a8;
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    opacity: 0;
-    transition: opacity 0.18s;
-  }
-  #cards .hint.on { opacity: 1; }
-  #cards .pile {
-    position: absolute;
-    right: 14px;
-    bottom: 0;
-    width: 116px;
-    text-align: center;
-    pointer-events: auto;
-  }
-  #cards .pile .back {
-    position: relative;
-    height: 164px;
-    border: 1px solid #4a4450;
-    border-radius: 9px;
-    background:
-      repeating-linear-gradient(45deg, rgba(120, 96, 64, 0.22) 0 6px, transparent 6px 12px),
-      linear-gradient(180deg, #2b2530, #16141c);
-    box-shadow: -4px 4px 0 rgba(20, 21, 27, 0.9);
-    transform: translateY(56%);
-    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.3, 1);
-  }
-  #cards .pile .back::after {
-    content: "";
-    position: absolute;
-    inset: 6px;
-    border: 1px solid rgba(184, 146, 90, 0.35);
-    border-radius: 6px;
-  }
-  #cards .pile:hover .back { transform: translateY(42%); }
-  #cards .pile .pip {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding-top: 16px;
-    box-sizing: border-box;
-    color: #ffd9a8;
-    font-size: 18px;
-    font-variant-numeric: tabular-nums;
-  }
-  #cards .pile .under {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 46%;
-    color: #8b8f99;
-    font-size: 10px;
-    letter-spacing: 0.06em;
-    font-variant-numeric: tabular-nums;
-    pointer-events: none;
-  }
-  #cards .pile.waiting .under { color: #ffd9a8; }
-  #cards .ticker {
-    position: absolute;
-    left: 50%;
-    bottom: 190px;
-    transform: translateX(-50%);
-    color: #b9d4c6;
-    font-size: 11px;
-    opacity: 0;
-    transition: opacity 0.5s;
-  }
-  #cards .ticker.show { opacity: 1; transition: opacity 0.12s; }
-  #cards .ticker.hurt { color: #e88a8a; }
-  #cards .ticker.draw { color: #ffd9a8; }
+  /* The bars over the bodies, the hand, the deck, the stat column and the top corners: src/ui/overlayStyle.js. */
   body.battle #feel { bottom: 112px; }
 
   /* ---- one card, looked at (src/ui/cardView.js) --------------------------------------------- */
@@ -742,121 +504,7 @@
     transition: transform 0.09s linear;
     will-change: transform;
   }
-  #cardview .bigcard {
-    --sheenX: 50%;
-    --sheenY: 50%;
-    position: relative;
-    width: 300px;
-    height: 424px;
-    padding: 22px 22px 18px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    border-radius: 16px;
-    border: 1px solid var(--tint, #8a6fa8);
-    background:
-      radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.07), transparent 60%),
-      linear-gradient(180deg, #2c2c36, #14151b);
-    box-shadow: 0 34px 90px rgba(0, 0, 0, 0.68), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
-    overflow: hidden;
-  }
-  #cardview .bigcard .frame {
-    position: absolute;
-    inset: 8px;
-    border: 1px solid rgba(190, 190, 200, 0.16);
-    border-radius: 11px;
-    pointer-events: none;
-  }
-  #cardview .bigcard .sheen {
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(38% 30% at var(--sheenX) var(--sheenY), rgba(255, 255, 255, 0.16), transparent 70%);
-    pointer-events: none;
-    transition: background 0.08s linear;
-  }
-  #cardview .bigcard::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 0;
-    height: 5px;
-    background: var(--tint, #8a6fa8);
-  }
-  #cardview .bigtitle { position: relative; margin-top: 8px; font-size: 20px; color: #f1ece1; line-height: 1.15; }
-  #cardview .bigsuit {
-    position: relative;
-    font-size: 9px;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--tint, #8a6fa8);
-  }
-  #cardview .bigmods { position: relative; display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
-  /* Which column is which: the card's own mod on the left, the hand's total on the right. */
-  #cardview .bighead {
-    position: relative;
-    font-size: 8px;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: #666b76;
-    margin-top: -2px;
-  }
-  #cardview .bigmods i em {
-    font-style: normal;
-    font-size: 12px;
-    color: #7c818c;
-    min-width: 46px;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  #cardview .bigmods i em.up { color: #93c27a; }
-  #cardview .bigmods i em.down { color: #cf7a74; }
-  #cardview .bigmods i {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    font-style: normal;
-    font-size: 13px;
-    color: #b9bdc6;
-    border-bottom: 1px solid rgba(70, 71, 82, 0.5);
-    padding-bottom: 4px;
-  }
-  #cardview .bigmods i b { font-size: 15px; font-variant-numeric: tabular-nums; flex: 0 0 auto; margin-right: 10px; }
-  #cardview .bigmods i span { flex: 1 1 auto; }
-  #cardview .bigmods i.up b { color: #93c27a; }
-  #cardview .bigmods i.down b { color: #cf7a74; }
-  #cardview .bigtext {
-    position: relative;
-    margin-top: auto;
-    font-size: 11px;
-    font-style: italic;
-    color: #77798a;
-    line-height: 1.45;
-  }
-  #cardview .bigfoot {
-    position: relative;
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #5d616a;
-  }
-  #cardview .acts { display: flex; gap: 10px; }
-  #cardview .acts button {
-    padding: 7px 14px;
-    background: rgba(30, 31, 39, 0.95);
-    border: 1px solid #3b3a3f;
-    border-radius: 4px;
-    color: #b9bdc6;
-    font: inherit;
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    cursor: pointer;
-  }
-  #cardview .acts button[hidden] { display: none; }
-  #cardview .acts .put { border-color: #b8925a; color: #ffd9a8; }
-  #cardview .acts button:hover { border-color: #6b6c78; }
-  #cardview .note { color: #5d616a; font-size: 10px; letter-spacing: 0.06em; }
+  /* The card itself, its buttons and its note: src/ui/cardStyle.js. */
   /* The shrine's offer, before there is a deck: one line, low on the screen, gone the moment the screen opens. */
   #shrine-hint {
     position: fixed;
@@ -1540,7 +1188,17 @@ const CFG = {
       maxMs: 700,
       // The longest arc one swipe may show (metres, measured back from the blade). The clips are compressed,
       // so without it a single cut lays a band clear across the room and reads as a wall, not a stroke.
-      maxLength: 2.6,
+      maxLength: 4.5,
+      // How much of the sweep from before the active frame seeds the trail (ms): the clips cross most of the
+      // swing in the startup, so a trail that only began on the active frame showed the end of the swing.
+      leadMs: 120,
+      // And how long after it the blade is still followed (ms): the strike's own sweep, not the arm coming home.
+      followMs: 110,
+      // 'additive': the bands are light over the scene and over each other; 'opaque' paints them flat.
+      blend: 'additive',
+      // Which way the fallback arc (no blade to read) runs round the body, for a move with no `smear.sweep` of its
+      // own: 1 the way the light cuts go, -1 the other.
+      arcDir: 1,
       opacity: 1,
       edgeLift: 0.12,
       dropIn: 0.27,
@@ -1625,6 +1283,10 @@ const CFG = {
         steer: [0.25, 0, 0.5],
         magnet: { range: 3.6, cone: 70, max: 0.8 },
         hitbox: { radius: 2.3, arc: 110 },
+        // The blade tip's path through the strike, measured in the page off the clip (.nullrouter/tools/
+        // smear-page-probe.mjs): [degrees from facing, height, radius]. The smear draws it when the blade itself is
+        // not followed, so a horizontal rises as it crosses left to right.
+        smear: { keys: [[-30, 1.3, 1.75], [25, 1.7, 1.8], [95, 1.85, 1.45], [150, 1.6, 1.0]] },
         hits: [{ at: 0, hitstop: 4, knockback: 0.4, reaction: 'flinch', shake: 0.05, shakeTicks: 5, zoom: 0, flash: 2, vibrate: 0.035, slowmo: [1, 0], poise: 10 }],
         cancel: { combo: 8, roll: 7, attack: 9 },
         anim: { windup: 0.3, follow: 0.6, span: 0.1, hold: 0.35, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 1, blendOut: 7 },
@@ -1638,6 +1300,8 @@ const CFG = {
         steer: [0.25, 0, 0.5],
         magnet: { range: 3.8, cone: 70, max: 0.9 },
         hitbox: { radius: 2.6, arc: 200 },
+        // The overhead: from above the head down to the front right, not a flat ring round the body.
+        smear: { keys: [[-40, 2.7, 0.85], [-6, 2.05, 1.75], [22, 0.85, 1.72], [55, 0.85, 1.5]] },
         hits: [{ at: 0, hitstop: 6, knockback: 0.8, reaction: 'flinch', shake: 0.08, shakeTicks: 6, zoom: 0.01, flash: 2, vibrate: 0.05, slowmo: [1, 0], poise: 15 }],
         cancel: { combo: 9, roll: 8, attack: 10 },
         anim: { windup: 0.32, follow: 0.65, span: 0.1, hold: 0.35, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 2, blendOut: 7 },
@@ -1652,6 +1316,8 @@ const CFG = {
         steer: [0.2, 0, 0.4],
         magnet: { range: 3.8, cone: 90, max: 0.9 },
         hitbox: { radius: 2.5, arc: 360 },
+        // The low spin turns the other way from the lights, close to the ground.
+        smear: { sweep: -1, height: 0.9 },
         hits: [{ at: 0, hitstop: 10, knockback: 1.6, reaction: 'stagger', shake: 0.14, shakeTicks: 9, zoom: 0.04, flash: 2, vibrate: 0.07, slowmo: [0.5, 4], poise: 40 }],
         cancel: { combo: 33, roll: 13, attack: 16 },
         anim: { windup: 0.4, follow: 0.7, span: 0.14, hold: 0.4, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 2, blendOut: 8 },
@@ -1835,6 +1501,9 @@ const CFG = {
   cards: {
     handSize: 3,
     drawSeconds: 30,
+    // 'manual': the wait only says when a card may be drawn, and the player draws it (R, or a click on the deck).
+    // 'timed': the deck draws on its own when the wait runs out.
+    draw: 'manual',
     deckSize: 20,
     seed: 7,
     suits: DEFAULT_SUITS,
@@ -15777,7 +15446,10 @@ function drawCards(pool = [], count = 0, seed = 1) {
   return size ? shuffled(pool, seed).slice(0, size) : [];
 }
 
-function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS } = {}) {
+// `manual`: the clock does not draw. It charges to the wait and holds there, and the player pulls the card
+// (`pull`) once it is ready; the wait starts again from the pull. Without it the clock draws on its own, as an
+// enemy's deck or a check may want.
+function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS, manual = false } = {}) {
   if (!base) throw new Error('createDeck needs a base card');
   let uid = 0;
   const stamp = (card) => {
@@ -15798,6 +15470,7 @@ function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_
   let drawn = 0;
   let discarded = 0;
 
+  const isManual = () => (typeof manual === 'function' ? manual() : manual) === true;
   const wait = () => Math.max(0.5, Number(typeof drawSeconds === 'function' ? drawSeconds() : drawSeconds));
 
   function full() {
@@ -15825,6 +15498,10 @@ function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_
   function tick(dt) {
     if (!active || full() || !pile.length) return null;
     clock += Math.max(0, Number(dt) || 0);
+    if (isManual()) {
+      clock = Math.min(clock, wait());
+      return null;
+    }
     let last = null;
     // A while loop, not an if: a long frame (or a harness stepping 60 ticks at once) still draws what it owes.
     while (clock >= wait() && !full() && pile.length) {
@@ -15832,6 +15509,18 @@ function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_
       last = draw();
     }
     return last;
+  }
+
+  // Whether the player may draw now: the fight is on, there is room and a card, and the wait has passed.
+  function ready() {
+    return active && !full() && pile.length > 0 && clock >= wait() - 1e-6;
+  }
+
+  // The player's draw: one card off the top once the wait has passed, and the wait starts again.
+  function pull() {
+    if (!ready()) return null;
+    clock = 0;
+    return draw();
   }
 
   // Hand full and cards left under it: the player has to put one back before another can come up.
@@ -15878,7 +15567,12 @@ function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_
     get wait() {
       return wait();
     },
+    get manual() {
+      return isManual();
+    },
     full,
+    ready,
+    pull,
     needsDiscard,
     draw,
     discard,
@@ -23091,8 +22785,8 @@ function hexToLinear01(hex) {
 // towards the body, so a horizontal cut is an arc of cloth and a straight thrust is a band down the middle. The
 // head runs ahead down the path and the tail lags behind it by `trail`, so the smear grows out of the wind-up,
 // covers the whole arc and then empties. Three bands share one outer edge — deep at full width, main across two
-// thirds, core a thin edge along the blade — and four broken chunks near the tail keep it from ending in a clean
-// straight line.
+// thirds, core a thin edge along the blade. No slivers and no stray lines: a broken tail of thin chunks read as
+// lines shooting off the band.
 //
 //   const path = pathFor({ x, z, facing, radius, arc, height });
 //   const { head, tail } = smearProgress(ms since the swing, swingMs, { trail, ease }, pathLength(path));
@@ -23141,9 +22835,39 @@ function resamplePath(path, spacing = 0.04) {
 // The path the tip of the blade takes through one cut, built from the move's own reach and arc: an arc about the
 // body at the hitbox's radius, or a short straight run for a thrust. `drop` lowers the path towards its end, which
 // is what tells an overhead from a horizontal without a second effect.
+//
+// A move that knows its own blade can hand `keys` instead: the tip's path as [degrees from facing, height, radius]
+// points measured off its clip (config moves.*.smear.keys), joined smoothly. An overhead then comes down, and a
+// horizontal rises as it crosses, instead of every cut being one flat ring.
+function pathFromKeys({ x = 0, y = 0, z = 0, facing = 0, keys = [], reach = 1, perSpan = 8 } = {}) {
+  const pts = keys.map((k) => [Number(k[0]) * (Math.PI / 180), Number(k[1]), Number(k[2]) * Math.max(0.2, Number(reach) || 1)]);
+  if (pts.length < 2) return [];
+  const at = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+    for (let s = 0; s < perSpan; s += 1) {
+      const t = s / perSpan;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      // Catmull-Rom through the keys, in angle, height and radius.
+      const c = (j) => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3);
+      const a = facing + c(0);
+      const r = Math.max(0.1, c(2));
+      out.push([x + Math.sin(a) * r, y + c(1), z + Math.cos(a) * r]);
+    }
+  }
+  const last = pts[pts.length - 1];
+  out.push([x + Math.sin(facing + last[0]) * last[2], y + last[1], z + Math.cos(facing + last[0]) * last[2]]);
+  return out;
+}
+
 function pathFor({
   x = 0, z = 0, facing = 0, radius = 2.2, arc = 120, height = 1.1, drop = 0, segments = 0,
-  shape = 'arc', reach = 1,
+  shape = 'arc', reach = 1, dir = 1,
 } = {}) {
   const span = Math.max(0, Number(arc) || 0) * (Math.PI / 180);
   const far = Math.max(0.35, Number(radius) || 1) * Math.max(0.2, Number(reach) || 1);
@@ -23161,7 +22885,7 @@ function pathFor({
   const steps = Math.max(8, Math.round(Number(segments) || Math.max(10, (Math.abs(span) * 180) / Math.PI / 1.5)));
   for (let i = 0; i <= steps; i += 1) {
     const k = i / steps;
-    const a = facing - span / 2 + span * k;
+    const a = facing + (dir < 0 ? span / 2 - span * k : -span / 2 + span * k);
     points.push([x + Math.sin(a) * far, height - drop * k, z + Math.cos(a) * far]);
   }
   return points;
@@ -23185,11 +22909,6 @@ const BANDS = [
   { band: 'deep', f0: 0.3, s1: 1 },
   { band: 'main', f0: 0.2, s1: 0.66 },
   { band: 'core', f0: 0.42, s1: 0.26 },
-];
-const TAIL_CHUNKS = { from: 0.02, to: 0.3, step: 0.075, len: 0.045 };
-const ARCS = [
-  { band: 'deep', f0: 0.12, f1: 0.72, s: 1.3 },
-  { band: 'main', f0: 0.3, f1: 0.62, s: 1.6 },
 ];
 
 function buildSmear(path, headS, tailS, { width = 0.8, origin = [0, 0, 0], edgeLift = [0.12, 0.27], trail = 0.6 } = {}) {
@@ -23261,25 +22980,15 @@ function buildSmear(path, headS, tailS, { width = 0.8, origin = [0, 0, 0], edgeL
   const ribbons = [];
   const deep = ribbon('deep', BANDS[0].f0, 1, 0, BANDS[0].s1);
   if (deep) ribbons.push(deep);
-  for (let c = TAIL_CHUNKS.from; c < TAIL_CHUNKS.to; c += TAIL_CHUNKS.step) {
-    const chunk = ribbon('deep', c, c + TAIL_CHUNKS.len, 0, 0.45 + c * 1.6);
-    if (chunk) ribbons.push(chunk);
-  }
   for (const band of BANDS.slice(1)) {
     const part = ribbon(band.band, band.f0, 1, 0, band.s1);
     if (part) ribbons.push(part);
   }
 
-  const arcs = [];
-  for (const arc of ARCS) {
-    const part = samples.filter((q) => q.f >= arc.f0 && q.f <= arc.f1);
-    if (part.length > 1) arcs.push({ band: arc.band, points: part.map((q) => edge(q, arc.s)) });
-  }
-
   const last = samples[samples.length - 1];
   const headAt = at(headS);
   const [hx, hz] = tangent(headAt.i);
-  return { ribbons, arcs, head: [last.x, last.h, last.z], headDir: [hx, 0, hz], sweep, sign };
+  return { ribbons, arcs: [], head: [last.x, last.h, last.z], headDir: [hx, 0, hz], sweep, sign };
 }
 
 // One ribbon as a triangle list: two triangles for every stretch between samples.
@@ -23337,11 +23046,15 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
     geometry.setAttribute('position', position);
     geometry.setIndex(index);
     geometry.setDrawRange(0, 0);
+    // Additive: the three bands are light laid over the scene and over each other, so where main and core overlap
+    // deep the blade's edge burns brightest in the hand's own colour, and nothing behind the band is painted out.
+    const additive = rules().blend !== 'opaque';
     const material = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       side: THREE.DoubleSide,
       depthWrite: false,
-      transparent: false,
+      transparent: additive,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       toneMapped: false,
       polygonOffset: true,
       polygonOffsetFactor: 2 - i,
@@ -23363,6 +23076,12 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
 
   let swing = null;
   let hitFlash = null;
+  // Where the blade tip has been over the last few frames, swing or not. A cut's active frame comes after most of
+  // the sweep (the clips are squeezed into a 5-tick startup), so a smear that only starts reading the tip then
+  // shows the last stretch of the swing. On start the trail is seeded from here, so it begins where the sword
+  // began to move.
+  const history = [];
+  let clock = 0;
   const readLook = () => ({ core: look?.core, edge: look?.edge, weight: Math.max(1, Number(weight()) || 1) });
 
   let ramp = buildSlashRamp(readLook(), rules().colours ?? {});
@@ -23400,9 +23119,16 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
       drop: Number(spec.drop ?? (String(spec.shape) === 'line' ? 0 : rule.drop ?? 0.45)),
       shape: spec.shape ?? 'arc',
       reach: Number(spec.reach ?? 1),
+      // Which way the fallback arc runs round the body: 1 the way the light cuts go (measured off their clips),
+      // -1 the other. A move sets its own (`smear.sweep` in its config).
+      dir: Number(spec.sweep ?? rule.arcDir ?? 1) < 0 ? -1 : 1,
     };
     const spacing = Number(rule.spacing ?? 0.04);
-    const path = resamplePath(pathFor(options), spacing);
+    // The move's own measured blade path when it has one, else the arc from its hitbox.
+    const keyed = Array.isArray(spec.keys) && spec.keys.length >= 2
+      ? pathFromKeys({ x: options.x, y: Number(spec.y ?? 0), z: options.z, facing: options.facing, keys: spec.keys, reach: options.reach })
+      : null;
+    const path = resamplePath(keyed ?? pathFor(options), spacing);
     // Whether this cut is drawn from the blade's own pose or from the move's arc is settled once, here, and
     // never changes inside the swing: switching source halfway through showed as a band jumping to the other
     // side of the body, which is the artefact this decides against. A blade that cannot be read yet (a model
@@ -23414,7 +23140,7 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
       fallback: path,
       // Where the blade tip has actually been since the active frame, in world space, in the order it went, each
       // read stamped with the swing's own clock so the trail can drain by age rather than by a timer.
-      samples: first ? [{ p: first, t: 0 }] : [],
+      samples: [],
       byTip: Boolean(first),
       // The path being drawn, and its length: the blade's own sweep, or the move's arc when the blade cannot be
       // read. Null while a live blade has not moved yet (a guard held into a cut), so nothing is drawn across
@@ -23434,9 +23160,6 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
       // How far apart the filled-in points of a fast sweep are: a strike crosses its arc in two ticks, and the
       // ribbon needs points along that crossing to be a swipe rather than one straight chord.
       fill: Math.max(0.02, Number(rule.tipFill ?? 0.12)),
-      // A step this big before the swing has laid any path down is the body changing pose (the guard letting go),
-      // so the path starts there instead of drawing a stroke across the body.
-      jumpOff: Math.max(0.1, Number(rule.tipJumpOff ?? 0.5)),
       // How long one swept point stays in the trail, and the longest a single cut's smear may live at all.
       life: Math.max(20, Number(rule.lifeMs ?? 190)),
       // The longest arc a single swipe may show, in metres, measured back from the blade. Without it a compressed
@@ -23449,75 +23172,97 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
       closed: false,
       // The last raw read of the tip and the direction it was going, kept apart from the filled-in points: the
       // turn for home is judged on the real reads, never on the fill.
-      read: first,
+      read: null,
       dir: null,
+      runs: 0,
+      followMs: Math.max(0, Number(rule.followMs ?? 110)),
+      jumpOff: Math.max(0.1, Number(rule.tipJumpOff ?? 0.5)),
       maxMs: Math.max(100, Number(rule.maxMs ?? 700)),
       smokeAt: 0,
     };
+    if (first) {
+      // The sweep that ran before the active frame, oldest first, on the swing's own clock (negative times).
+      const lead = Math.max(0, Number(rule.leadMs ?? 120));
+      for (const entry of history) if (clock - entry.t <= lead) take(entry.p, entry.t - clock);
+      take(first, 0);
+    }
     return true;
   }
 
-  // The blade tip's own path through the cut, kept as reads stamped with the swing clock. The trail is whatever
-  // the tip has swept in the last `life` milliseconds, so it begins on the first frame the sword moves — however
-  // few ticks the move counts as active — keeps trailing after the blade stops, and thins to nothing on its own.
-  // Two rules keep it a swipe and not a scribble: a read within `minStep` of the last is the same pose (a guard's
-  // tremor, a clip that has slowed), so it is dropped; and a read that turns back on the way the tip was going is
-  // the arm coming home at the end of the swing, so nothing after it is taken.
-  function sampleTip() {
+  // One read of the tip into the swing's trail. A read within `minStep` of the last is the same pose (a guard's
+  // tremor) and is dropped; a read that turns back after the swipe has laid down some path is the arm coming home
+  // and closes the swipe; a read further than `maxJump` is the clip cut to another pose and starts the path again.
+  // Anything else is the swipe, and the gap since the last read is filled in: a strike crosses a metre and more
+  // in one tick.
+  function take(point, t) {
+    const samples = swing.samples;
+    const read = swing.read;
+    if (!read) {
+      swing.read = point;
+      samples.push({ p: point, t });
+      return;
+    }
+    const dx = point[0] - read[0];
+    const dy = point[1] - read[1];
+    const dz = point[2] - read[2];
+    const step = Math.hypot(dx, dy, dz);
+    if (step > swing.maxJump) {
+      samples.length = 0;
+      samples.push({ p: point, t });
+      swing.dir = null;
+      swing.read = point;
+      swing.runs = 0;
+      return;
+    }
+    if (step < swing.minStep) return;
+    if (step > swing.jumpOff && swing.runs === 0 && samples.length <= 1) {
+      // A big jump out of a still pose (the guard let go into a cut) is where the swipe starts, not a stroke
+      // across the body. A strike whose wind-up is in the lead-in has already moved, so it is never cut here.
+      samples.length = 0;
+      samples.push({ p: point, t });
+      swing.read = point;
+      swing.dir = null;
+      swing.runs = 1;
+      return;
+    }
+    const dir = [dx / step, dy / step, dz / step];
+    const turn = swing.dir ? dir[0] * swing.dir[0] + dir[1] * swing.dir[1] + dir[2] * swing.dir[2] : 1;
+    if (turn < -0.35) {
+      if (t >= 0 && swing.runs >= 2 && pathLength(samples.map((sample) => sample.p)) > 0.4) {
+        // The arm coming home once the cut is done is not a second swipe.
+        swing.closed = true;
+        return;
+      }
+      // A turn before the active frame is the wind-up drawing back, and a turn after a single read is a pose
+      // change (the guard letting go): either way the swipe starts where the blade turned.
+      samples.length = 0;
+      samples.push({ p: read, t });
+      swing.runs = 0;
+    }
+    swing.runs = (swing.runs ?? 0) + 1;
+    const last = samples[samples.length - 1] ?? { p: read, t };
+    const parts = Math.max(1, Math.ceil(step / swing.fill));
+    for (let i = 1; i <= parts; i += 1) {
+      const k = i / parts;
+      samples.push({
+        p: [read[0] + dx * k, read[1] + dy * k, read[2] + dz * k],
+        t: last.t + (t - last.t) * k,
+      });
+    }
+    swing.dir = dir;
+    swing.read = point;
+  }
+
+  // The blade tip's own path through the cut: whatever the tip has swept in the last `life` milliseconds (seeded
+  // with the sweep before the active frame), so the head is always the blade, the trail keeps on after the blade
+  // stops, and it thins to nothing on its own.
+  function sampleTip(point) {
     if (!swing.byTip) return;
     const samples = swing.samples;
-    const point = swing.closed ? null : readTip();
-    if (point) {
-      const read = swing.read;
-      if (!read) {
-        swing.read = point;
-        samples.push({ p: point, t: swing.t });
-      } else {
-        const dx = point[0] - read[0];
-        const dy = point[1] - read[1];
-        const dz = point[2] - read[2];
-        const step = Math.hypot(dx, dy, dz);
-        if (step > swing.maxJump) {
-          // A jump too big for any swing: the clip was cut to another pose, so the path starts again from there.
-          samples.length = 0;
-          samples.push({ p: point, t: swing.t });
-          swing.dir = null;
-          swing.read = point;
-        } else if (step >= swing.minStep) {
-          const dir = [dx / step, dy / step, dz / step];
-          const turn = swing.dir
-            ? dir[0] * swing.dir[0] + dir[1] * swing.dir[1] + dir[2] * swing.dir[2]
-            : 1;
-          const last = samples[samples.length - 1] ?? { p: read, t: swing.t };
-          if (turn < -0.35 && pathLength(samples.map((sample) => sample.p)) > 0.4) {
-            // The arm coming home once the cut is done is not a second swipe.
-            swing.closed = true;
-          } else if (step > swing.jumpOff && samples.length <= 1) {
-            // A pose jump before the swing has laid any path down — the guard letting go into a cut — is where
-            // the swipe starts, not a stroke to be drawn across the body.
-            samples.length = 0;
-            samples.push({ p: point, t: swing.t });
-          } else {
-            // A strike is squeezed into two ticks, so the tip can cross a metre and more between one read and the
-            // next. The space between the two is filled in rather than dropped: it is the swipe.
-            const parts = Math.max(1, Math.ceil(step / swing.fill));
-            for (let i = 1; i <= parts; i += 1) {
-              const k = i / parts;
-              samples.push({
-                p: [
-                  read[0] + (point[0] - read[0]) * k,
-                  read[1] + (point[1] - read[1]) * k,
-                  read[2] + (point[2] - read[2]) * k,
-                ],
-                t: last.t + (swing.t - last.t) * k,
-              });
-            }
-          }
-          swing.dir = dir;
-          swing.read = point;
-        }
-      }
-    }
+    // The swipe is the strike: reads stop `followMs` after the active frame, so the arm's slow way home (which
+    // curves back too gently to trip the turn rule) is not drawn as a second swipe going the other way.
+    if (swing.t > swing.followMs) swing.closed = true;
+    if (point && !swing.closed) take(point, swing.t);
     while (samples.length && swing.t - samples[0].t > swing.life) samples.shift();
     // Age alone is not enough: the clips are compressed, so in `life` milliseconds the tip can sweep most of the
     // room. The band is cut back to `maxLength` of arc measured from the head, so what is drawn is a swipe at the
@@ -23615,9 +23360,17 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
     }
 
     const opacity = Math.max(0, Math.min(1, Number(rule.opacity ?? 1)));
+    const additive = rule.blend !== 'opaque';
     banded.forEach((entry, i) => {
-      entry.material.color.set([ramp.deep, ramp.main, ramp.core][i]);
-      entry.material.opacity = opacity;
+      const material = entry.material;
+      material.color.set([ramp.deep, ramp.main, ramp.core][i]);
+      material.opacity = opacity;
+      const blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+      if (material.blending !== blending) {
+        material.blending = blending;
+        material.transparent = additive;
+        material.needsUpdate = true;
+      }
     });
 
     // A landed cut lights the contact point for a moment, whatever the blade is doing.
@@ -23640,13 +23393,24 @@ function createSmear({ scene, look, dust = null, weight = () => 1, tip = null, c
       }
     }
 
+    // The tip is read once a frame, swing or not, into the short history a cut is seeded from.
+    clock += Math.max(0, dt) * 1000;
+    const point = readTip();
+    if (point) {
+      history.push({ p: point, t: clock });
+      const keep = Math.max(0, Number(rule.leadMs ?? 120)) + 40;
+      while (history.length && clock - history[0].t > keep) history.shift();
+    } else {
+      history.length = 0;
+    }
+
     if (!swing) {
       hide();
       return;
     }
 
     swing.t += Math.max(0, dt) * 1000;
-    sampleTip();
+    sampleTip(point);
     // Two clocks. A blade that can be read draws its own trail: the whole of what it has swept inside `life`,
     // so the head is the tip and the tail drains behind it by age. A cut with no blade to read (a model still
     // loading) sweeps the move's arc on the clock instead, head ahead and tail lagging by `trail`.
@@ -26732,6 +26496,10 @@ function createLab({ cameras, freefly, dummies, post, rooms, stage = null }) {
     slider({ label: 'Smear life (ms)', path: 'vfx.smear.lifeMs', min: 40, max: 480, step: 10, decimals: 0 }),
     // How much arc one swipe may show: the clips are compressed, so a long life alone lays a band across the room.
     slider({ label: 'Smear reach (m)', path: 'vfx.smear.maxLength', min: 0.6, max: 8, step: 0.1, decimals: 1 }),
+    slider({ label: 'Smear lead-in (ms)', path: 'vfx.smear.leadMs', min: 0, max: 300, step: 10, decimals: 0 }),
+    slider({ label: 'Smear follow-on (ms)', path: 'vfx.smear.followMs', min: 0, max: 400, step: 10, decimals: 0 }),
+    segmented({ label: 'Smear blend', path: 'vfx.smear.blend', options: [{ label: 'additive', value: 'additive' }, { label: 'opaque', value: 'opaque' }] }),
+    segmented({ label: 'Fallback arc', path: 'vfx.smear.arcDir', options: [{ label: 'with the cuts', value: 1 }, { label: 'reversed', value: -1 }] }),
     slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear light', path: 'vfx.smear.light.head', min: 0, max: 4, step: 0.1, decimals: 1 }),
     slider({ label: 'Hit light', path: 'vfx.smear.light.hit', min: 0, max: 8, step: 0.1, decimals: 1 }),
@@ -26861,7 +26629,7 @@ function createHud({ capture = null } = {}) {
   hint.id = 'hint';
   hint.innerHTML =
     '<b>WASD</b> run · <b>Shift</b> sprint · <b>LMB</b> three-cut combo · <b>hold LMB</b> string · <b>RMB</b> guard · ' +
-    '<b>Space</b> roll · <b>T</b> attacks on/off · <b>F</b> free-fly · <b>`</b> panel' +
+    '<b>Space</b> roll · <b>R</b> draw a card · <b>T</b> attacks on/off · <b>F</b> free-fly · <b>`</b> panel · <b>H</b> hide dev tools' +
     '<span class="muted">mouse turns the hero · jump and block land in M5</span>';
 
   const models = document.createElement('div');
@@ -27831,6 +27599,7 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   // actually changed what the body is.
   let rev = 0;
   let started = false;
+  let wasReady = false;
   let down = false;
   const events = [];
 
@@ -27859,7 +27628,7 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     base = chosen;
     // The hand is the body's card plus the player's slots (cards/slots.js), so a slot count in the settings is
     // what a drawn card has to fit into.
-    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds });
+    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds, manual: () => cardsCfg().draw !== 'timed' });
     started = false;
     down = false;
     refresh();
@@ -27912,10 +27681,22 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
       refresh(true);
       announce('draw', drawn.name);
     }
+    if (deck.manual && deck.ready() && !wasReady) announce('ready', 'a card is ready — R or click the deck');
+    wasReady = deck.manual && deck.ready();
     if (deck.needsDiscard()) {
       // Said once, not every tick: the HUD reads the flag, so nothing here has to repeat itself.
       if (events[events.length - 1]?.kind !== 'full') announce('full', 'hand full');
     }
+  }
+
+  // The player draws (the deck, or R): only once the wait has passed and there is room. The clock only gates.
+  function drawCard() {
+    if (!deck || down) return null;
+    const card = deck.pull();
+    if (!card) return null;
+    refresh(true);
+    announce('draw', card.name);
+    return card;
   }
 
   // A card back under the deck, and the wait starts over.
@@ -27980,6 +27761,7 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     // heaviest card's own colour. `set` is called by refresh(), `tick` from the fight's clock.
     colour,
     arm,
+    drawCard,
     discard,
     hurt,
     revive,
@@ -28227,17 +28009,197 @@ function createShrineMenu({ onBegin = null, onClose = null } = {}) {
   };
 }
 
+// src/ui/icons.js
+// The base stats as small line icons, drawn in the overlay's one hand: thin strokes in currentColor on a 24 px
+// grid, so a stat reads the same on a card's face, in the stat column and on the held-up card. Only the stats
+// have art; a card is drawn with the icon of the stat it does most to.
+
+const svg = (body) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+const STAT_ICONS = {
+  // Health: a heart.
+  hp: svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'),
+  // Attack: two crossing cuts.
+  atk: svg('<path d="M5 19 17 5"/><path d="M9 19 19 7"/><path d="M15 5h2v2"/><path d="M17 7h2v2"/>'),
+  // Attack speed: a blade with two ticks behind it.
+  as: svg('<path d="M8 18 18 6"/><path d="M4 12h4"/><path d="M6 16h3"/><path d="M16 6h2v2"/>'),
+  // Move speed: two chevrons up.
+  speed: svg('<path d="m7 12 5-5 5 5"/><path d="m7 18 5-5 5 5"/>'),
+  // Damage reduction: a shield with a bar through it.
+  dr: svg('<path d="M12 3 5 6v5c0 4.4 3 8 7 10 4-2 7-5.6 7-10V6z"/><path d="M8.5 12h7"/>'),
+  // Crit chance: a four-point star.
+  crit: svg('<path d="M12 3 13.6 10.4 21 12l-7.4 1.6L12 21l-1.6-7.4L3 12l7.4-1.6z"/>'),
+  // Crit damage: the star inside a ring.
+  critDmg: svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 6.5 13 11l4.5 1-4.5 1-1 4.5-1-4.5-4.5-1 4.5-1z"/>'),
+  // Roll cooldown: an arc turning back on itself.
+  dodge: svg('<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M17 3v4h-4"/>'),
+  // Breath: three wind lines.
+  stam: svg('<path d="M4 9h10a2.5 2.5 0 1 0-2.5-2.5"/><path d="M4 13h14a2.5 2.5 0 1 1-2.5 2.5"/><path d="M4 17h6"/>'),
+  // Guard: a plain shield.
+  def: svg('<path d="M12 3 5 6v5c0 4.4 3 8 7 10 4-2 7-5.6 7-10V6z"/>'),
+  // Armour: a shield with a ridge down it.
+  armor: svg('<path d="M12 3 5 6v5c0 4.4 3 8 7 10 4-2 7-5.6 7-10V6z"/><path d="M12 3v18"/>'),
+  // The body, for the top-left vitals.
+  body: svg('<circle cx="12" cy="5.5" r="2"/><path d="M12 8v6"/><path d="m8.5 11 3.5-2 3.5 2"/><path d="m9.5 20 2.5-6 2.5 6"/>'),
+  // A foe, for the top-right count.
+  foe: svg('<path d="M12 4v16"/><path d="M8 8h8"/><path d="m9 20 3-4 3 4"/>'),
+};
+
+// A card's mod key onto the body's stat it lands on: a card's `spd` is the body's `speed`.
+const STAT_OF = { spd: 'speed' };
+const statKey = (key) => STAT_OF[key] ?? key;
+
+function statIcon(key) {
+  return STAT_ICONS[statKey(key)] ?? STAT_ICONS.crit;
+}
+
+// Which stat a card is drawn with: the one it raises most, or, for a card that only takes away, the one it costs
+// most. The sign says which: a card is an augment, a deduct, or both at once.
+function cardSign(mods = {}) {
+  const entries = Object.entries(mods).map(([key, value]) => [key, Number(value) || 0]);
+  // `dodge` is a cooldown, so its minus is the gain.
+  const gain = (key, value) => (key === 'dodge' ? -value : value);
+  const ups = entries.filter(([key, value]) => gain(key, value) > 0).sort((a, b) => gain(b[0], b[1]) - gain(a[0], a[1]));
+  const downs = entries.filter(([key, value]) => gain(key, value) < 0).sort((a, b) => gain(a[0], a[1]) - gain(b[0], b[1]));
+  const lead = ups[0] ?? downs[0] ?? null;
+  return {
+    stat: lead ? statKey(lead[0]) : null,
+    kind: ups.length && downs.length ? 'mixed' : downs.length ? 'deduct' : 'augment',
+  };
+}
+
+// src/ui/cardFace.js
+// One card face, drawn the same in the hand and held up big (ui/cardView.js): a trading-card frame in the
+// overlay's look.
+//
+//   ┌──────────────────────────┐
+//   │ NAME                  ±  │  title bar, and the gem: + augment, − deduct, ± both
+//   │ ┌──────────────────────┐ │
+//   │ │        (icon)        │ │  art: the stat the card does most to, over the card's own colour
+//   │ └──────────────────────┘ │
+//   │ AUGMENT · BLADE        ◇ │  type line
+//   │ ┌──────────────────────┐ │
+//   │ │ ⚔ +50% ATK      → 15 │ │  text box: each mod, green for a gain and red for a cost
+//   │ │ ↻ −20% AS      → 80% │ │
+//   │ │ flavour, when big    │ │
+//   │ └──────────────────────┘ │
+//   └──────────────────────────┘
+//
+// Only the base stats have art (ui/icons.js); a card is drawn with its main stat's icon until it has its own.
+
+const SIGNS = { augment: '+', deduct: '−', mixed: '±' };
+const KINDS = { augment: 'augment', deduct: 'deduct', mixed: 'augment · deduct' };
+// A row's printed name back to its stat, so a row carries its stat's icon.
+const KEY_BY_NAME = Object.fromEntries([...STAT_ROWS.map((row) => [row.name, row.key]), ['SPD', 'speed']]);
+
+const escape = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// `lines` are the rows to print: a drawn card's mods (cards/labels.js modRows) or the body's line (appliedLines).
+// `big` adds the flavour text and the landed values.
+function cardFace(card, { lines = [], big = false } = {}) {
+  const sign = card.base ? { kind: 'augment', stat: 'body' } : cardSign(card.mods);
+  const suit = SUITS[card.suit]?.name ?? '';
+  const kind = card.base ? 'body' : KINDS[sign.kind];
+  const art = card.base ? STAT_ICONS.body : STAT_ICONS[sign.stat] ?? STAT_ICONS.crit;
+  const rows = (card.base && !big ? lines.filter((line) => line.delta != null) : lines)
+    .slice(0, big ? 12 : 3)
+    .map((line) => {
+      const key = KEY_BY_NAME[line.name] ?? statKey(line.name.toLowerCase());
+      const tone = line.delta != null ? (line.delta === 0 ? '' : line.good ? 'up' : 'down') : line.good ? 'up' : 'down';
+      const value = line.delta != null
+        ? `<b>${escape(line.shown)}</b>${line.delta ? `<em>${line.delta > 0 ? '+' : '−'}${Math.abs(line.delta)}</em>` : ''}`
+        : `<b>${escape(line.shown)}</b>${big && line.after ? `<em>→ ${escape(line.after)}</em>` : ''}`;
+      return `<li class="${tone}">${STAT_ICONS[key] ?? ''}<span>${escape(line.name)}</span>${value}</li>`;
+    })
+    .join('');
+  return (
+    `<div class="tcg-frame">` +
+    `<div class="tcg-title"><span>${escape(card.name)}</span><i class="gem ${sign.kind}">${card.base ? '◆' : SIGNS[sign.kind]}</i></div>` +
+    `<div class="tcg-art">${art}</div>` +
+    `<div class="tcg-type"><span>${escape(kind)}${suit ? ` · ${escape(suit)}` : ''}</span><i></i></div>` +
+    `<div class="tcg-text"><ul>${rows || '<li class="none"><span>no change yet</span></li>'}</ul>` +
+    (big && card.text ? `<p>${escape(card.text)}</p>` : '') +
+    `</div>` +
+    `</div>`
+  );
+}
+
+// The classes a card element wears: its kind (for the gem and the frame) and whether it is the body's own.
+function cardClasses(card) {
+  return `tcg ${card.base ? 'base augment' : cardSign(card.mods).kind}`;
+}
+
+// src/ui/statColumn.js
+// The stat column at the bottom left of the fight: each stat's icon, its name, what the body has now, and what
+// the hand has done to it — an augment in green, a deduct in red. The core three are always shown; any other stat
+// appears the moment a card moves it, so a deck built on crit shows its crit and a plain one stays three lines.
+// Clicking the column holds up the body's own card (ui/cardView.js), where every stat is listed.
+
+// Always on the column, whatever the hand holds. Health is in the top-left vitals.
+const CORE = new Set(['atk', 'def', 'speed']);
+
+// What the column shows for a line: [{ key, name, shown, delta, good }].
+function statColumnRows(line) {
+  if (!line?.total || !line?.from) return [];
+  const rows = [];
+  for (const row of STAT_ROWS) {
+    const total = Number(line.total[row.key]);
+    const from = Number(line.from[row.key]);
+    if (!Number.isFinite(total)) continue;
+    const relative = row.percent || row.seconds;
+    const raw = relative ? (from ? (total / from - 1) * 100 : 0) : total - (Number.isFinite(from) ? from : total);
+    const delta = Math.abs(raw) < 0.05 ? null : Math.round(raw * 10) / 10;
+    if (!CORE.has(row.key) && delta == null) continue;
+    if (row.key === 'hp' && delta == null) continue;
+    const good = delta == null ? true : row.key === 'dodge' ? delta <= 0 : delta >= 0;
+    rows.push({
+      key: row.key,
+      name: row.name,
+      shown: statText(row.key, total),
+      delta: delta == null ? '' : `${delta > 0 ? '+' : '−'}${Math.abs(delta)}${relative ? '%' : ''}`,
+      good,
+      moved: delta != null,
+    });
+  }
+  return rows;
+}
+
+function createStatColumn({ onOpen = null } = {}) {
+  const el = document.createElement('div');
+  el.className = 'stats';
+  el.title = 'the body as it stands — open its card';
+  el.addEventListener('click', (event) => {
+    event.stopPropagation();
+    onOpen?.();
+  });
+  let key = '';
+
+  function update(line) {
+    const rows = statColumnRows(line);
+    const next = rows.map((r) => `${r.key}:${r.shown}:${r.delta}`).join('|');
+    if (next === key) return;
+    key = next;
+    el.innerHTML = rows
+      .map((r) => {
+        const tone = r.moved ? (r.good ? 'up' : 'down') : '';
+        return `<span class="s ${tone}" data-stat="${r.key}">${STAT_ICONS[r.key] ?? ''}<span>${r.name}</span><b>${r.shown}</b><em>${r.delta}</em></span>`;
+      })
+      .join('');
+  }
+
+  return { el, update };
+}
+
 // src/ui/cardView.js
 // The card, looked at: one card, big, in the middle of the screen, while the game stands still.
 //
-// Clicking a card in the hand opens this. It is a card in the hand's own face, drawn several times larger and
-// given a few degrees of lean that follows the cursor, so the card is a thing you are holding up rather than a
-// row of numbers — there is no art on it yet, and the stats are what the lean is there to show off.
+// Clicking a card in the hand (or the stat column, for the body's own card) opens this: the hand's own
+// trading-card face (ui/cardFace.js) three times larger, with every row, where each lands the body, and the
+// flavour, leaning a few degrees with the cursor.
 //
-// While it is open the fight is held (main.js stops stepping the simulation), which is the point: reading a
-// card costs no time on the draw clock. The one thing it can do is put the card under the deck, and only when
-// the hand is full and waiting to be cut down — that decision is the deck's, so it is offered here rather than
-// as a click on the card itself.
+// While it is open the fight is held (main.js stops stepping the simulation), so reading a card costs no time
+// on the draw clock. A drawn card can be put back under the deck from here at any time.
 
 function createCardView({ onDiscard = null, onClose = null } = {}) {
   const root = document.createElement('div');
@@ -28253,78 +28215,46 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
   const tilt = document.createElement('div');
   tilt.className = 'tilt';
   const card = document.createElement('div');
-  card.className = 'bigcard';
-  card.innerHTML =
-    '<span class="frame"></span>' +
-    '<span class="sheen"></span>' +
-    '<span class="bigtitle"></span>' +
-    '<span class="bigsuit"></span>' +
-    '<span class="bighead"></span>' +
-    '<span class="bigmods"></span>' +
-    '<span class="bigtext"></span>' +
-    '<span class="bigfoot"></span>';
   tilt.append(card);
 
+  const foot = document.createElement('div');
+  foot.className = 'foot';
   const acts = document.createElement('div');
   acts.className = 'acts';
   const put = document.createElement('button');
   put.type = 'button';
-  put.className = 'ghost put';
-  put.textContent = 'Put it under the deck';
+  put.className = 'put';
+  put.textContent = 'Put under the deck';
   const shut = document.createElement('button');
   shut.type = 'button';
-  shut.className = 'ghost shut';
+  shut.className = 'shut';
   shut.textContent = 'Back to the fight';
   const note = document.createElement('div');
   note.className = 'note';
   acts.append(put, shut);
-  board.append(tilt, acts, note);
+  board.append(tilt, foot, acts, note);
 
   root.append(scrim, board);
   document.body.append(root);
-
-  const title = card.querySelector('.bigtitle');
-  const suit = card.querySelector('.bigsuit');
-  const head = card.querySelector('.bighead');
-  const mods = card.querySelector('.bigmods');
-  const text = card.querySelector('.bigtext');
-  const foot = card.querySelector('.bigfoot');
 
   let visible = false;
   let current = null;
   let index = -1;
 
+  // The hand's own face (ui/cardFace.js), big: every row, where each lands the body, and the flavour.
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
-    const colour = next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8';
+    card.className = `${cardClasses(next.card)} big`;
     card.dataset.suit = next.card.suit ?? 'ash';
-    title.textContent = next.card.name;
-    suit.textContent = `${SUITS[next.card.suit]?.name ?? 'Card'} · ${next.card.base ? 'body' : 'attached'}`;
-    // Two readings of the same card. A drawn card is its own mods on the left and where they leave the body on
-    // the right; the base card is the body itself as it stands, with what the hand has changed beside each stat.
-    head.textContent = next.card.base ? 'the body, as it stands now' : 'this card → in hand';
-    mods.textContent = '';
-    for (const line of next.lines ?? []) {
-      const row = document.createElement('i');
-      row.className = line.good ? 'up' : 'down';
-      const tail = line.delta != null
-        ? `<em class="d ${line.delta >= 0 ? 'up' : 'down'}">${line.delta > 0 ? '+' : ''}${line.delta}</em>`
-        : line.after
-          ? `<em class="d">${line.after}</em>`
-          : '';
-      row.innerHTML = `<span>${line.name}</span><b>${line.shown}</b>${tail}`;
-      mods.append(row);
-    }
-    text.textContent = next.card.text ?? '';
+    card.style.setProperty('--tint', next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8');
+    card.innerHTML = cardFace(next.card, { lines: next.lines ?? [], big: true }) + '<span class="sheen"></span>';
     foot.textContent = [next.foot, next.after ? `the body now — ${next.after}` : ''].filter(Boolean).join(' · ');
     // The put-back is the deck's question, and only for a card that is not the body's own floor.
     put.hidden = !next.canDiscard;
-    put.textContent = `Put ${next.card.name} under the deck`;
     note.textContent = next.canDiscard
-      ? 'putting it back sends it to the bottom of the deck and starts the wait again'
-      : 'the fight is held while you read';
-    root.style.setProperty('--tint', colour);
+      ? 'it goes to the bottom of the deck and the wait starts again · esc to close'
+      : 'the fight is held while you read · esc to close';
   }
 
   function open(next) {
@@ -28388,20 +28318,19 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
 }
 
 // src/ui/cardHud.js
-// The fight's own hand: the cards held along the bottom left, the deck face down at the bottom right.
+// The fight's own hand, in the overlay's look (ui/overlayStyle.js), along the bottom of the screen as one band:
 //
-// The hand is the base card plus whatever has been drawn, laid out as cards rather than as a list: each one is
-// card-shaped, half off the bottom of the screen so it costs nothing until it is wanted, and it lifts whole on
-// hover. Clicking one opens ui/cardView.js — the card, big, in the middle, with the game held — which is where
-// a card is read and where a full hand is cut down (the put-back is a decision, so it is offered once, in the
-// middle of the screen, not as a click on a card in a row).
+//   [stat column] ── rule ── [the drawn cards, then an outline per empty slot] ── rule ── [the deck]
 //
-// The deck sits as far into the bottom right as it can: a stack of backs, the count on it, and the wait to the
-// next card above it. The two pools are not here: they float over the body that owns them (ui/nameplates.js).
+// The stat column (ui/statColumn.js) is the body's own card: each stat with what the hand has done to it, and a
+// click on it holds that card up. A drawn card is a trading-card frame (ui/cardFace.js): its name and a gem saying
+// what it is — + an augment, − a deduct, ± both — the icon of the stat it does most to, and its mods, green for
+// what it gives and red for what it costs. Clicking one opens ui/cardView.js, where it can be put back under the
+// deck at any time. The deck is the same card face down, its count and wait to its left. The wait only gates:
+// once it has passed the deck lights up and the player draws (a click on it, or R — game/battle.js drawCard).
 //
-// It is DOM, rewritten only when something it shows changes — the clock's line and the deck's count are the
-// only things touched every frame. Nothing here knows what a card does; it reads game/battle.js and nothing
-// else.
+// It is DOM, rewritten only when something it shows changes; the wait and the count are touched every frame.
+// Nothing here knows what a card does; it reads game/battle.js and nothing else.
 
 // The rows a card is read by. A pool card is its mods, landed on the body's line as it stands ("+12 HP → 100");
 // a base card is the line itself — what the body is now, with what the hand has done to it beside each stat.
@@ -28412,46 +28341,50 @@ function linesOf(card, line) {
   return modRows(card.mods, line);
 }
 
-// A card's rows as the little signed chips on its face. A base card's chip is the stat as the body has it now
-// with the hand's own change after it; a drawn card's is its own mod with where that leaves the body.
-function chipsOf(rows) {
-  return rows
-    .map((m) => {
-      if (m.delta != null) {
-        return `<i class="up">${m.name} ${m.shown}<em class="${m.delta >= 0 ? 'up' : 'down'}">${m.delta > 0 ? '+' : ''}${m.delta}</em></i>`;
-      }
-      if (m.after) return `<i class="${m.good ? 'up' : 'down'}">${m.name} ${m.shown}<em>→${m.after}</em></i>`;
-      return `<i class="${m.good ? 'up' : 'down'}">${m.name} ${m.shown}</i>`;
-    })
-    .join('');
-}
-
-function createCardHud({ battle, onDiscard = null } = {}) {
+function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
   const root = document.createElement('div');
   root.id = 'cards';
   root.className = 'hidden';
 
-  // The hand, along the bottom left.
+  // The band along the bottom: stats, a rule, the hand, a rule, the deck.
+  const band = document.createElement('div');
+  band.className = 'band';
+  const statCol = createStatColumn({ onOpen: () => openBase() });
+  const ruleLeft = document.createElement('span');
+  ruleLeft.className = 'rule left';
   const hand = document.createElement('div');
   hand.className = 'hand';
+  const ruleRight = document.createElement('span');
+  ruleRight.className = 'rule right';
   const hint = document.createElement('div');
   hint.className = 'hint';
-  hint.textContent = 'hand full — open a card and put it under the deck';
+  hint.textContent = 'open a card to put it back under the deck';
 
-  // The deck, into the bottom right corner.
   const pile = document.createElement('div');
   pile.className = 'pile';
   pile.innerHTML =
-    '<div class="under"></div>' +
-    '<div class="back"><span class="pip"></span></div>';
+    '<div class="meta">' +
+    '<span class="row">DECK<span class="ov-dia"><i></i></span></span>' +
+    '<span class="count"></span>' +
+    '<span class="under"></span>' +
+    '</div>' +
+    '<div class="tcg back"><span class="fill"></span><span class="tcg-frame"></span><span class="emblem"></span><span class="call">DRAW · R</span></div>';
+  const pileFill = pile.querySelector('.fill');
+  const pileCount = pile.querySelector('.count');
   const pileUnder = pile.querySelector('.under');
-  const backPip = pile.querySelector('.pip');
+  // The deck is drawn from by hand once the wait has passed (game/battle.js drawCard).
+  pile.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (onDraw) onDraw();
+    else battle?.drawCard?.();
+  });
 
   // One line of what just happened: a card drawn, a card put back, a blow taken.
   const ticker = document.createElement('div');
   ticker.className = 'ticker';
 
-  root.append(hand, hint, pile, ticker);
+  band.append(statCol.el,ruleLeft, hand, ruleRight, pile);
+  root.append(band, hint, ticker);
   document.body.append(root);
 
   // The shrine's offer, drawn whether or not there is a deck yet: it is the one thing on screen before the
@@ -28479,35 +28412,46 @@ function createCardHud({ battle, onDiscard = null } = {}) {
     },
   });
 
-  function cardNode(card, index, line) {
+  function openCard(card, index) {
+    const deck = battle?.deck;
+    const live = battle?.line ?? null;
+    view.open({
+      card,
+      index,
+      canDiscard: Boolean(deck && !card.base && index > 0),
+      lines: linesOf(card, live),
+      after: appliedSummary(battle?.stats),
+      foot: card.base
+        ? `the body's floor · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim()
+        : `drawn · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim(),
+    });
+  }
+
+  // The body's own card, held up from the stat column.
+  function openBase() {
+    const card = battle?.deck?.hand?.[0];
+    if (card) openCard(card, 0);
+  }
+
+  function cardNode(card, index) {
     const node = document.createElement('button');
     node.type = 'button';
-    node.className = card.base ? 'card base' : 'card';
+    node.className = cardClasses(card);
     node.dataset.suit = card.suit ?? 'ash';
     node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
-    node.innerHTML =
-      '<span class="cn">' +
-      `${card.name}</span>` +
-      `<span class="cs">${SUITS[card.suit]?.name ?? ''}${card.base ? ' · base' : ''}</span>` +
-      `<span class="cm">${chipsOf(linesOf(card, line))}</span>` +
-      `<span class="ct">${card.text ?? ''}</span>` +
-      '<span class="frame"></span>';
-    node.title = card.base ? 'the body as it stands — open the card' : 'open the card';
+    node.innerHTML = cardFace(card, { lines: linesOf(card, battle?.line ?? null) });
+    node.title = `${card.name} — open the card`;
     node.addEventListener('click', (event) => {
       event.stopPropagation();
-      const deck = battle?.deck;
-      const live = battle?.line ?? null;
-      view.open({
-        card,
-        index,
-        canDiscard: Boolean(deck && !card.base && index > 0),
-        lines: linesOf(card, live),
-        after: appliedSummary(battle?.stats),
-        foot: card.base
-          ? `the body's floor · ${deck ? `${deck.hand.length} of ${deck.capacity} in hand` : ''}`.trim()
-          : `drawn · ${deck ? `${deck.hand.length} of ${deck.capacity} in hand` : ''}`.trim(),
-      });
+      openCard(card, index);
     });
+    return node;
+  }
+
+  function emptyNode() {
+    const node = document.createElement('div');
+    node.className = 'tcg empty';
+    node.title = 'an empty slot — the deck fills it';
     return node;
   }
 
@@ -28520,8 +28464,9 @@ function createCardHud({ battle, onDiscard = null } = {}) {
     if (key === handKey) return;
     handKey = key;
     hand.textContent = '';
-    const line = battle?.line ?? null;
-    for (const [index, card] of deck.hand.entries()) hand.append(cardNode(card, index, line));
+    // The base card is the stat column; the hand is the drawn cards and the slots still open.
+    for (const [index, card] of deck.hand.entries()) if (index > 0 && !card.base) hand.append(cardNode(card, index));
+    for (let i = deck.hand.length; i < deck.capacity; i += 1) hand.append(emptyNode());
   }
 
   // Every frame: the clock, the deck's count, and whether the hand is asking to be cut down.
@@ -28538,18 +28483,29 @@ function createCardHud({ battle, onDiscard = null } = {}) {
     document.body.classList.add('battle');
 
     renderHand();
+    statCol.update(battle?.line ?? null);
 
     const needs = deck.needsDiscard();
     hand.classList.toggle('cutting', needs);
     // Any card but the body's own can go back, so the hint is up whenever there is one to put back — not only
     // when the hand is full.
     hint.classList.toggle('on', deck.hand.length > 1);
-    backPip.textContent = String(deck.pile.length);
+    const held = deck.hand.filter((card) => !card.base).length;
+    pileCount.innerHTML = `${deck.pile.length}<small> / ${deck.pile.length + held}</small>`;
+    const wait = Number(deck.wait) || 0;
+    const ready = Boolean(deck.ready?.()) && !battle.down;
+    const share = ready ? 1 : deck.active && wait > 0 && !deck.full() && deck.pile.length ? 1 - deck.countdown / wait : 0;
+    pileFill.style.height = `${(Math.max(0, Math.min(1, share)) * 100).toFixed(1)}%`;
+    pile.classList.toggle('ready', ready);
     pileUnder.textContent = deck.needsDiscard()
-      ? 'full'
-      : deck.active
-        ? `${deck.countdown.toFixed(1)}s`
-        : 'the deck waits';
+      ? 'hand full'
+      : !deck.pile.length
+        ? 'empty'
+        : ready
+          ? 'ready to draw'
+          : deck.active
+            ? `ready in ${deck.countdown.toFixed(1)}s`
+            : 'waits for the fight';
     pile.classList.toggle('waiting', deck.needsDiscard());
 
     const event = battle.events[battle.events.length - 1];
@@ -28587,7 +28543,7 @@ function createCardHud({ battle, onDiscard = null } = {}) {
 }
 
 // src/ui/nameplates.js
-// The bars over the bodies: the base card's sigil and the two pools, floating above each character's head.
+// The bars over the bodies: a diamond and the pools, floating above each character's head.
 //
 // It is DOM over the 3D, one element per body, projected every frame the way the damage numbers are — so a bar
 // is never drawn through a wall it should be behind, and it turns with nothing: it is a label, not a sprite.
@@ -28596,27 +28552,24 @@ function createCardHud({ battle, onDiscard = null } = {}) {
 // Creep, its own health. Armour is the upper bar and is spent before health, so a deck built on armour looks
 // armoured rather than merely healthy. Nothing here knows what a card does either: it is handed the numbers.
 
-// The sigil of each suit, as the shrine screen's families: the base card's own family is the body's mark.
-const GLYPHS = { blade: '⚔', ward: '◈', step: '➤', ash: '✦', foe: '✖' };
-
-// A plate's DOM: the sigil, then the two bars. The numbers ride in the element's dataset and its title, so a
-// check can read them without the screen being asked to lay them out.
+// A plate's DOM, in the overlay's look (ui/overlayStyle.js): a small diamond with a dot in it, then the bar —
+// pale for the hero, red for a foe. Armour and the breath are hairlines under the health, so the plate stays one
+// bar wide. The numbers ride in the element's dataset and its title (the top-left vitals print the hero's).
 function buildPlate(kind) {
   const el = document.createElement('div');
   el.className = `plate ${kind}`;
 
-  const icon = document.createElement('b');
-  icon.className = 'icon';
+  const icon = document.createElement('span');
+  icon.className = 'ov-dia';
   const glyph = document.createElement('i');
-  glyph.textContent = '';
   icon.append(glyph);
 
   const pools = document.createElement('span');
   pools.className = 'pools';
   const tracks = {};
-  // Armour over health over the breath: the two the deck pays for, and the one the guard is paid out of. A foe
-  // has no breath bar at all, so the third one is hidden until a body hands one over.
-  for (const pool of ['arm', 'hp', 'stam']) {
+  // Health over armour over the breath. A foe has no breath bar at all, so the third is hidden until a body
+  // hands one over.
+  for (const pool of ['hp', 'arm', 'stam']) {
     const track = document.createElement('em');
     track.className = `bar ${pool}`;
     const fill = document.createElement('b');
@@ -28625,13 +28578,8 @@ function buildPlate(kind) {
     tracks[pool] = { track, fill };
   }
 
-  // The number beside the bars: health as it stands over its ceiling, and the armour pool when there is one.
-  // The pools are the cards' own sum (cards/stats.js), so this is where a drawn card is read in the world.
-  const num = document.createElement('span');
-  num.className = 'num';
-
-  el.append(icon, pools, num);
-  return { el, glyph, icon, num, ...tracks };
+  el.append(icon, pools);
+  return { el, glyph, icon, ...tracks };
 }
 
 function createNameplates() {
@@ -28656,7 +28604,6 @@ function createNameplates() {
     if (plate.suit !== suit) {
       plate.suit = suit;
       plate.el.dataset.suit = suit;
-      plate.glyph.textContent = GLYPHS[suit] ?? '◆';
     }
     return plate;
   }
@@ -28711,8 +28658,6 @@ function createNameplates() {
         plate.stam.track.style.display = maxStamina > 0 ? '' : 'none';
         plate.stam.fill.style.width = `${stamShare}%`;
         plate.stam.track.classList.toggle('broken', body.staminaBroken === true);
-        plate.num.innerHTML =
-          `<b>${health}</b>/${maxHealth}` + (maxArmor > 0 ? `<em>${armor}</em>` : '');
         plate.el.dataset.hp = `${health}/${maxHealth}`;
         plate.el.dataset.armor = `${armor}/${maxArmor}`;
         plate.el.dataset.stamina = `${Math.round(stamina)}/${maxStamina}`;
@@ -28734,6 +28679,589 @@ function createNameplates() {
     layer,
     get count() {
       return plates.size;
+    },
+  };
+}
+
+// src/ui/topOverlay.js
+// The two top corners of the fight's overlay (ui/overlayStyle.js).
+//
+// Top left: the body in a diamond, health as a long pale bar with armour and the breath as hairlines under it,
+// and the numbers under those. Top right: how many foes are still standing out of how many the room holds, on a
+// rule that fades in from the left, with the body's base card under it.
+//
+// Drawn only while a deck is armed, and written only when a number it shows changes.
+
+function createTopOverlay() {
+  const root = document.createElement('div');
+  root.id = 'ov-top';
+  root.className = 'hidden';
+  root.innerHTML =
+    '<div class="vitals">' +
+    `<span class="ov-dia">${STAT_ICONS.body}</span>` +
+    '<div class="col">' +
+    '<em class="bar hp"><b></b></em>' +
+    '<em class="bar arm"><b></b></em>' +
+    '<em class="bar stam"><b></b></em>' +
+    '<span class="num"></span>' +
+    '</div>' +
+    '</div>' +
+    '<div class="foes">' +
+    '<div class="row"><span class="ov-dia"><i></i></span><span class="label"></span></div>' +
+    '<span class="rule"></span>' +
+    '<span class="sub"></span>' +
+    '</div>';
+  document.body.append(root);
+
+  const fill = (name) => root.querySelector(`.vitals .bar.${name} b`);
+  const track = (name) => root.querySelector(`.vitals .bar.${name}`);
+  const hp = fill('hp');
+  const arm = fill('arm');
+  const stam = fill('stam');
+  const num = root.querySelector('.vitals .num');
+  const foeLabel = root.querySelector('.foes .label');
+  const foeSub = root.querySelector('.foes .sub');
+  let last = '';
+
+  const share = (value, max) => (max > 0 ? `${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(1)}%` : '0%');
+
+  // `battle` is game/battle.js; `foes` is every Creep the room holds, standing or not.
+  function update(battle, foes = []) {
+    const armed = Boolean(battle?.armed && battle.stats);
+    root.classList.toggle('hidden', !armed);
+    if (!armed) return;
+    const v = battle.vitals;
+    const s = battle.stamina;
+    const standing = foes.filter((foe) => foe.alive !== false).length;
+    const health = Math.max(0, Math.round(Number(v.health) || 0));
+    const maxHealth = Math.round(Number(v.maxHealth) || 0);
+    const armor = Math.round(Number(v.armor) || 0);
+    const maxArmor = Math.round(Number(v.maxArmor) || 0);
+    const key = `${health}/${maxHealth}/${armor}/${maxArmor}/${Math.round(s.value)}/${s.max}/${s.broken}/${standing}/${foes.length}/${battle.base?.name}`;
+    if (key === last) return;
+    last = key;
+    hp.style.width = share(health, maxHealth);
+    arm.style.width = share(armor, maxArmor);
+    track('arm').classList.toggle('bare', maxArmor <= 0);
+    stam.style.width = share(s.value, s.max);
+    track('stam').classList.toggle('bare', !(s.max > 0));
+    track('stam').classList.toggle('broken', s.broken === true);
+    num.innerHTML = `<b>${health}</b> / ${maxHealth}` + (maxArmor > 0 ? `<em>ARM ${armor}</em>` : '');
+    foeLabel.textContent = `FOES ${standing} / ${foes.length}`;
+    foeSub.textContent = battle.base?.name ?? '';
+  }
+
+  return { update, root };
+}
+
+// src/ui/cardStyle.js
+// The card frame (ui/cardFace.js), the deck and the held-up card's buttons. Every size is in em of the card's own
+// font size, so one frame is the hand's card at 10 px, the deck at the same size, and the held-up card at 28 px —
+// a trading card's 63:88 at every size.
+
+const CARD_CSS = `
+.tcg {
+  --line: rgba(232, 228, 220, 0.34);
+  position: relative;
+  box-sizing: border-box;
+  width: 12.6em;
+  height: 17.6em;
+  padding: 0.42em;
+  font-size: 10px;
+  color: var(--ov-ink, #e8e4dc);
+  text-align: left;
+  border: 0.1em solid rgba(232, 228, 220, 0.42);
+  border-radius: 0.55em;
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--tint, #8a6fa8) 20%, transparent), transparent 70%),
+    linear-gradient(170deg, #1d1d21, #0d0d10 70%);
+  box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.45), inset 0 0 0 0.06em rgba(0, 0, 0, 0.8);
+  font-family: inherit;
+}
+.tcg-frame {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.34em;
+  padding: 0.38em;
+  border: 0.08em solid rgba(232, 228, 220, 0.16);
+  border-radius: 0.32em;
+  background: rgba(8, 8, 10, 0.5);
+}
+.tcg-title, .tcg-type {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+  padding: 0 0.3em 0 0.6em;
+  border: 0.08em solid rgba(232, 228, 220, 0.3);
+  border-radius: 1em;
+  background: linear-gradient(90deg, rgba(232, 228, 220, 0.13), rgba(232, 228, 220, 0.03));
+}
+.tcg-title { height: 1.75em; font-size: 0.92em; letter-spacing: 0.16em; text-transform: uppercase; }
+.tcg-title span, .tcg-type span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tcg .gem {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 0.95em;
+  line-height: 1;
+  color: #101012;
+  background: radial-gradient(circle at 35% 30%, #fff, #d7d2c8 60%, #8f8a80);
+}
+.tcg .gem.augment { background: radial-gradient(circle at 35% 30%, #effbe4, #a9c98f 60%, #5e7a48); }
+.tcg .gem.deduct { background: radial-gradient(circle at 35% 30%, #ffe5e1, #d0716a 60%, #7c3530); }
+.tcg .gem.mixed { background: linear-gradient(135deg, #a9c98f 0 50%, #d0716a 50% 100%); }
+.tcg-art {
+  position: relative;
+  flex: 0 0 6.3em;
+  display: grid;
+  place-items: center;
+  border: 0.08em solid rgba(232, 228, 220, 0.3);
+  background:
+    radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--tint, #8a6fa8) 60%, transparent), transparent 62%),
+    repeating-linear-gradient(135deg, rgba(232, 228, 220, 0.03) 0 0.08em, transparent 0.08em 0.6em),
+    linear-gradient(180deg, #1a1a1e, #0e0e11);
+  overflow: hidden;
+}
+.tcg-art svg {
+  width: 3.4em;
+  height: 3.4em;
+  color: #f4f1ea;
+  stroke-width: 1.15;
+  filter: drop-shadow(0 0 0.5em color-mix(in srgb, var(--tint, #8a6fa8) 80%, transparent));
+}
+.tcg.deduct .tcg-art svg { color: #f1c9c4; }
+.tcg-type { height: 1.3em; font-size: 0.6em; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ov-dim, #9a978f); }
+.tcg-type i { width: 0.6em; height: 0.6em; margin-right: 0.35em; transform: rotate(45deg); background: var(--tint, #8a6fa8); }
+.tcg-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3em;
+  padding: 0.4em 0.5em;
+  border: 0.08em solid rgba(232, 228, 220, 0.2);
+  background: rgba(232, 228, 220, 0.045);
+  overflow: hidden;
+}
+.tcg-text ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.22em; }
+.tcg-text li {
+  display: grid;
+  grid-template-columns: 1.15em 1fr auto;
+  align-items: center;
+  gap: 0.4em;
+  font-size: 0.74em;
+  letter-spacing: 0.1em;
+  color: var(--ov-dim, #9a978f);
+}
+.tcg-text li svg { width: 1.15em; height: 1.15em; }
+.tcg-text li b { font-weight: 500; color: var(--ov-ink, #e8e4dc); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.tcg-text li em { font-style: normal; font-size: 0.8em; margin-left: 0.4em; color: var(--ov-faint, #5f5d58); }
+.tcg-text li.up, .tcg-text li.up b, .tcg-text li.up em { color: var(--ov-up, #a9c98f); }
+.tcg-text li.down, .tcg-text li.down b, .tcg-text li.down em { color: var(--ov-down, #d0716a); }
+.tcg-text li.none { display: block; font-style: italic; letter-spacing: 0.06em; }
+.tcg-text p { margin: auto 0 0; font-size: 0.62em; line-height: 1.45; font-style: italic; color: var(--ov-dim, #9a978f); }
+.tcg.base .tcg-art { flex-basis: 4.2em; }
+.tcg.base.big .tcg-text li { font-size: 0.56em; }
+
+/* ---- in the hand ------------------------------------------------------------------------------ */
+#cards .hand .tcg { cursor: pointer; transition: transform 0.16s ease-out, border-color 0.16s, box-shadow 0.16s; }
+#cards .hand .tcg:hover, #cards .hand .tcg:focus-visible {
+  transform: translateY(-1.2em) scale(1.06);
+  border-color: rgba(232, 228, 220, 0.85);
+  box-shadow: 0 1.2em 2.4em rgba(0, 0, 0, 0.55), 0 0 1.4em color-mix(in srgb, var(--tint, #8a6fa8) 35%, transparent);
+  outline: none;
+  z-index: 2;
+}
+#cards .hand .tcg.empty {
+  cursor: default;
+  background: rgba(12, 12, 14, 0.22);
+  border: 0.1em dashed rgba(232, 228, 220, 0.2);
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+}
+#cards .hand .tcg.empty::after { content: ''; width: 1em; height: 1em; transform: rotate(45deg); border: 0.08em solid rgba(232, 228, 220, 0.2); }
+#cards .hand .tcg.empty:hover { transform: none; }
+#cards .hand.cutting .tcg:not(.empty) { border-color: rgba(255, 217, 168, 0.65); }
+#cards .rule { margin-bottom: 5.4em; font-size: 10px; }
+#cards .hint { bottom: 222px; }
+#cards .ticker { bottom: 240px; }
+
+/* ---- the deck: the same card, face down, with its count and its wait to its left ---------------- */
+#cards .pile { pointer-events: auto; display: flex; align-items: flex-end; gap: 14px; cursor: default; }
+#cards .pile .meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-bottom: 8px; text-align: right; }
+#cards .pile .meta .row { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.24em; color: var(--ov-ink); }
+#cards .pile .meta .ov-dia { --d: 14px; }
+#cards .pile .meta .ov-dia i { width: 3px; height: 3px; transform: rotate(45deg); background: var(--ov-ink); }
+#cards .pile .meta .count { font-size: 18px; letter-spacing: 0.12em; color: var(--ov-ink); font-variant-numeric: tabular-nums; }
+#cards .pile .meta .count small { font-size: 11px; color: var(--ov-dim); }
+#cards .pile .meta .under { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ov-faint); }
+#cards .pile.waiting .meta .under { color: #ffd9a8; }
+#cards .pile .tcg.back {
+  display: grid;
+  place-items: center;
+  background:
+    repeating-linear-gradient(45deg, rgba(232, 228, 220, 0.035) 0 0.08em, transparent 0.08em 0.9em),
+    repeating-linear-gradient(-45deg, rgba(232, 228, 220, 0.035) 0 0.08em, transparent 0.08em 0.9em),
+    linear-gradient(170deg, #1b1b1f, #0c0c0e 70%);
+  overflow: hidden;
+}
+#cards .pile .tcg.back .tcg-frame { position: absolute; inset: 0.42em; height: auto; background: none; }
+#cards .pile .back .emblem { position: relative; width: 4.4em; height: 4.4em; display: grid; place-items: center; }
+#cards .pile .back .emblem::before, #cards .pile .back .emblem::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: rotate(45deg);
+  border: 0.08em solid rgba(232, 228, 220, 0.4);
+}
+#cards .pile .back .emblem::after { inset: 1.1em; background: rgba(232, 228, 220, 0.12); }
+#cards .pile .back .fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  background: linear-gradient(0deg, rgba(232, 228, 220, 0.12), rgba(232, 228, 220, 0.02));
+  border-top: 0.08em solid rgba(232, 228, 220, 0.35);
+}
+#cards .pile .back .call {
+  position: absolute;
+  left: 50%;
+  bottom: 1.4em;
+  transform: translateX(-50%);
+  padding: 0.45em 1em;
+  font-size: 0.85em;
+  letter-spacing: 0.26em;
+  white-space: nowrap;
+  color: #101012;
+  background: var(--ov-ink, #e8e4dc);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#cards .pile.ready { cursor: pointer; }
+#cards .pile.ready .tcg.back {
+  border-color: rgba(244, 241, 234, 0.95);
+  animation: deck-ready 1.6s ease-in-out infinite;
+}
+#cards .pile.ready .back .call { opacity: 1; }
+#cards .pile.ready .back .fill { border-top-color: transparent; }
+#cards .pile.ready:hover .tcg.back { transform: translateY(-0.6em); }
+#cards .pile .tcg.back { transition: transform 0.16s ease-out; }
+@keyframes deck-ready {
+  0%, 100% { box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.45), 0 0 0.6em rgba(244, 241, 234, 0.15); }
+  50% { box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.45), 0 0 1.6em rgba(244, 241, 234, 0.45); }
+}
+
+/* ---- held up (ui/cardView.js) ------------------------------------------------------------------ */
+#cardview .tcg.big { font-size: clamp(16px, calc((100vh - 230px) / 17.6), 32px); border-radius: 0.5em; box-shadow: 0 1.2em 3em rgba(0, 0, 0, 0.7); overflow: hidden; }
+#cardview .tcg.big .sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(38% 30% at var(--sheenX, 50%) var(--sheenY, 50%), rgba(255, 255, 255, 0.12), transparent 70%);
+  pointer-events: none;
+}
+#cardview .foot {
+  max-width: 560px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--ov-faint, #5f5d58);
+  line-height: 1.7;
+}
+#cardview .acts { display: flex; gap: 14px; }
+#cardview .acts button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 22px 0 18px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ov-ink, #e8e4dc);
+  background: rgba(14, 14, 16, 0.78);
+  border: 1px solid rgba(232, 228, 220, 0.38);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+#cardview .acts button::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
+#cardview .acts button:hover { background: rgba(232, 228, 220, 0.14); border-color: rgba(232, 228, 220, 0.85); }
+#cardview .acts button.shut { color: #101012; background: var(--ov-ink, #e8e4dc); border-color: var(--ov-ink, #e8e4dc); }
+#cardview .acts button.shut:hover { background: #fff; }
+#cardview .acts button.put { color: var(--ov-down, #d0716a); border-color: rgba(208, 113, 106, 0.55); }
+#cardview .acts button.put:hover { background: rgba(208, 113, 106, 0.16); border-color: var(--ov-down, #d0716a); }
+#cardview .acts button[hidden] { display: none; }
+#cardview .note { color: var(--ov-faint, #5f5d58); font-size: 10px; letter-spacing: 0.12em; }
+`;
+
+// src/ui/overlayStyle.js
+// The fight's overlay in one look: thin pale lines, diamond badges, dark glass panels and small spaced capitals.
+// Everything the fight draws over the world takes it — the bars over the bodies, the vitals and the foe count in
+// the top corners, the stat column, the hand and the deck along the bottom, the lines that join them, and the card
+// held up in the middle.
+//
+// Augments are a pale green and deducts a muted red everywhere, so a card that does both reads as both.
+
+const CSS = `
+:root {
+  --ov-ink: #e8e4dc;
+  --ov-dim: #9a978f;
+  --ov-faint: #5f5d58;
+  --ov-line: rgba(232, 228, 220, 0.34);
+  --ov-glass: rgba(14, 14, 16, 0.62);
+  --ov-up: #a9c98f;
+  --ov-down: #d0716a;
+  --ov-foe: #c9433c;
+}
+
+/* ---- a diamond badge: a square turned 45 degrees with its content turned back ------------------ */
+.ov-dia {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: var(--d, 22px);
+  height: var(--d, 22px);
+}
+.ov-dia::before {
+  content: '';
+  position: absolute;
+  inset: 14%;
+  transform: rotate(45deg);
+  border: 1px solid var(--ov-line);
+  background: var(--ov-glass);
+}
+.ov-dia > * { position: relative; }
+.ov-dia svg { width: 52%; height: 52%; color: var(--ov-ink); }
+
+/* ---- the bars over the bodies (src/ui/nameplates.js) ------------------------------------------- */
+#nameplates { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
+#nameplates .plate {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: opacity 0.15s;
+  will-change: transform;
+}
+#nameplates .plate .ov-dia { --d: 28px; }
+#nameplates .plate .ov-dia i {
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: var(--ov-ink);
+}
+#nameplates .plate.foe .ov-dia i { background: var(--ov-foe); }
+#nameplates .plate .pools { display: flex; flex-direction: column; gap: 3px; }
+#nameplates .plate .bar {
+  display: block;
+  width: 128px;
+  height: 9px;
+  /* No box and no outline: the empty part of the bar is a faint wash of the bar's own colour. */
+  background: rgba(232, 228, 220, 0.14);
+  overflow: hidden;
+}
+#nameplates .plate.foe .bar { background: rgba(201, 67, 60, 0.16); }
+#nameplates .plate.foe .bar.hp { width: 104px; }
+#nameplates .plate .bar b { display: block; height: 100%; width: 100%; transition: width 0.12s linear; }
+#nameplates .plate .bar.hp b { background: linear-gradient(90deg, #cfcac0, #f4f1ea); }
+#nameplates .plate.foe .bar.hp b { background: linear-gradient(90deg, #8e2723, var(--ov-foe)); }
+#nameplates .plate .bar.arm { height: 3px; }
+#nameplates .plate .bar.arm b { background: #8fb4cc; }
+#nameplates .plate .bar.arm.bare { display: none; }
+#nameplates .plate .bar.stam { height: 3px; }
+#nameplates .plate .bar.stam b { background: #b9c48e; }
+#nameplates .plate .bar.stam.broken b { background: var(--ov-down); }
+#nameplates .plate .bar.stam.broken { opacity: 0.6; }
+
+/* ---- the top corners (src/ui/topOverlay.js) ----------------------------------------------------- */
+#ov-top { position: fixed; inset: 0 0 auto 0; height: 0; pointer-events: none; z-index: 8; }
+#ov-top.hidden { display: none; }
+#ov-top .vitals { position: absolute; top: 22px; left: 26px; display: flex; align-items: center; gap: 12px; }
+#ov-top .vitals .ov-dia { --d: 40px; }
+#ov-top .vitals .col { display: flex; flex-direction: column; gap: 5px; }
+#ov-top .vitals .bar { width: 168px; height: 6px; background: rgba(232, 228, 220, 0.14); overflow: hidden; }
+#ov-top .vitals .bar b { display: block; height: 100%; background: linear-gradient(90deg, #d8d3c9, #f6f3ec); transition: width 0.15s; }
+#ov-top .vitals .bar.arm, #ov-top .vitals .bar.stam { height: 2px; }
+#ov-top .vitals .bar.arm b { background: #8fb4cc; }
+#ov-top .vitals .bar.stam b { background: #b9c48e; }
+#ov-top .vitals .bar.stam.broken b { background: var(--ov-down); }
+#ov-top .vitals .bar.bare { display: none; }
+#ov-top .vitals .num { font-size: 11px; letter-spacing: 0.12em; color: var(--ov-dim); font-variant-numeric: tabular-nums; }
+#ov-top .vitals .num b { color: var(--ov-ink); font-weight: 400; }
+#ov-top .vitals .num em { font-style: normal; color: #8fb4cc; margin-left: 10px; }
+#ov-top .foes { position: absolute; top: 26px; right: 30px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+#ov-top .foes .row { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: 0.2em; color: var(--ov-ink); }
+#ov-top .foes .ov-dia { --d: 16px; }
+#ov-top .foes .ov-dia i { width: 4px; height: 4px; transform: rotate(45deg); background: var(--ov-ink); }
+#ov-top .foes .rule { width: 118px; height: 1px; background: linear-gradient(90deg, transparent, var(--ov-line)); }
+#ov-top .foes .sub { font-size: 9px; letter-spacing: 0.18em; color: var(--ov-faint); text-transform: uppercase; }
+body.battle #hud { top: 92px; opacity: 0.55; }
+
+/* ---- the bottom band (src/ui/cardHud.js, src/ui/statColumn.js) -------------------------------- */
+#cards { position: fixed; inset: 0; pointer-events: none; z-index: 8; font-family: inherit; }
+#cards.hidden { display: none; }
+#cards .band {
+  position: absolute;
+  left: 26px;
+  right: 30px;
+  bottom: 18px;
+  display: flex;
+  align-items: flex-end;
+}
+/* The thin rule the whole band hangs on: stats to hand, hand to deck. */
+#cards .rule { flex: 1 1 40px; height: 1px; margin: 0 14px 40px; background: var(--ov-line); min-width: 24px; }
+#cards .rule.left { background: linear-gradient(90deg, var(--ov-line), var(--ov-line) 80%, rgba(232,228,220,0.12)); }
+#cards .rule.right { background: linear-gradient(90deg, rgba(232,228,220,0.12), var(--ov-line) 20%, var(--ov-line)); }
+
+/* The stat column: icon, name, number, and what the hand has done to it. */
+#cards .stats {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 2px 18px 6px 0;
+  border-right: 1px solid var(--ov-line);
+  cursor: pointer;
+  min-width: 112px;
+}
+#cards .stats .s { display: grid; grid-template-columns: 16px minmax(34px, auto) auto auto; align-items: center; gap: 0 8px; font-size: 11px; letter-spacing: 0.14em; color: var(--ov-dim); }
+#cards .stats .s svg { width: 15px; height: 15px; color: var(--ov-dim); }
+#cards .stats .s b { font-weight: 400; color: var(--ov-ink); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+#cards .stats .s em { font-style: normal; font-size: 9px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+#cards .stats .s.up em, #cards .stats .s.up svg { color: var(--ov-up); }
+#cards .stats .s.down em, #cards .stats .s.down svg { color: var(--ov-down); }
+#cards .stats:hover .s b { color: #fff; }
+
+/* The hand's cards and the deck: src/ui/cardStyle.js. */
+#cards .hand { pointer-events: auto; display: flex; gap: 14px; align-items: flex-end; }
+
+#cards .hint {
+  position: absolute;
+  left: 50%;
+  bottom: 146px;
+  transform: translateX(-50%);
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ov-faint);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+#cards .hint.on { opacity: 1; }
+#cards .ticker {
+  position: absolute;
+  left: 50%;
+  bottom: 164px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ov-ink);
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+#cards .ticker.show { opacity: 1; transition: opacity 0.12s; }
+#cards .ticker.hurt { color: var(--ov-down); }
+#cards .ticker.draw { color: #ffd9a8; }
+
+`;
+
+let installed = false;
+
+function installOverlayStyle() {
+  if (installed || typeof document === 'undefined') return;
+  installed = true;
+  const style = document.createElement('style');
+  style.id = 'overlay-style';
+  style.textContent = CSS + CARD_CSS;
+  document.head.append(style);
+}
+
+// src/ui/devToggle.js
+// One switch for everything that is the developer's and not the player's: the controls line, the model and clip
+// lines, the frame meter and screenshot button (ui/hud.js), the feel meters (debug/feelOverlay.js) and the tuning
+// panel (ui/panel.js). A small button at the top centre, or H. The choice is remembered between sessions.
+
+const KEY = 'mapctrl.devTools';
+// Every id the developer's overlays draw under. The fight's own overlay (vitals, foes, the hand, the bars over
+// the bodies, damage numbers) is not here: that is the game.
+const DEV_IDS = ['hud', 'feel', 'panel'];
+
+function createDevToggle() {
+  const style = document.createElement('style');
+  style.textContent =
+    DEV_IDS.map((id) => `body.dev-off #${id}`).join(', ') + ' { display: none !important; }\n' +
+    `#dev-toggle {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 30;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 5px 12px 5px 10px; font: inherit; font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase;
+      color: #e8e4dc; background: rgba(14, 14, 16, 0.62); border: 1px solid rgba(232, 228, 220, 0.34);
+      cursor: pointer; transition: opacity 0.2s, border-color 0.15s;
+    }
+    #dev-toggle::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: #a9c98f; }
+    #dev-toggle:hover { border-color: rgba(232, 228, 220, 0.8); }
+    body.dev-off #dev-toggle { opacity: 0.35; }
+    body.dev-off #dev-toggle:hover { opacity: 1; }
+    body.dev-off #dev-toggle::before { background: none; box-shadow: inset 0 0 0 1px #9a978f; }`;
+  document.head.append(style);
+
+  const button = document.createElement('button');
+  button.id = 'dev-toggle';
+  button.type = 'button';
+  document.body.append(button);
+
+  let on = true;
+  try {
+    on = localStorage.getItem(KEY) !== 'off';
+  } catch {
+    on = true;
+  }
+
+  function apply() {
+    document.body.classList.toggle('dev-off', !on);
+    button.textContent = on ? 'dev tools · H' : 'dev tools off · H';
+    button.title = on ? 'hide the developer overlays (H)' : 'show the developer overlays (H)';
+    try {
+      localStorage.setItem(KEY, on ? 'on' : 'off');
+    } catch {
+      // A page without storage just forgets the choice.
+    }
+  }
+
+  function set(next) {
+    on = Boolean(next);
+    apply();
+    return on;
+  }
+
+  button.addEventListener('click', (event) => {
+    event.stopPropagation();
+    set(!on);
+    button.blur();
+  });
+  apply();
+
+  return {
+    toggle: () => set(!on),
+    set,
+    get on() {
+      return on;
     },
   };
 }
@@ -28954,6 +29482,10 @@ const players = CFG.players.map((entry, index) => {
         radius: def.hitbox.radius,
         arc: def.hitbox.arc,
         shape: def.hitbox.shape,
+        // The move's own blade path and direction for the fallback (config moves.*.smear), measured off its clip.
+        keys: def.smear?.keys,
+        sweep: def.smear?.sweep,
+        height: def.smear?.height,
         // No swing clock for a blade that can be read: its own trail is timed by age (smear.js `lifeMs`). The
         // clock below only drives the fallback arc of a body whose blade cannot be read yet.
         strength: def.hit === 'heavy' ? 1.4 : 1,
@@ -29043,7 +29575,12 @@ const shrineMenu = createShrineMenu({
   },
   onClose: () => suspend(),
 });
+installOverlayStyle();
+// The developer's overlays behind one switch (button at the top centre, or H).
+const devToggle = createDevToggle();
 const cardHud = createCardHud({ battle });
+// The vitals in the top left and the foe count in the top right (ui/topOverlay.js).
+const topOverlay = createTopOverlay();
 // The two pools are not on the HUD: they float over the bodies that own them — the hero's base sigil and its
 // two bars, and every Creep's health — projected from the world each frame (ui/nameplates.js).
 const nameplates = createNameplates();
@@ -29076,6 +29613,10 @@ window.mapctrl.battle = battle;
 window.mapctrl.shrine = shrineMenu;
 window.mapctrl.cardHud = cardHud;
 window.mapctrl.nameplates = nameplates;
+window.mapctrl.topOverlay = topOverlay;
+window.mapctrl.devToggle = devToggle;
+// The shelf's lookups, so a check can arm a deck without walking to the shrine.
+window.mapctrl.cards = { cardById, startDeck };
 // A body moving through the ground smoke (render/smokeStir.js stirWalk); a roll is just a faster walk
 // and parts the smoke harder. The body's motion is read from where it went this frame, not its velocity,
 // because a roll moves the body without one.
@@ -29125,6 +29666,10 @@ window.addEventListener('keydown', (event) => {
     else if (atShrine) openShrine();
   }
   if (event.code === 'Escape' && shrineMenu.visible) closeShrine();
+  // R draws the next card once the wait has passed (game/battle.js drawCard); the deck can be clicked as well.
+  if (event.code === 'KeyR' && !event.metaKey && !event.ctrlKey && !event.altKey && !shrineMenu.visible) battle?.drawCard();
+  // H hides or shows the developer overlays (ui/devToggle.js).
+  if (event.code === 'KeyH' && !event.metaKey && !event.ctrlKey && !event.altKey) devToggle.toggle();
 });
 
 // One frame: whole 60 Hz ticks of simulation (core/fixedStep.js), unless the debug time control is holding
@@ -29382,6 +29927,7 @@ function present(dt, flyDt) {
   // The bars over the bodies, from the camera that has just been placed: the base card's sigil and the two
   // pools over the hero, and a Creep's health over the Creep.
   nameplates.update(cameras.active(), bodyPlates());
+  topOverlay.update(battle, creeps.list);
   cardHud.prompt(atShrine && !shrineMenu.visible ? 'E — the shrine' : null);
 }
 

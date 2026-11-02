@@ -406,6 +406,10 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     slider({ label: 'Smear life (ms)', path: 'vfx.smear.lifeMs', min: 40, max: 480, step: 10, decimals: 0 }),
     // How much arc one swipe may show: the clips are compressed, so a long life alone lays a band across the room.
     slider({ label: 'Smear reach (m)', path: 'vfx.smear.maxLength', min: 0.6, max: 8, step: 0.1, decimals: 1 }),
+    slider({ label: 'Smear lead-in (ms)', path: 'vfx.smear.leadMs', min: 0, max: 300, step: 10, decimals: 0 }),
+    slider({ label: 'Smear follow-on (ms)', path: 'vfx.smear.followMs', min: 0, max: 400, step: 10, decimals: 0 }),
+    segmented({ label: 'Smear blend', path: 'vfx.smear.blend', options: [{ label: 'additive', value: 'additive' }, { label: 'opaque', value: 'opaque' }] }),
+    segmented({ label: 'Fallback arc', path: 'vfx.smear.arcDir', options: [{ label: 'with the cuts', value: 1 }, { label: 'reversed', value: -1 }] }),
     slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
     slider({ label: 'Smear light', path: 'vfx.smear.light.head', min: 0, max: 4, step: 0.1, decimals: 1 }),
     slider({ label: 'Hit light', path: 'vfx.smear.light.hit', min: 0, max: 8, step: 0.1, decimals: 1 }),

@@ -5,8 +5,8 @@
 // towards the body, so a horizontal cut is an arc of cloth and a straight thrust is a band down the middle. The
 // head runs ahead down the path and the tail lags behind it by `trail`, so the smear grows out of the wind-up,
 // covers the whole arc and then empties. Three bands share one outer edge — deep at full width, main across two
-// thirds, core a thin edge along the blade — and four broken chunks near the tail keep it from ending in a clean
-// straight line.
+// thirds, core a thin edge along the blade. No slivers and no stray lines: a broken tail of thin chunks read as
+// lines shooting off the band.
 //
 //   const path = pathFor({ x, z, facing, radius, arc, height });
 //   const { head, tail } = smearProgress(ms since the swing, swingMs, { trail, ease }, pathLength(path));
@@ -55,9 +55,39 @@ export function resamplePath(path, spacing = 0.04) {
 // The path the tip of the blade takes through one cut, built from the move's own reach and arc: an arc about the
 // body at the hitbox's radius, or a short straight run for a thrust. `drop` lowers the path towards its end, which
 // is what tells an overhead from a horizontal without a second effect.
+//
+// A move that knows its own blade can hand `keys` instead: the tip's path as [degrees from facing, height, radius]
+// points measured off its clip (config moves.*.smear.keys), joined smoothly. An overhead then comes down, and a
+// horizontal rises as it crosses, instead of every cut being one flat ring.
+export function pathFromKeys({ x = 0, y = 0, z = 0, facing = 0, keys = [], reach = 1, perSpan = 8 } = {}) {
+  const pts = keys.map((k) => [Number(k[0]) * (Math.PI / 180), Number(k[1]), Number(k[2]) * Math.max(0.2, Number(reach) || 1)]);
+  if (pts.length < 2) return [];
+  const at = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
+    for (let s = 0; s < perSpan; s += 1) {
+      const t = s / perSpan;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      // Catmull-Rom through the keys, in angle, height and radius.
+      const c = (j) => 0.5 * (2 * p1[j] + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3);
+      const a = facing + c(0);
+      const r = Math.max(0.1, c(2));
+      out.push([x + Math.sin(a) * r, y + c(1), z + Math.cos(a) * r]);
+    }
+  }
+  const last = pts[pts.length - 1];
+  out.push([x + Math.sin(facing + last[0]) * last[2], y + last[1], z + Math.cos(facing + last[0]) * last[2]]);
+  return out;
+}
+
 export function pathFor({
   x = 0, z = 0, facing = 0, radius = 2.2, arc = 120, height = 1.1, drop = 0, segments = 0,
-  shape = 'arc', reach = 1,
+  shape = 'arc', reach = 1, dir = 1,
 } = {}) {
   const span = Math.max(0, Number(arc) || 0) * (Math.PI / 180);
   const far = Math.max(0.35, Number(radius) || 1) * Math.max(0.2, Number(reach) || 1);
@@ -75,7 +105,7 @@ export function pathFor({
   const steps = Math.max(8, Math.round(Number(segments) || Math.max(10, (Math.abs(span) * 180) / Math.PI / 1.5)));
   for (let i = 0; i <= steps; i += 1) {
     const k = i / steps;
-    const a = facing - span / 2 + span * k;
+    const a = facing + (dir < 0 ? span / 2 - span * k : -span / 2 + span * k);
     points.push([x + Math.sin(a) * far, height - drop * k, z + Math.cos(a) * far]);
   }
   return points;
@@ -99,11 +129,6 @@ const BANDS = [
   { band: 'deep', f0: 0.3, s1: 1 },
   { band: 'main', f0: 0.2, s1: 0.66 },
   { band: 'core', f0: 0.42, s1: 0.26 },
-];
-const TAIL_CHUNKS = { from: 0.02, to: 0.3, step: 0.075, len: 0.045 };
-const ARCS = [
-  { band: 'deep', f0: 0.12, f1: 0.72, s: 1.3 },
-  { band: 'main', f0: 0.3, f1: 0.62, s: 1.6 },
 ];
 
 export function buildSmear(path, headS, tailS, { width = 0.8, origin = [0, 0, 0], edgeLift = [0.12, 0.27], trail = 0.6 } = {}) {
@@ -175,25 +200,15 @@ export function buildSmear(path, headS, tailS, { width = 0.8, origin = [0, 0, 0]
   const ribbons = [];
   const deep = ribbon('deep', BANDS[0].f0, 1, 0, BANDS[0].s1);
   if (deep) ribbons.push(deep);
-  for (let c = TAIL_CHUNKS.from; c < TAIL_CHUNKS.to; c += TAIL_CHUNKS.step) {
-    const chunk = ribbon('deep', c, c + TAIL_CHUNKS.len, 0, 0.45 + c * 1.6);
-    if (chunk) ribbons.push(chunk);
-  }
   for (const band of BANDS.slice(1)) {
     const part = ribbon(band.band, band.f0, 1, 0, band.s1);
     if (part) ribbons.push(part);
   }
 
-  const arcs = [];
-  for (const arc of ARCS) {
-    const part = samples.filter((q) => q.f >= arc.f0 && q.f <= arc.f1);
-    if (part.length > 1) arcs.push({ band: arc.band, points: part.map((q) => edge(q, arc.s)) });
-  }
-
   const last = samples[samples.length - 1];
   const headAt = at(headS);
   const [hx, hz] = tangent(headAt.i);
-  return { ribbons, arcs, head: [last.x, last.h, last.z], headDir: [hx, 0, hz], sweep, sign };
+  return { ribbons, arcs: [], head: [last.x, last.h, last.z], headDir: [hx, 0, hz], sweep, sign };
 }
 
 // One ribbon as a triangle list: two triangles for every stretch between samples.

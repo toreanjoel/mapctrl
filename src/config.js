@@ -419,7 +419,17 @@ export const CFG = {
       maxMs: 700,
       // The longest arc one swipe may show (metres, measured back from the blade). The clips are compressed,
       // so without it a single cut lays a band clear across the room and reads as a wall, not a stroke.
-      maxLength: 2.6,
+      maxLength: 4.5,
+      // How much of the sweep from before the active frame seeds the trail (ms): the clips cross most of the
+      // swing in the startup, so a trail that only began on the active frame showed the end of the swing.
+      leadMs: 120,
+      // And how long after it the blade is still followed (ms): the strike's own sweep, not the arm coming home.
+      followMs: 110,
+      // 'additive': the bands are light over the scene and over each other; 'opaque' paints them flat.
+      blend: 'additive',
+      // Which way the fallback arc (no blade to read) runs round the body, for a move with no `smear.sweep` of its
+      // own: 1 the way the light cuts go, -1 the other.
+      arcDir: 1,
       opacity: 1,
       edgeLift: 0.12,
       dropIn: 0.27,
@@ -504,6 +514,10 @@ export const CFG = {
         steer: [0.25, 0, 0.5],
         magnet: { range: 3.6, cone: 70, max: 0.8 },
         hitbox: { radius: 2.3, arc: 110 },
+        // The blade tip's path through the strike, measured in the page off the clip (.nullrouter/tools/
+        // smear-page-probe.mjs): [degrees from facing, height, radius]. The smear draws it when the blade itself is
+        // not followed, so a horizontal rises as it crosses left to right.
+        smear: { keys: [[-30, 1.3, 1.75], [25, 1.7, 1.8], [95, 1.85, 1.45], [150, 1.6, 1.0]] },
         hits: [{ at: 0, hitstop: 4, knockback: 0.4, reaction: 'flinch', shake: 0.05, shakeTicks: 5, zoom: 0, flash: 2, vibrate: 0.035, slowmo: [1, 0], poise: 10 }],
         cancel: { combo: 8, roll: 7, attack: 9 },
         anim: { windup: 0.3, follow: 0.6, span: 0.1, hold: 0.35, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 1, blendOut: 7 },
@@ -517,6 +531,8 @@ export const CFG = {
         steer: [0.25, 0, 0.5],
         magnet: { range: 3.8, cone: 70, max: 0.9 },
         hitbox: { radius: 2.6, arc: 200 },
+        // The overhead: from above the head down to the front right, not a flat ring round the body.
+        smear: { keys: [[-40, 2.7, 0.85], [-6, 2.05, 1.75], [22, 0.85, 1.72], [55, 0.85, 1.5]] },
         hits: [{ at: 0, hitstop: 6, knockback: 0.8, reaction: 'flinch', shake: 0.08, shakeTicks: 6, zoom: 0.01, flash: 2, vibrate: 0.05, slowmo: [1, 0], poise: 15 }],
         cancel: { combo: 9, roll: 8, attack: 10 },
         anim: { windup: 0.32, follow: 0.65, span: 0.1, hold: 0.35, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 2, blendOut: 7 },
@@ -531,6 +547,8 @@ export const CFG = {
         steer: [0.2, 0, 0.4],
         magnet: { range: 3.8, cone: 90, max: 0.9 },
         hitbox: { radius: 2.5, arc: 360 },
+        // The low spin turns the other way from the lights, close to the ground.
+        smear: { sweep: -1, height: 0.9 },
         hits: [{ at: 0, hitstop: 10, knockback: 1.6, reaction: 'stagger', shake: 0.14, shakeTicks: 9, zoom: 0.04, flash: 2, vibrate: 0.07, slowmo: [0.5, 4], poise: 40 }],
         cancel: { combo: 33, roll: 13, attack: 16 },
         anim: { windup: 0.4, follow: 0.7, span: 0.14, hold: 0.4, startEase: 'out', stepStartup: 1, stepActive: 1, leadActive: 1, recoveryEase: 'out', stepRecovery: 1, cut: 0.9, blendIn: 2, blendOut: 8 },
@@ -714,6 +732,9 @@ export const CFG = {
   cards: {
     handSize: 3,
     drawSeconds: 30,
+    // 'manual': the wait only says when a card may be drawn, and the player draws it (R, or a click on the deck).
+    // 'timed': the deck draws on its own when the wait runs out.
+    draw: 'manual',
     deckSize: 20,
     seed: 7,
     suits: DEFAULT_SUITS,

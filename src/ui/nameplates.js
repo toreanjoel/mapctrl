@@ -1,4 +1,4 @@
-// The bars over the bodies: the base card's sigil and the two pools, floating above each character's head.
+// The bars over the bodies: a diamond and the pools, floating above each character's head.
 //
 // It is DOM over the 3D, one element per body, projected every frame the way the damage numbers are — so a bar
 // is never drawn through a wall it should be behind, and it turns with nothing: it is a label, not a sprite.
@@ -9,27 +9,24 @@
 
 import * as THREE from 'three';
 
-// The sigil of each suit, as the shrine screen's families: the base card's own family is the body's mark.
-const GLYPHS = { blade: '⚔', ward: '◈', step: '➤', ash: '✦', foe: '✖' };
-
-// A plate's DOM: the sigil, then the two bars. The numbers ride in the element's dataset and its title, so a
-// check can read them without the screen being asked to lay them out.
+// A plate's DOM, in the overlay's look (ui/overlayStyle.js): a small diamond with a dot in it, then the bar —
+// pale for the hero, red for a foe. Armour and the breath are hairlines under the health, so the plate stays one
+// bar wide. The numbers ride in the element's dataset and its title (the top-left vitals print the hero's).
 function buildPlate(kind) {
   const el = document.createElement('div');
   el.className = `plate ${kind}`;
 
-  const icon = document.createElement('b');
-  icon.className = 'icon';
+  const icon = document.createElement('span');
+  icon.className = 'ov-dia';
   const glyph = document.createElement('i');
-  glyph.textContent = '';
   icon.append(glyph);
 
   const pools = document.createElement('span');
   pools.className = 'pools';
   const tracks = {};
-  // Armour over health over the breath: the two the deck pays for, and the one the guard is paid out of. A foe
-  // has no breath bar at all, so the third one is hidden until a body hands one over.
-  for (const pool of ['arm', 'hp', 'stam']) {
+  // Health over armour over the breath. A foe has no breath bar at all, so the third is hidden until a body
+  // hands one over.
+  for (const pool of ['hp', 'arm', 'stam']) {
     const track = document.createElement('em');
     track.className = `bar ${pool}`;
     const fill = document.createElement('b');
@@ -38,13 +35,8 @@ function buildPlate(kind) {
     tracks[pool] = { track, fill };
   }
 
-  // The number beside the bars: health as it stands over its ceiling, and the armour pool when there is one.
-  // The pools are the cards' own sum (cards/stats.js), so this is where a drawn card is read in the world.
-  const num = document.createElement('span');
-  num.className = 'num';
-
-  el.append(icon, pools, num);
-  return { el, glyph, icon, num, ...tracks };
+  el.append(icon, pools);
+  return { el, glyph, icon, ...tracks };
 }
 
 export function createNameplates() {
@@ -69,7 +61,6 @@ export function createNameplates() {
     if (plate.suit !== suit) {
       plate.suit = suit;
       plate.el.dataset.suit = suit;
-      plate.glyph.textContent = GLYPHS[suit] ?? '◆';
     }
     return plate;
   }
@@ -124,8 +115,6 @@ export function createNameplates() {
         plate.stam.track.style.display = maxStamina > 0 ? '' : 'none';
         plate.stam.fill.style.width = `${stamShare}%`;
         plate.stam.track.classList.toggle('broken', body.staminaBroken === true);
-        plate.num.innerHTML =
-          `<b>${health}</b>/${maxHealth}` + (maxArmor > 0 ? `<em>${armor}</em>` : '');
         plate.el.dataset.hp = `${health}/${maxHealth}`;
         plate.el.dataset.armor = `${armor}/${maxArmor}`;
         plate.el.dataset.stamina = `${Math.round(stamina)}/${maxStamina}`;

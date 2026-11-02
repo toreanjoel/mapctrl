@@ -348,20 +348,24 @@
   "vfx": {
     "smear": {
       "enabled": true,
-      "tip": true,
-      "swingMs": 310,
-      "trail": 0.85,
+      "tip": false,
+      "swingMs": 170,
+      "trail": 1.2,
       "ease": "out",
       "width": 0.45,
       "height": 1.05,
       "drop": 0.45,
       "spacing": 0.04,
       "tipStep": 0.02,
-      "tipJump": 4,
+      "tipJump": 0.9,
       "tipFill": 0.12,
-      "lifeMs": 190,
+      "lifeMs": 100,
       "maxMs": 700,
-      "maxLength": 2.6,
+      "maxLength": 7.6,
+      "leadMs": 70,
+      "followMs": 400,
+      "blend": "additive",
+      "arcDir": -1,
       "opacity": 1,
       "edgeLift": 0.12,
       "dropIn": 0.27,
@@ -369,34 +373,34 @@
       "smoke": {
         "enabled": true,
         "every": 0.09,
-        "share": 0.3,
+        "share": 1,
         "size": 0.55,
         "speed": 0.6,
         "inset": 0.3
       },
       "light": {
         "enabled": true,
-        "head": 2.6,
-        "hit": 0.9,
+        "head": 2.2,
+        "hit": 5.1,
         "hitMs": 180,
         "distance": 6,
         "decay": 2
       },
       "colours": {
-        "mode": "blend",
+        "mode": "layer",
         "deepFrom": "blend",
-        "maxChroma": 0.3,
-        "stackBoost": 0.5,
-        "hueShift": 7,
-        "fadeSeconds": 0.21
+        "maxChroma": 0.13,
+        "stackBoost": 0.26,
+        "hueShift": 5,
+        "fadeSeconds": 0.1
       }
     },
     "dust": {
       "enabled": true,
       "color": "#CFC9BC",
-      "opacity": 0.16,
-      "life": 0.19,
-      "size": 0.12,
+      "opacity": 0.49,
+      "life": 0.5,
+      "size": 0.37,
       "height": 0.1,
       "grow": 1.9,
       "rise": 0.5,
@@ -447,6 +451,30 @@
         "hitbox": {
           "radius": 2.3,
           "arc": 110
+        },
+        "smear": {
+          "keys": [
+            [
+              -30,
+              1.3,
+              1.75
+            ],
+            [
+              25,
+              1.7,
+              1.8
+            ],
+            [
+              95,
+              1.85,
+              1.45
+            ],
+            [
+              150,
+              1.6,
+              1
+            ]
+          ]
         },
         "hits": [
           {
@@ -515,6 +543,30 @@
           "radius": 2.6,
           "arc": 200
         },
+        "smear": {
+          "keys": [
+            [
+              -40,
+              2.7,
+              0.85
+            ],
+            [
+              -6,
+              2.05,
+              1.75
+            ],
+            [
+              22,
+              0.85,
+              1.72
+            ],
+            [
+              55,
+              0.85,
+              1.5
+            ]
+          ]
+        },
         "hits": [
           {
             "at": 0,
@@ -581,6 +633,10 @@
         "hitbox": {
           "radius": 2.5,
           "arc": 360
+        },
+        "smear": {
+          "sweep": -1,
+          "height": 0.9
         },
         "hits": [
           {
