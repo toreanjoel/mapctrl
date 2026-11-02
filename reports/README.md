@@ -59,7 +59,7 @@ reports/
     score-8efe453a.svg  raw score data the report quotes
     data/             the night as text: commits with dates, the checks and their results, the goals
                       goal by goal, the score read off the card, the diffstat
-    phase-10.mov      to be recorded by the user; this folder is the material for it
+    phase-10.mov      the night in play, 50 s (82 MB)
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -89,7 +89,7 @@ asked for, every item is done, not just the report:
 | [7](#phase-7) | [phase-7/](./phase-7/) | 3 | scored 2026-10-28 · $5.43, `s07` `hit` |
 | [8](#phase-8) | [phase-8/](./phase-8/) | 3 | scored 2026-10-29 · $26.87, `s08` `overrun` |
 | [9](#phase-9) | [phase-9/](./phase-9/) | pending | closed for report 2026-10-30 · $1.13, `s09` `overrun` |
-| [10](#phase-10) | [phase-10/](./phase-10/) | — | closed for report 2026-11-02 · $13.11, `s10` `overrun` · video to come |
+| [10](#phase-10) | [phase-10/](./phase-10/) | — | closed for report 2026-11-02 · $13.11, `s10` `overrun` · video 50 s |
 
 ---
 
@@ -97,7 +97,7 @@ asked for, every item is done, not just the report:
 ## Phase 10
 
 **Twenty goals in one night**
-Closed for report 2026-11-02 · [report](./phase-10/) · video to be recorded · ledger
+Closed for report 2026-11-02 · [report](./phase-10/) · video 50 s · ledger
 [`s10`](../sessions/data/s10.json) · [back to top](#phase-index)
 
 Spec `spec-8efe45` put twenty goals in a row and asked for them in one night, one session per goal, each in a

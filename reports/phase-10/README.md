@@ -6,11 +6,11 @@
 | --- | --- |
 | Project | mapctrl (`nullhaven`) |
 | Phase | 10 — the goal list of spec-8efe45 run goal by goal in one session: clip slots, boot from a file, the guard, the turn, the swing's frame, the deflect, breath, the body's reactions, the cards as data, the enemy line, grass and wind, placement, the VFX pass, the cut, the overlay |
-| Commit | `bbd84d4` (last committed), with the card-and-overlay pass after it, in the tree and uncommitted |
+| Commit | `bbd84d4` (last of the goals), then the card-and-overlay pass in `42410aa`, then this report and the video in `233a57a` |
 | Branch | `main` |
 | Scored | $13.11 · 168.0M tokens · 2,129 turns · 13 goals delivered at $1.01 each. [Source](./score-8efe453a.svg) |
 | Ledger | [`s10`](../../sessions/data/s10.json) — `overrun`, closed |
-| Video | `phase-10.mov` — yours to record; this folder is the material for it |
+| Video | [`phase-10.mov`](./phase-10.mov) — 50 s, 82 MB, recorded by the user from this folder |
 | Checks | `build` 159 modules · `vfx-check` ok · `cards-check` ok · `stamina-check` ok · `hero-death-check` ok · `deflect-check` ok · `clipslot-check` 16/16 · `turn-check` 8/8 · `enemy-deck-check` ok · `grass-check` ok · `creep-swing-tick` ok · `panel-check` 297/297 · `boot-config-check` 32/32 · `overlay-check` ok · `name-collide` clean |
 | Snapshot | `score-8efe453a.svg`, `data/` — commits, checks, goals and the score as text |
 
@@ -213,8 +213,8 @@ turn's curve — where phase 9 had six.
 - [x] One session for the whole night, in the ledger (`s10`).
 - [x] The Signal card note left in `tasks.md`, untouched, as the spec's scope asks.
 - [x] The score copied into this folder, with its numbers as text in `data/score.txt`.
-- [ ] `phase-10.mov` — to be recorded by the user; this folder is the material.
-- [ ] The card-and-overlay pass is committed as its own snapshot.
+- [x] `phase-10.mov` — recorded by the user, 50 s, 82 MB, in this folder.
+- [x] The card-and-overlay pass committed as its own snapshot (`42410aa`).
 
 ## Commits
 
