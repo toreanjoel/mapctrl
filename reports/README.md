@@ -52,6 +52,14 @@ reports/
                       the robed shrine, the pool, the deck clock, the stats line, the card screens)
     score-5988fead.svg  raw score data the report quotes
     phase-9.mov       the shrine, the deck and the card screens (68 MB)
+  phase-10/
+    README.md         the phase report (twenty goals in one night: clip slots, the config, the guard,
+                      the turn, the swing's frame, the deflect, breath, the body, the cards as data,
+                      the enemy line, grass and wind, placement, the VFX pass, the cut, the overlay)
+    score-8efe453a.svg  raw score data the report quotes
+    data/             the night as text: commits with dates, the checks and their results, the goals
+                      goal by goal, the score read off the card, the diffstat
+    phase-10.mov      to be recorded by the user; this folder is the material for it
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -81,6 +89,64 @@ asked for, every item is done, not just the report:
 | [7](#phase-7) | [phase-7/](./phase-7/) | 3 | scored 2026-10-28 · $5.43, `s07` `hit` |
 | [8](#phase-8) | [phase-8/](./phase-8/) | 3 | scored 2026-10-29 · $26.87, `s08` `overrun` |
 | [9](#phase-9) | [phase-9/](./phase-9/) | pending | closed for report 2026-10-30 · $1.13, `s09` `overrun` |
+| [10](#phase-10) | [phase-10/](./phase-10/) | — | closed for report 2026-11-02 · $13.11, `s10` `overrun` · video to come |
+
+---
+
+<a id="phase-10"></a>
+## Phase 10
+
+**Twenty goals in one night**
+Closed for report 2026-11-02 · [report](./phase-10/) · video to be recorded · ledger
+[`s10`](../sessions/data/s10.json) · [back to top](#phase-index)
+
+Spec `spec-8efe45` put twenty goals in a row and asked for them in one night, one session per goal, each in a
+fresh terminal. Thirteen landed, two are partial, one waits on clips only the asset session can bring and one
+was deferred by the user. The night rebuilt the cards from the author's sheet — one body and one stat line,
+twenty cards, every one of them +5 points and −2 of deducts, a colour per card blended in OKLab into one build
+colour that the aura, the cut, the smoke and the hit light all read — and then rebuilt what the fight shows:
+a guard that runs on breath and breaks, a blow that plays on the body, a creep's swing that lands on the frame
+its own clip puts the hand through, and a grass field that answers a body until it has sunk away.
+
+```mermaid
+flowchart LR
+  subgraph got[Landed]
+    g1["1-2 clip slots<br/>named config"]
+    g2["3-6 guard pose, turns<br/>swing frame, deflect"]
+    g3["7-8 breath<br/>the body reacts"]
+    g4["9-12 cards, enemy lines<br/>grass, wind, placement"]
+    g5["15 VFX pass, the smear"]
+    g6["overlay (uncommitted)"]
+  end
+  subgraph left[Left]
+    l1["13 sit at the shrine<br/>needs clips"]
+    l2["14 better run<br/>deferred"]
+    l3["16 particles · 17 distance<br/>19 loader · 20 signal cards"]
+  end
+  got --> left
+```
+
+### Phase 10 state
+
+- **Score** — $13.11, 168.0M tokens, 2,129 turns, $0.0062 a turn and $1.01 a delivered goal.
+  [Source](./phase-10/score-8efe453a.svg). Ledger `s10` closed, verdict `overrun`, 13 delivered and 6 carried.
+  Opus is 75 % of the spend; cache reads are 43 % and output 32 %.
+- **Cards** — no bases and no classes; one 100 hp body, twenty cards of +5/−2 in percent of the holder's own
+  line, no stat under 25 %, DR capped at 60 %; element 3 / effect 2 / stat 1 blended in OKLab with the chroma
+  restored; slots by tier (creep 0, card creep 2, elite 3, boss 4–6).
+- **Fight** — breath 100 spent by block 14, deflect 2, blow 16, cut 7, finisher 12, roll 12, refilled 14/s
+  after 2 s; the guard breaks at zero and locks the blade 20 ticks; a deflect window of 12 ticks from the key;
+  the creep's blow on its clip's contact frame (left hand, frame 39 of 75).
+- **Look** — the old slash, its ribbon and two shaders are deleted; the cut is three additive bands off the
+  blade tip's last 190 ms; one aura per body (a ground ring by default); the overlay follows the reference
+  sheet — diamonds, thin lines, green gains and red deducts, a trading-card frame for hand, deck and the
+  opened card, and one switch for the dev tools.
+- **Checks** — `build` 159 modules, `panel-check` 297/297, `boot-config-check` 32/32, `clipslot-check` 16/16,
+  `turn-check` 8/8, and `cards`, `vfx`, `stamina`, `hero-death`, `deflect`, `creep-swing-tick`,
+  `enemy-deck`, `grass` and `overlay` all green.
+- **Open** — the card-and-overlay pass is uncommitted; `deck-check` already failed before the night's last
+  commits; the real knockdown, get-up, sit and run clips are the asset session's; particles, distance, loader
+  and the signal cards are untouched.
 
 ---
 

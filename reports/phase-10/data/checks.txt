@@ -1,0 +1,30 @@
+Phase 10 — checks, run at close from the repo root on 2026-11-02.
+Every line below is copied from the tool's own last line.
+
+node build.mjs                                index.html — 159 modules, 1306.3 kB
+node .nullrouter/tools/vfx-check.mjs          all passed
+node .nullrouter/tools/cards-check.mjs        all good
+node .nullrouter/tools/stamina-check.mjs      passed · stamina-check
+node .nullrouter/tools/hero-death-check.mjs   passed · hero-death-check
+node .nullrouter/tools/deflect-check.mjs      all passed
+node .nullrouter/tools/clipslot-check.mjs     clipslot-check · 16/16 passed
+node .nullrouter/tools/turn-check.mjs         8/8 passed
+node .nullrouter/tools/enemy-deck-check.mjs   all passed
+node .nullrouter/tools/grass-check.mjs        passed
+node .nullrouter/tools/creep-swing-tick.mjs   all passed
+node .nullrouter/tools/name-collide.mjs       no collisions
+node .nullrouter/tools/panel-check.mjs        PASS every slider points at a live value · 297 paths · 297/297 passed
+node .nullrouter/tools/boot-config-check.mjs  32/32 passed
+node .nullrouter/tools/overlay-check.mjs      all passed
+
+NOT run at close (browser-only, and left to the user):
+  deck-check.mjs        failed before this night's last commits (the shrine pick never armed a deck)
+  panel-nav-check.mjs   23/23 when last run, before the card HUD was rebuilt
+  hub-smoke.mjs         ok when last run
+  creep-check.mjs       browser walk-in probe
+
+Written by hand for this night, in .nullrouter/tools/ unless marked:
+  clipslot-check, boot-config-check, turn-check (feet table), creep-swing-frame,
+  creep-swing-tick, deflect-check, stamina-check, hero-death-check, guard-pose,
+  guard-hand, enemy-deck-check, smear-tip-probe, panel-nav-check, overlay-check,
+  cards-to-settings, enemies-to-settings.

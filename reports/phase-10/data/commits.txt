@@ -1,0 +1,31 @@
+bbd84d4  2026-11-02 01:27  Cards: put any card back at any time; the cut is one blend; the roll shakes the room's smoke
+4c0aeed  2026-11-02 01:19  The smear is timed by the age of the blade's own reads: a swipe on every tick of the cut, filled in across a fast strike, and not a stroke across the body when the guard is let go
+e05c270  2026-11-02 01:06  One slash: the smear follows the blade tip; the fall topples and the knockdown/get-up slots are in
+71e2d30  2026-11-02 00:55  Slash VFX: three-band blade smear and a card ramp that colours it
+f0a3950  2026-11-02 00:44  Build indicator: one additive ring on the ground, no shapes worn by default
+6e4377f  2026-11-02 00:34  vfx pass: neutral shapes tinted by the build's colour, one aura per body
+e22471f  2026-11-02 00:10  Cards: one body, the twenty-card pool, the build's colour, slots and tiers
+78cb285  2026-11-01 23:47  Placement moves live, and a panel drag survives a refresh from a named config
+126d8e9  2026-11-01 23:29  Goal 12: shrine and dummy positions set by hand (panel placement groups, hub rebuild on the spot signature, live dummy moves)
+47ff386  2026-11-01 23:13  Cards: a speed mod no longer NaNs the body; a guard break refuses the roll
+aad3b7c  2026-11-01 23:05  hero: an empty pool costs the guard, not the limbs — rolling and swinging stay free of breath
+bd9da92  2026-11-01 23:00  Stamina: the wait comes down to 2 s and the refill slows, and the roll is paid for out of the pool
+6389f9e  2026-11-01 22:52  A cut spends the breath too, and a frame that goes black names its cause
+0a3f0d3  2026-11-01 22:40  The guard can run out: refill waits longer than a swing, blocks cost a fifth, Creep swings every 3.1 s
+5741a8a  2026-11-01 22:35  stamina: the deflect window counts from the key, so a guard recovering from a break cannot turn a blow nobody pressed for
+116e2b5  2026-11-01 22:33  goal 6 recheck: deflect holds on scaled enemy lines, costs less breath than a block
+b692575  2026-11-01 22:16  goal 11: grass and wind on the Creep — its press follows the body down until it has sunk away, and each swing throws a wind-up gust and a blow on the clip's own frames
+0fbacf3  2026-11-01 22:09  Panel: chapters, nav chips and a find box, so a group is two clicks away
+4e711f6  2026-11-01 21:52  goal 10: enemy line — types, levels, and the cards each foe draws
+4856921  2026-11-01 21:42  Card authoring: the card set is settings data — bases, pool, suits and the deck a run starts with are read from CFG.cards, checked before play, and shown in the panel
+f6d851d  2026-11-01 21:28  The hero shows a blow: a react clip over the whole body, a stagger on a heavy hit, and going down and getting up; a landed blow takes a third of the breath
+ee8bb16  2026-11-01 21:11  Stamina: the guard's breath, spent by blocks and deflects, the guard breaking on empty
+5b1439a  2026-11-01 20:59  Revert the config rename: keep mapctrl-settings.json, its name as the user had it
+843093d  2026-11-01 20:58  config files: mapctrl-settings.json -> settings.json, drop theme-cinematic
+1f83edf  2026-11-01 18:17  Perfect deflect: a guard raised with the blow coming turns it and throws the Creep out of its swing
+304357e  2026-11-01 18:08  Creep swing lands on the swinging hand's pass (frame 39, left), and a blocked blow costs the pools nothing
+1e7409d  2026-11-01 18:00  feat: the Creep's swing lands on its clip's contact frame, through the resolver
+041551a  2026-11-01 17:52  Run and sprint turn gradually: the feet ease toward the keys instead of snapping 45°
+9f69268  2026-11-01 17:47  feat: the guard's hand comes down to the chest, and a let-go button lets go
+4a7f8c6  2026-11-01 17:30  feat: boot from a named config file, and say when it cannot
+d05e207  2026-11-01 17:23  feat: load the hero's clips by role, as clip slots

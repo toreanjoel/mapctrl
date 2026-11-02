@@ -1,0 +1,59 @@
+{
+  "id": "s10",
+  "goal": "phase 10: spec-8efe45 run goal by goal in one night — clip slots, named config, the guard, the turn, the swing's frame, the deflect, breath, the body's reactions, the cards as data with a colour per card, the enemy line, grass and wind, placement, the VFX pass, the cut off the blade tip, and the card-and-overlay pass",
+  "harness": "nullrouter",
+  "model": "claude-opus-5-5 + ollama/deepseek-v4.1-flash",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "goal list only",
+    "one goal per session",
+    "no push"
+  ],
+  "stop": [
+    "cap reached",
+    "decision needs the user",
+    "browser-only check"
+  ],
+  "state": "closed",
+  "started": "2026-11-02",
+  "closed": "2026-11-02",
+  "entries": [
+    {
+      "t": "2026-11-02T00:26:05.360Z",
+      "cost": 13.11,
+      "turns": 2129,
+      "model": "claude-opus-5-5 + ollama/deepseek-v4.1-flash",
+      "note": "nullrouter score 8EFE453A, list prices"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "1 clip slots",
+      "2 named config",
+      "3 guard pose",
+      "4 gradual turns",
+      "5 swing on its frame",
+      "6 deflect staggers",
+      "7 stamina",
+      "8 stagger and death",
+      "9 card authoring",
+      "10 enemy decks",
+      "11 grass and wind",
+      "12 shrine and dummies",
+      "15 VFX pass and the smear"
+    ],
+    "left": [
+      "13 sit and get up (needs clips)",
+      "14 better run (deferred by the user)",
+      "16 pixel particles",
+      "17 distance layers",
+      "19 loader under menus",
+      "20 signal cards and deck layout (partial)"
+    ],
+    "flag": "the card-and-overlay pass is in the tree uncommitted; deck-check already failed before the last commits",
+    "spent": 13.11,
+    "turns": 2129
+  }
+}

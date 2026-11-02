@@ -1,0 +1,32 @@
+Phase 10 — score, read off score-8efe453a.svg in this folder.
+Card reads: NULLROUTER SCORE · MAPCTRL · BUILD · 2026-11-01 · N° 8EFE453A · COST REPORT · 2129 TURNS
+
+TOTAL SPEND                                     $13.11
+Tokens                                          168.0M
+Turns                                            2129
+Read per written                                 144:1
+$ per M output                                   $11.32
+$ per 100 lines                                  $0.05
+
+Where the money went
+  cache reads          $5.65    43%
+  output               $4.14    32%
+  new context          $2.38    18%
+  uncached input       $0.62     5%
+  model switches       $0.31     2%
+
+Which models
+  claude-opus-5-5                     $9.84    75%
+  ollama/deepseek-v4.1-flash          $3.26    25%
+
+Derived
+  cost per turn          $0.00616   (2.42x the phase-1 baseline of $0.00254)
+  cost per goal          $0.94      (13 shipped of 20, plus 2 partial)
+  cost per 1k lines       $0.48      (12,140 lines added, committed)
+
+Against phase 9 (s09)
+  spend                  $1.13   ->  $13.11     11.6x
+  turns                    672   ->   2,129      3.2x
+  tokens                 44.3M   ->   168.0M     3.8x
+  per delivered item   $0.087   ->   $1.01      11.6x
+  per turn             $0.0017   ->  $0.0062     3.6x
