@@ -1,7 +1,6 @@
 # Phase 9 — The shrine and the deck
 
-[Phase index](../README.md#phase-9) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed
-for report, 2026-10-30
+[Phase index](../README.md#phase-9) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed for report, 2026-10-30
 
 | | |
 | --- | --- |

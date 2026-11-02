@@ -1,6 +1,6 @@
 {
   "id": "s10",
-  "goal": "phase 10: spec-8efe45 run goal by goal in one night — clip slots, named config, the guard, the turn, the swing's frame, the deflect, breath, the body's reactions, the cards as data with a colour per card, the enemy line, grass and wind, placement, the VFX pass, the cut off the blade tip, and the card-and-overlay pass",
+  "goal": "phase 10: spec-8efe45 run goal by goal in one night \u2014 clip slots, named config, the guard, the turn, the swing's frame, the deflect, breath, the body's reactions, the cards as data with a colour per card, the enemy line, grass and wind, placement, the VFX pass, the cut off the blade tip, and the card-and-overlay pass",
   "harness": "nullrouter",
   "model": "claude-opus-5-5 + ollama/deepseek-v4.1-flash",
   "cap": 1,
@@ -52,7 +52,7 @@
       "19 loader under menus",
       "20 signal cards and deck layout (partial)"
     ],
-    "flag": "the card-and-overlay pass is in the tree uncommitted; deck-check already failed before the last commits",
+    "flag": "the card-and-overlay pass is committed in 42410aa; deck-check already failed before the last commits",
     "spent": 13.11,
     "turns": 2129
   }

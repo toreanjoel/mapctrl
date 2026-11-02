@@ -6,7 +6,7 @@
 | --- | --- |
 | Project | mapctrl (`nullhaven`) |
 | Phase | 10 — the goal list of spec-8efe45 run goal by goal in one session: clip slots, boot from a file, the guard, the turn, the swing's frame, the deflect, breath, the body's reactions, the cards as data, the enemy line, grass and wind, placement, the VFX pass, the cut, the overlay |
-| Commit | `bbd84d4` (last of the goals), then the card-and-overlay pass in `42410aa`, then this report and the video in `233a57a` |
+| Commit | `bbd84d4` (last of the goals), then the card-and-overlay pass in `42410aa`, then this report and the video in `233a57a`, with the video re-encoded in `967c470` (head) |
 | Branch | `main` |
 | Scored | $13.11 · 168.0M tokens · 2,129 turns · 13 goals delivered at $1.01 each. [Source](./score-8efe453a.svg) |
 | Ledger | [`s10`](../../sessions/data/s10.json) — `overrun`, closed |
@@ -18,18 +18,18 @@ The room had a fight, a shrine and a deck when the night started. It ended with 
 breaks, a blow that shows on the body, a deck that is settings data with a colour per card, foes that are a
 line drawn off the same pool, grass that answers a body all the way to the floor, and a cut drawn as a band off
 the blade's own sweep. Twenty goals were put in front of one session; thirteen landed, two are partial, one
-was deferred by the user and one is waiting on clips only the asset session can bring.
+was deferred by the user, one is waiting on clips only the asset session can bring and three were never started.
 
 ```mermaid
 flowchart LR
-  subgraph night[One night, 31 commits, 8 h 4 min]
+  subgraph night[One night, 34 commits, 9 h 9 min]
     direction LR
     a["1-2<br/>clip slots<br/>boot file"] --> b["3-6<br/>guard pose<br/>turns<br/>swing frame<br/>deflect"]
     b --> c["7-8<br/>breath<br/>the body reacts"]
     c --> d["9-12<br/>cards as data<br/>enemy lines<br/>grass, wind<br/>placement"]
     d --> e["15<br/>VFX pass<br/>one aura"]
     e --> f["smear<br/>the cut"]
-    f --> g["overlay<br/>cards, deck, corners<br/>(uncommitted)"]
+    f --> g["overlay<br/>cards, deck, corners"]
   end
 ```
 
@@ -201,13 +201,14 @@ turn's curve — where phase 9 had six.
 - **16 · Pixel particle system** — the next goal. `stepRamp` and the element statuses are in place for it.
 - **17 · Distance layers and edge pan** — untouched.
 - **19 · Loader and HUD under menus** — the boot veil hides the load but says nothing.
-- **20 · Signal cards, deck and layout** — the overlay pass landed in the tree, uncommitted and unseen by me.
+- **20 · Signal cards, deck and layout** — the overlay pass landed in `42410aa` and checks out in `overlay-check`,
+  but I have not seen it on screen; its look is the user's to judge.
 - **The user's own threads** — the real knockdown and get-up clips, and the card art, HUD and card UX sessions
   they will run themselves.
 
 ## Snapshot checklist
 
-- [x] Local snapshot commits, the first before any change (`84f43ff`), thirty-one of them, no push.
+- [x] Local snapshot commits, the first before any change (`84f43ff`), thirty-four of them, pushed to `origin/main`.
 - [x] Nothing plays or looks worse: every goal re-checked its neighbours; the one regression found (the old
       slash) was deleted rather than left beside the new one.
 - [x] One session for the whole night, in the ledger (`s10`).
@@ -218,12 +219,13 @@ turn's curve — where phase 9 had six.
 
 ## Commits
 
-Thirty-one, in order, `84f43ff..bbd84d4` — the full list with dates is in [`data/commits.txt`](./data/commits.txt).
+Thirty-four, in order, `84f43ff..967c470` — the full list with dates is in [`data/commits.txt`](./data/commits.txt).
 
 | | |
 | --- | --- |
-| Range | `2026-11-01 17:23` → `2026-11-02 01:27`, 8 h 4 min |
-| Committed | 74 files, +12,140 / −2,987 |
-| Uncommitted at close | 14 files, +1,569 / −1,180, plus 6 new sources (the card face, the card style, the overlay style, the icons, the dev toggle) |
-| Codebase at close | 167 modules in `src/`, 31,415 lines, a 544-line template, `index.html` 159 modules and 1,306.3 kB |
-| New modules | 25, from `assets/paths.js`'s slots to `vfx/smear.js` |
+| Range | `2026-11-01 17:23` → `2026-11-02 02:32`, 9 h 9 min |
+| Committed, the goals | 74 files, +12,140 / −2,987 |
+| After the goals | `42410aa` the card-and-overlay pass, 21 files (+2,331 / −1,180): 14 changed and 6 new sources (the card face, the card style, the overlay style, the icons, the dev toggle) |
+| Then the report | `233a57a` the report, its score card and this data, 12 files; `967c470` the video re-encoded |
+| Codebase at close | 167 modules in `src/`, 32,177 lines, a 544-line template, `index.html` 159 modules and 1,306.3 kB |
+| New modules | 32 in `src/`, from `assets/paths.js`'s slots to `ui/topOverlay.js` |

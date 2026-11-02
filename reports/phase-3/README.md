@@ -1,6 +1,6 @@
 # Phase 3 — Models
 
-[Phase index](../README.md#phase-3) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: open
+[Phase index](../README.md#phase-3) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: 3b scored 2026-10-23; 3a open
 
 | | |
 | --- | --- |

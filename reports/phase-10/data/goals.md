@@ -20,9 +20,9 @@ Goal                                  State     Commit    Note
                                                         then the smear replaced the old slash (71e2d30 …)
 16 Pixel particle system              open      —         not started; stepRamp waits for it
 17 Distance layers and edge pan       open      —         not started
-18 Health bars without the box        part      —         in the uncommitted overlay pass (was: boxes and outlines)
+18 Health bars without the box        part      42410aa   bar without a box; the outline came off too (tasks.md line 16 ticked)
 19 Loader and HUD under menus         open      —         boot has a veil, no loader text
-20 Signal cards, deck and layout      part      uncommitted  cards, deck and corners restyled; not committed
+20 Signal cards, deck and layout      part      42410aa   cards, deck and corners restyled; not seen on screen
 
 Ticked in .nullrouter/tasks.md this night: 9 of 21.
 Left open on purpose: 12, including the Signal card note the spec keeps out of scope.

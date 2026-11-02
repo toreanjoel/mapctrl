@@ -1,7 +1,6 @@
 # Phase 7 — One Creep in the hub
 
-[Phase index](../README.md#phase-7) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed
-for report, 2026-10-28
+[Phase index](../README.md#phase-7) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed for report, 2026-10-28
 
 | | |
 | --- | --- |

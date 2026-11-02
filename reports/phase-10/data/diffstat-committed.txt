@@ -1,2 +1,10 @@
- 74 files changed, 12140 insertions(+), 2987 deletions(-)
- 14 files changed, 1569 insertions(+), 1180 deletions(-)
+Phase 10 — diffstat, measured from the commits on 2026-11-02.
+
+ 84f43ff..bbd84d4   the twenty goals              74 files  +12,140 / -2,987
+ bbd84d4..42410aa   the card-and-overlay pass     21 files   +2,331 / -1,180
+ 42410aa..233a57a   the report, score and data    12 files     +481 /     -2
+ 233a57a..967c470   the video re-encoded            2 files       +7 /     -7
+ 84f43ff..967c470   the night altogether           93 files  +19,110 / -8,327
+
+A file touched by both the goals and the overlay pass counts once in the total,
+which is why the rows do not add up to 93.

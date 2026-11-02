@@ -8,9 +8,9 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 9 — The shrine and the deck](./reports/phase-9/) · [video](./reports/phase-9/phase-9.mov) |
+| Latest phase | [Phase 10 — Twenty goals in one night](./reports/phase-10/) · [video](./reports/phase-10/phase-10.mov) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 9 (the shrine and the deck: the camera's lip clamp, turning by degrees, ground force on impacts, the 12.85 m robed shrine on the east lawn, four base cards and thirty pool cards, the deck and its 30 s clock, the stats line the body is built from, nameplates, the hand and deck as cards) closed for report on 2026-10-30 — scored $1.13 over 672 turns, 13 delivered at $0.087, ledger `s09` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 has one Creep. |
+| Status | Phase 10 (spec-8efe45's twenty goals in one night: clip slots, boot from a named config, the guard's pose, the gradual turn, the Creep's swing on its own frame, the deflect, breath, the body's reactions, the cards as data, the enemy line, grass and wind on a dying body, shrine and dummy placement, the VFX pass and the cut, and the overlay) closed for report on 2026-11-02 — scored $13.11 over 2,129 turns, 13 goals delivered at $1.01 each, ledger `s10` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 has one Creep. |
 
 ## Milestones
 
@@ -160,6 +160,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | 7 | One Creep: the Tripo stone golem, auto-rigged in Mixamo with five clips, fought in the hub — aggro, leash, heavy-only flinch, death and respawn; enemies part the grass and shove the smoke | [report](./reports/phase-7/) · [video](./reports/phase-7/phase-7.mov) | [commits](./reports/README.md#phase-7) |
 | 8 | The feel pass: fixed 60 Hz tick, per-body hitstop, moves as data, a three-cut combo that blends, roll through enemies, string on a held attack, a one-arm guard, tuning lab and verify suite | [report](./reports/phase-8/) · [video](./reports/phase-8/phase-8.mov) | [commits](./reports/README.md#phase-8) |
 | 9 | The shrine and the deck: the camera's lip clamp, turning by degrees, ground force per impact, the 12.85 m robed shrine, four base cards and thirty pool cards, the deck and its 30 s clock, the stats line that is the body, nameplates, the hand and deck as cards | [report](./reports/phase-9/) · [video](./reports/phase-9/phase-9.mov) | [commits](./reports/README.md#phase-9) |
+| 10 | Twenty goals in one night (spec-8efe45): clip slots and boot from a file, the guard's pose, the gradual run turn, the Creep's blow on its clip's contact frame, the perfect deflect, breath as a pool, the body's flinch, stagger and fall, the cards rebuilt as twenty +5/−2 cards with a blend of colour, enemy lines and decks, grass and wind to a dying body, shrine and dummy placement, the VFX pass and the three-band cut, and the overlay after the reference sheet | [report](./reports/phase-10/) · [video](./reports/phase-10/phase-10.mov) | [commits](./reports/README.md#phase-10) |
 
 ## Notes
 
@@ -169,6 +170,11 @@ the index: one entry per phase, with its commits and the state the phase closed 
   is copied into that phase's folder under `reports/`.
 - Closing a phase means the score, the report, the session ledger in `sessions/` and these docs
   together; the checklist is in [`reports/README.md`](./reports/README.md#layout).
+- Phase 10 is scored: $13.11 over 2,129 turns, 168.0M tokens, 13 goals delivered at $1.01 each, ledger
+  `s10` `overrun` ([score](./reports/phase-10/score-8efe453a.svg)). It ran the twenty goals of `spec-8efe45`
+  goal by goal in one session: thirteen landed, two are partial, one waits on clips only the asset session
+  can bring and one was deferred. It is the most expensive delivered item in the series, 11.6× phase 9 —
+  the night rebuilt whole systems (cards, breath, the react clips, the overlay) rather than adding to them.
 - Phase 9 is scored: $1.13 over 672 turns, 44.3M tokens, 13 delivered at $0.087 each, ledger `s09`
   `overrun` ([score](./reports/phase-9/score-5988fead.svg)). It is the cheapest delivered item in the series
   by an order of magnitude: the work was cards and DOM rather than simulation, and it ran entirely on
@@ -194,8 +200,8 @@ the index: one entry per phase, with its commits and the state the phase closed 
 - Models: phases 3 and 4 ran on `claude-opus-5-5` for its asset work. Phase 5 was the first try at
   moving technical execution to `deepseek-v4.1-flash`; it took 29% of the spend, and opus still
   carried 71%, part of that the user's own Opus pass on the look and effects.
-- `origin/main` now carries this history, phase 8 included (`feel-pass` fast-forwarded into `main`), and
-  phase 9 is being landed on `main` directly.
+- `origin/main` now carries this history through phase 10, phases 8 to 10 included (`feel-pass` fast-forwarded
+  into `main`), and everything is pushed as far as `967c470`.
   It was earlier fast-forwarded from `eef7a9a` to `f114475` (phase 7), so the
   original Phaser scaffold `7fa25f7` is no longer on the branch. `backup/phase3-coauthored` keeps the older
   local line.

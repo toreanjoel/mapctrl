@@ -1,7 +1,6 @@
 # Phase 8 — The feel pass
 
-[Phase index](../README.md#phase-8) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed
-for report, 2026-10-29
+[Phase index](../README.md#phase-8) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed for report, 2026-10-29
 
 | | |
 | --- | --- |

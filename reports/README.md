@@ -80,16 +80,16 @@ asked for, every item is done, not just the report:
 
 | Phase | Report | Commits | Closed |
 | --- | --- | --- | --- |
-| [1](#phase-1) | [phase-1/](./phase-1/) | 4 | 2026-10-21 |
-| [2](#phase-2) | [phase-2/](./phase-2/) | 7 | 2026-10-21 |
-| [3](#phase-3) | [phase-3/](./phase-3/) | 4 | 3b scored 2026-10-23; 3a open |
+| [1](#phase-1) | [phase-1/](./phase-1/) | 5 | 2026-10-21 |
+| [2](#phase-2) | [phase-2/](./phase-2/) | 8 | 2026-10-21 |
+| [3](#phase-3) | [phase-3/](./phase-3/) | 3 | 3b scored 2026-10-23; 3a open |
 | [4](#phase-4) | [phase-4/](./phase-4/) | 4 | scored 2026-10-24 |
-| [5](#phase-5) | [phase-5/](./phase-5/) | 4 | scored 2026-10-24 |
-| [6](#phase-6) | [phase-6/](./phase-6/) | 3 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
+| [5](#phase-5) | [phase-5/](./phase-5/) | 3 | scored 2026-10-24 |
+| [6](#phase-6) | [phase-6/](./phase-6/) | 2 | report only, 2026-10-27 · `s06` unmeasured (Claude Code + Opus) |
 | [7](#phase-7) | [phase-7/](./phase-7/) | 3 | scored 2026-10-28 · $5.43, `s07` `hit` |
 | [8](#phase-8) | [phase-8/](./phase-8/) | 3 | scored 2026-10-29 · $26.87, `s08` `overrun` |
-| [9](#phase-9) | [phase-9/](./phase-9/) | pending | closed for report 2026-10-30 · $1.13, `s09` `overrun` |
-| [10](#phase-10) | [phase-10/](./phase-10/) | — | closed for report 2026-11-02 · $13.11, `s10` `overrun` · video 50 s |
+| [9](#phase-9) | [phase-9/](./phase-9/) | 3 | closed for report 2026-10-30 · $1.13, `s09` `overrun` |
+| [10](#phase-10) | [phase-10/](./phase-10/) | 34 | closed for report 2026-11-02 · $13.11, `s10` `overrun` · video 50 s |
 
 ---
 
@@ -101,8 +101,8 @@ Closed for report 2026-11-02 · [report](./phase-10/) · video 50 s · ledger
 [`s10`](../sessions/data/s10.json) · [back to top](#phase-index)
 
 Spec `spec-8efe45` put twenty goals in a row and asked for them in one night, one session per goal, each in a
-fresh terminal. Thirteen landed, two are partial, one waits on clips only the asset session can bring and one
-was deferred by the user. The night rebuilt the cards from the author's sheet — one body and one stat line,
+fresh terminal. Thirteen landed, two are partial, one waits on clips only the asset session can bring, one
+was deferred by the user and three were never started. The night rebuilt the cards from the author's sheet — one body and one stat line,
 twenty cards, every one of them +5 points and −2 of deducts, a colour per card blended in OKLab into one build
 colour that the aura, the cut, the smoke and the hit light all read — and then rebuilt what the fight shows:
 a guard that runs on breath and breaks, a blow that plays on the body, a creep's swing that lands on the frame
@@ -116,7 +116,7 @@ flowchart LR
     g3["7-8 breath<br/>the body reacts"]
     g4["9-12 cards, enemy lines<br/>grass, wind, placement"]
     g5["15 VFX pass, the smear"]
-    g6["overlay (uncommitted)"]
+    g6["overlay: cards, deck<br/>corners, dev tools"]
   end
   subgraph left[Left]
     l1["13 sit at the shrine<br/>needs clips"]
@@ -144,9 +144,53 @@ flowchart LR
 - **Checks** — `build` 159 modules, `panel-check` 297/297, `boot-config-check` 32/32, `clipslot-check` 16/16,
   `turn-check` 8/8, and `cards`, `vfx`, `stamina`, `hero-death`, `deflect`, `creep-swing-tick`,
   `enemy-deck`, `grass` and `overlay` all green.
-- **Open** — the card-and-overlay pass is uncommitted; `deck-check` already failed before the night's last
-  commits; the real knockdown, get-up, sit and run clips are the asset session's; particles, distance, loader
-  and the signal cards are untouched.
+- **Open** — `deck-check` already failed before the night's last commits (its shrine pick never arms a
+  deck; the overlay pass adds `overlay-check`, which does cover the hand and the deck); the real knockdown,
+  get-up, sit and run clips are the asset session's; particles, distance, loader and the signal cards are
+  untouched. Six gaps that no goal covered are written into `.nullrouter/tasks.md`.
+
+### Phase 10 commits
+
+34 in order over one night, `84f43ff..967c470`. The full list with dates and messages is in
+[`phase-10/data/commits.txt`](./phase-10/data/commits.txt); the report reads them as one session.
+
+| Commit | Time | What it did |
+| --- | --- | --- |
+| `d05e207` | 17:23 | feat: load the hero's clips by role, as clip slots |
+| `4a7f8c6` | 17:30 | feat: boot from a named config file, and say when it cannot |
+| `9f69268` | 17:47 | feat: the guard's hand comes down to the chest, and a let-go button lets go |
+| `041551a` | 17:52 | Run and sprint turn gradually: the feet ease toward the keys instead of snapping 45° |
+| `1e7409d` | 18:00 | feat: the Creep's swing lands on its clip's contact frame, through the resolver |
+| `304357e` | 18:08 | Creep swing lands on the swinging hand's pass (frame 39, left), and a blocked blow costs the pools nothing |
+| `1f83edf` | 18:17 | Perfect deflect: a guard raised with the blow coming turns it and throws the Creep out of its swing |
+| `843093d` | 20:58 | config files: mapctrl-settings.json -> settings.json, drop theme-cinematic |
+| `5b1439a` | 20:59 | Revert the config rename: keep mapctrl-settings.json, its name as the user had it |
+| `ee8bb16` | 21:11 | Stamina: the guard's breath, spent by blocks and deflects, the guard breaking on empty |
+| `f6d851d` | 21:28 | The hero shows a blow: a react clip over the whole body, a stagger on a heavy hit, and going down and getting up; a landed blow takes a third of th… |
+| `4856921` | 21:42 | Card authoring: the card set is settings data — bases, pool, suits and the deck a run starts with are read from CFG.cards, checked before play, and… |
+| `4e711f6` | 21:52 | goal 10: enemy line — types, levels, and the cards each foe draws |
+| `0fbacf3` | 22:09 | Panel: chapters, nav chips and a find box, so a group is two clicks away |
+| `b692575` | 22:16 | goal 11: grass and wind on the Creep — its press follows the body down until it has sunk away, and each swing throws a wind-up gust and a blow on t… |
+| `116e2b5` | 22:33 | goal 6 recheck: deflect holds on scaled enemy lines, costs less breath than a block |
+| `5741a8a` | 22:35 | stamina: the deflect window counts from the key, so a guard recovering from a break cannot turn a blow nobody pressed for |
+| `0a3f0d3` | 22:40 | The guard can run out: refill waits longer than a swing, blocks cost a fifth, Creep swings every 3.1 s |
+| `6389f9e` | 22:52 | A cut spends the breath too, and a frame that goes black names its cause |
+| `bd9da92` | 23:00 | Stamina: the wait comes down to 2 s and the refill slows, and the roll is paid for out of the pool |
+| `aad3b7c` | 23:05 | hero: an empty pool costs the guard, not the limbs — rolling and swinging stay free of breath |
+| `47ff386` | 23:13 | Cards: a speed mod no longer NaNs the body; a guard break refuses the roll |
+| `126d8e9` | 23:29 | Goal 12: shrine and dummy positions set by hand (panel placement groups, hub rebuild on the spot signature, live dummy moves) |
+| `78cb285` | 23:47 | Placement moves live, and a panel drag survives a refresh from a named config |
+| `e22471f` | 00:10 | Cards: one body, the twenty-card pool, the build's colour, slots and tiers |
+| `6e4377f` | 00:34 | vfx pass: neutral shapes tinted by the build's colour, one aura per body |
+| `f0a3950` | 00:44 | Build indicator: one additive ring on the ground, no shapes worn by default |
+| `71e2d30` | 00:55 | Slash VFX: three-band blade smear and a card ramp that colours it |
+| `e05c270` | 01:06 | One slash: the smear follows the blade tip; the fall topples and the knockdown/get-up slots are in |
+| `4c0aeed` | 01:19 | The smear is timed by the age of the blade's own reads: a swipe on every tick of the cut, filled in across a fast strike, and not a stroke across t… |
+| `bbd84d4` | 01:27 | Cards: put any card back at any time; the cut is one blend; the roll shakes the room's smoke |
+| `42410aa` | 02:30 | The overlay is the reference's style, cards are trading cards, and the blade's swipe is the blade's own path |
+| `233a57a` | 02:31 | Phase 10: the session report, its score card and the data behind it |
+| `967c470` | 02:32 | Phase 10: the video is in, and the report says so |
+
 
 ---
 

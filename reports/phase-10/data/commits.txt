@@ -1,3 +1,6 @@
+42410aa  2026-11-02 02:30  The overlay is the reference's style, cards are trading cards, and the blade's swipe is the blade's own path
+233a57a  2026-11-02 02:31  Phase 10: the session report, its score card and the data behind it
+967c470  2026-11-02 02:32  Phase 10: the video is in, and the report says so
 bbd84d4  2026-11-02 01:27  Cards: put any card back at any time; the cut is one blend; the roll shakes the room's smoke
 4c0aeed  2026-11-02 01:19  The smear is timed by the age of the blade's own reads: a swipe on every tick of the cut, filled in across a fast strike, and not a stroke across the body when the guard is let go
 e05c270  2026-11-02 01:06  One slash: the smear follows the blade tip; the fall topples and the knockdown/get-up slots are in

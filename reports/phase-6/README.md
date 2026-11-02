@@ -1,7 +1,6 @@
 # Phase 6 — The hub scene, matched to the reference, with a melee Vagrant
 
-[Phase index](../README.md#phase-6) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed
-for report, 2026-10-27
+[Phase index](../README.md#phase-6) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed for report, 2026-10-27
 
 | | |
 | --- | --- |

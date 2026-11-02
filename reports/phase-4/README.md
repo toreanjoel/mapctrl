@@ -1,6 +1,6 @@
 # Phase 4 — Kit in the game
 
-[Phase index](../README.md#phase-4) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: open
+[Phase index](../README.md#phase-4) · [Project README](../../README.md) · [Spec](../../SPEC.md) · Status: closed, scored 2026-10-24
 
 | | |
 | --- | --- |
