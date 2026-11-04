@@ -50,6 +50,9 @@ const KEY_OF = {
   dodge: 'dodge', def: 'def', armor: 'armor', stam: 'stam',
 };
 
+/** The body's own name for a card's stat (`spd` lands on `speed`), so a face can print where a mod puts it. */
+export const bodyStatOf = (key) => KEY_OF[key] ?? key;
+
 // A stat as the body has it: a pace or a cooldown as a percentage of what it was made at, the rest as a number.
 export function statText(key, value) {
   const number = Number(value);

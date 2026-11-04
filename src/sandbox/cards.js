@@ -48,13 +48,14 @@ export function startCardSandbox() {
   const records = cardRecords();
   const state = { sel: records[0]?.id ?? null };
   const current = () => records.find((card) => card.id === state.sel) ?? records[0];
-  const style = CFG.cards.style ?? (CFG.cards.style = { celArt: true, levels: 4, ink: 0.55, border: 2, fade: 'smooth', statIcons: true });
+  const style = CFG.cards.style ?? (CFG.cards.style = { celArt: true, levels: 4, ink: 0.55, border: 0, fade: 'smooth', statIcons: true });
   let turn = null;
 
   // The template's shared options: what the sandbox tunes is what every face is drawn with.
   const applyStyle = () => {
     setOpts({ fade: style.fade, celArt: style.celArt, levels: style.levels, ink: style.ink, statIcons: style.statIcons });
     page.style.setProperty('--bw', `${style.border}px`);
+    page.classList.toggle('mc-nobw', !(style.border > 0));
   };
 
   /* ───────── the selected card: turntable, sheet, every size ───────── */
@@ -74,7 +75,6 @@ export function startCardSandbox() {
       <div class="sizes2" aria-label="Every size"></div>`;
 
     const nav = $('#show-sec .nav');
-    nav.querySelector('[data-n="-1"] .mci').style.transform = 'scaleX(-1)';
     nav.addEventListener('click', (event) => {
       const button = event.target.closest('[data-n]');
       if (button) step(Number(button.dataset.n));

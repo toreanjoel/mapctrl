@@ -9,6 +9,7 @@
 // `armor`) and the game's units, so a card prints the same figures the shrine screen does.
 
 import { PASSIVES, STATUSES, SUITS, poolCards } from '../../cards/shelf.js';
+import { bodyStatOf, statText } from '../../cards/labels.js';
 import { cardUi } from './colour.js';
 
 /** Every stat a card can move. `better` decides gain vs deduct; `points` prints a figure without a %. */
@@ -59,11 +60,22 @@ function shortOf(rule) {
   return first.length > 118 ? `${first.slice(0, 115).trimEnd()}…` : first;
 }
 
-/** A shelf card (cards/shelf.js) as the template's record. `no` is its place in the shelf. */
-export function cardRecord(card, no = 1) {
+// Where a mod puts the body: the stat as it would read with this card on it. Nothing to land on (the sandbox,
+// or the shrine, where cards are picked rather than held) leaves it empty.
+function afterOf(stat, line) {
+  const total = line?.total;
+  if (!total) return '';
+  const key = bodyStatOf(stat);
+  const value = Number(total[key]);
+  return Number.isFinite(value) ? statText(key, value) : '';
+}
+
+/** A shelf card (cards/shelf.js) as the template's record. `no` is its place in the shelf. `line` is the body's
+ * live stat line (cards/labels.js), and gives each mod the figure it lands on — "HP +50% → 150". */
+export function cardRecord(card, no = 1, line = null) {
   const mods = Object.entries(card.mods ?? {})
     .filter(([stat, value]) => STATS[stat] && Number(value))
-    .map(([stat, value]) => ({ stat, value: Number(value) }));
+    .map(([stat, value]) => ({ stat, value: Number(value), after: afterOf(stat, line) }));
   const rule = ruleOf(card);
   const summary = card.kind === 'stat' || card.kind === 'base';
   const hex = card.hex ?? '#B8925A';
@@ -87,6 +99,6 @@ export function cardRecord(card, no = 1) {
 }
 
 /** Every card of the run's pool, in shelf order, as records. */
-export function cardRecords() {
-  return poolCards().map((card, index) => cardRecord(card, index + 1));
+export function cardRecords(line = null) {
+  return poolCards().map((card, index) => cardRecord(card, index + 1, line));
 }

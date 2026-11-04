@@ -1,14 +1,17 @@
 // The card, looked at: one card, big, in the middle of the screen, while the game stands still.
 //
-// Clicking a card in the hand (or the stat column, for the body's own card) opens this: the hand's own
-// trading-card face (ui/cardFace.js) three times larger, with every row, where each lands the body, and the
-// flavour, leaning a few degrees with the cursor.
+// Clicking a card in the hand (or the stat column, for the body's own card) opens this: the card template's
+// inspect face (ui/card/hud.js) — every mod, the full rule and the flavour — sized to the window and leaning a
+// few degrees with the cursor. Where the card leaves the body is the line under it.
 //
 // While it is open the fight is held (main.js stops stepping the simulation), so reading a card costs no time
 // on the draw clock. A drawn card can be put back under the deck from here at any time.
 
 import { SUITS } from '../cards/shelf.js';
-import { cardFace, cardClasses } from './cardFace.js';
+import { hudFaceHtml } from './card/hud.js';
+
+// The inspect face is 360 x 504; it takes the window's height less the buttons under it, within reason.
+const inspectScale = () => Math.max(0.56, Math.min(1.12, (window.innerHeight - 230) / 504));
 
 export function createCardView({ onDiscard = null, onClose = null } = {}) {
   const root = document.createElement('div');
@@ -50,14 +53,14 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   let current = null;
   let index = -1;
 
-  // The hand's own face (ui/cardFace.js), big: every row, where each lands the body, and the flavour.
+  // The template's inspect face, big: every mod, the full rule and the flavour.
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
-    card.className = `${cardClasses(next.card)} big`;
+    card.className = 'hcard big';
     card.dataset.suit = next.card.suit ?? 'ash';
     card.style.setProperty('--tint', next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8');
-    card.innerHTML = cardFace(next.card, { lines: next.lines ?? [], big: true }) + '<span class="sheen"></span>';
+    card.innerHTML = hudFaceHtml(next.card, 'inspect', inspectScale(), next.line ?? null) + '<span class="sheen"></span>';
     foot.textContent = [next.foot, next.after ? `the body now — ${next.after}` : ''].filter(Boolean).join(' · ');
     // The put-back is the deck's question, and only for a card that is not the body's own floor.
     put.hidden = !next.canDiscard;

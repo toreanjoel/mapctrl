@@ -203,6 +203,30 @@ export const CARD_CSS = `
   50% { box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.45), 0 0 1.6em rgba(244, 241, 234, 0.45); }
 }
 
+/* ---- the template's face in the hand, the deck and held up (ui/card/hud.js) -------------------- */
+.hcard { all: unset; position: relative; display: block; box-sizing: border-box; flex: none; border-radius: 6px; }
+.hcard .hud-face, #cards .pile .back .hud-face { display: block; line-height: 0; }
+#cards .hand .hcard { cursor: pointer; transition: transform 0.16s ease-out, box-shadow 0.16s; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+#cards .hand .hcard:hover, #cards .hand .hcard:focus-visible {
+  transform: translateY(-12px) scale(1.06);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55), 0 0 14px color-mix(in srgb, var(--tint, #8a6fa8) 35%, transparent);
+  outline: none;
+  z-index: 2;
+}
+#cards .hand.cutting .hcard { box-shadow: 0 0 0 1px rgba(255, 217, 168, 0.65), 0 6px 16px rgba(0, 0, 0, 0.45); }
+#cards .pile .tcg.back { padding: 0; border: 0; background: none; }
+#cards .pile .back .hud-face { position: absolute; inset: 0; }
+#cards .pile .back .fill { z-index: 1; border-radius: 0 0 4px 4px; }
+#cards .pile .back .call { z-index: 2; }
+#cardview .hcard.big { border-radius: 8px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7); overflow: hidden; }
+#cardview .hcard.big .sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(38% 30% at var(--sheenX, 50%) var(--sheenY, 50%), rgba(255, 255, 255, 0.12), transparent 70%);
+  pointer-events: none;
+}
+
 /* ---- held up (ui/cardView.js) ------------------------------------------------------------------ */
 #cardview .tcg.big { font-size: clamp(16px, calc((100vh - 230px) / 17.6), 32px); border-radius: 0.5em; box-shadow: 0 1.2em 3em rgba(0, 0, 0, 0.7); overflow: hidden; }
 #cardview .tcg.big .sheen {

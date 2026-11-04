@@ -3,29 +3,23 @@
 //   [stat column] ── rule ── [the drawn cards, then an outline per empty slot] ── rule ── [the deck]
 //
 // The stat column (ui/statColumn.js) is the body's own card: each stat with what the hand has done to it, and a
-// click on it holds that card up. A drawn card is a trading-card frame (ui/cardFace.js): its name and a gem saying
-// what it is — + an augment, − a deduct, ± both — the icon of the stat it does most to, and its mods, green for
-// what it gives and red for what it costs. Clicking one opens ui/cardView.js, where it can be put back under the
-// deck at any time. The deck is the same card face down, its count and wait to its left. The wait only gates:
+// click on it holds that card up. A drawn card is the card template's mini face (ui/card/hud.js):
+// its art, its name and its first gain and deduct, in the look tuned in `?mode=cards`. Clicking one opens
+// ui/cardView.js, where it can be put back under the deck at any time. The deck is the template's back, its count
+// and wait to its left. The wait only gates:
 // once it has passed the deck lights up and the player draws (a click on it, or R — game/battle.js drawCard).
 //
 // It is DOM, rewritten only when something it shows changes; the wait and the count are touched every frame.
 // Nothing here knows what a card does; it reads game/battle.js and nothing else.
 
 import { SUITS } from '../cards/shelf.js';
-import { modRows, appliedLines, appliedSummary } from '../cards/labels.js';
-import { cardFace, cardClasses } from './cardFace.js';
+import { appliedSummary } from '../cards/labels.js';
+import { hudFaceHtml, hudBackHtml } from './card/hud.js';
 import { createStatColumn } from './statColumn.js';
 import { createCardView } from './cardView.js';
 
-// The rows a card is read by. A pool card is its mods, landed on the body's line as it stands ("+12 HP → 100");
-// a base card is the line itself — what the body is now, with what the hand has done to it beside each stat.
-// That is the whole point of the hand: a card drawn is not a number in a list, it is a change to the base.
-function linesOf(card, line) {
-  if (!card) return [];
-  if (card.base) return appliedLines(line);
-  return modRows(card.mods, line);
-}
+// The template's mini face (112 x 156) scaled to the hand slot the band was laid out for (126 x 176).
+const HAND_K = 126 / 112;
 
 export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
   const root = document.createElement('div');
@@ -54,7 +48,7 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     '<span class="count"></span>' +
     '<span class="under"></span>' +
     '</div>' +
-    '<div class="tcg back"><span class="fill"></span><span class="tcg-frame"></span><span class="emblem"></span><span class="call">DRAW · R</span></div>';
+    `<div class="tcg back">${hudBackHtml('mini', HAND_K)}<span class="fill"></span><span class="call">DRAW · R</span></div>`;
   const pileFill = pile.querySelector('.fill');
   const pileCount = pile.querySelector('.count');
   const pileUnder = pile.querySelector('.under');
@@ -105,7 +99,7 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
       card,
       index,
       canDiscard: Boolean(deck && !card.base && index > 0),
-      lines: linesOf(card, live),
+      line: live,
       after: appliedSummary(battle?.stats),
       foot: card.base
         ? `the body's floor · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim()
@@ -122,10 +116,10 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
   function cardNode(card, index) {
     const node = document.createElement('button');
     node.type = 'button';
-    node.className = cardClasses(card);
+    node.className = 'hcard';
     node.dataset.suit = card.suit ?? 'ash';
     node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
-    node.innerHTML = cardFace(card, { lines: linesOf(card, battle?.line ?? null) });
+    node.innerHTML = hudFaceHtml(card, 'mini', HAND_K);
     node.title = `${card.name} — open the card`;
     node.addEventListener('click', (event) => {
       event.stopPropagation();

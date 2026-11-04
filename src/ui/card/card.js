@@ -65,12 +65,16 @@ function rowsHtml(card, layout) {
   const lfs = layout === 'inspect' ? 11 : 10;
   return mods.map((m) => {
     const s = STATS[m.stat];
+    // the inspect face prints where the mod leaves the body, so it needs that much more beside the value
+    const after = layout === 'inspect' && m.after
+      ? `<span class="mc-after">→ ${esc(m.after)}</span>`
+      : '';
     let label = s.name.toUpperCase(), ls = 0.14;
-    // the label gets what's left after the icon and the value; tighten the tracking before anything else
-    const room = W - (OPTS.statIcons ? 22 : 0) - 64;
+    // the label gets what's left after the icon, the value and the landing figure; tighten the tracking first
+    const room = W - (OPTS.statIcons ? 22 : 0) - 64 - (after ? 30 : 0);
     if (tw(label, fLabel(lfs), lfs * ls) > room) ls = 0.06;
     if (tw(label, fLabel(lfs), lfs * ls) > room) label = s.abbr;
-    return `<div class="mc-row ${m.g ? 'gain' : 'deduct'}">${OPTS.statIcons ? icon(s.icon, 'mc-ic') : ''}<span class="mc-lbl" style="letter-spacing:${ls}em">${esc(label)}</span><span class="mc-val">${tri(m.g)}${fmtMod(m.stat, m.value)}</span></div>`;
+    return `<div class="mc-row ${m.g ? 'gain' : 'deduct'}">${OPTS.statIcons ? icon(s.icon, 'mc-ic') : ''}<span class="mc-lbl" style="letter-spacing:${ls}em">${esc(label)}</span><span class="mc-val">${tri(m.g)}${fmtMod(m.stat, m.value)}</span>${after}</div>`;
   }).join('');
 }
 

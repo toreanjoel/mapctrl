@@ -1510,7 +1510,7 @@ const CFG = {
     // `?mode=cards`: the anime filter over the art, how many tone levels it keeps, how hard its ink edges are,
     // the width of the card's outline, how the body fades up under the art, and whether a row carries its
     // stat's icon.
-    style: { celArt: true, levels: 4, ink: 0.55, border: 2, fade: 'smooth', statIcons: true },
+    style: { celArt: true, levels: 4, ink: 0.55, border: 0, fade: 'smooth', statIcons: true },
     suits: DEFAULT_SUITS,
     bases: DEFAULT_BASES,
     pool: DEFAULT_POOL,
@@ -25963,6 +25963,9 @@ const KEY_OF = {
   dodge: 'dodge', def: 'def', armor: 'armor', stam: 'stam',
 };
 
+/** The body's own name for a card's stat (`spd` lands on `speed`), so a face can print where a mod puts it. */
+const bodyStatOf = (key) => KEY_OF[key] ?? key;
+
 // A stat as the body has it: a pace or a cooldown as a percentage of what it was made at, the rest as a number.
 function statText(key, value) {
   const number = Number(value);
@@ -28038,6 +28041,1229 @@ function createShrineMenu({ onBegin = null, onClose = null } = {}) {
   };
 }
 
+// src/ui/card/colour.js
+// OKLab / OKLCH helpers for card colours (same maths as the VFX colour-blend code).
+// Ported from the Style Lab's `src/card-ui/color.js`, kept as it was apart from its name: the card template's
+// role colours (core, main, deep) and the UI lift are this file's only users.
+const s2l = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+const l2s = (c) => { c = Math.max(0, Math.min(1, c)); return Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055) * 255); };
+
+function parseHex(h) {
+  h = String(h || '').trim().replace('#', '');
+  if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+  if (!/^[0-9a-f]{6}$/i.test(h)) h = 'B8925A';
+  const v = parseInt(h, 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+function toOklab(hex) {
+  const [r, g, b] = parseHex(hex).map(s2l);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return {
+    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  };
+}
+function toOklch(hex) {
+  const { L, a, b } = toOklab(hex);
+  return { L, C: Math.hypot(a, b), h: Math.atan2(b, a) };
+}
+function labToLinear(L, A, B) {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+}
+/** OKLCH -> hex, reducing chroma until it fits sRGB. */
+function fromOklch(L, C, h) {
+  let rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)), i = 0;
+  while (i++ < 40 && rgb.some((v) => v < -0.0005 || v > 1.0005)) { C *= 0.93; rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)); }
+  return '#' + rgb.map((v) => l2s(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+/** Linear-light rgb 0..1 (for canvas painting). */
+function oklchRgb(L, C, h) {
+  let rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)), i = 0;
+  while (i++ < 40 && rgb.some((v) => v < -0.0005 || v > 1.0005)) { C *= 0.93; rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)); }
+  return rgb.map(l2s);
+}
+/** Card hex lifted for UI use: L >= 0.72, C <= 0.17 (the spec's --card-ui). */
+function cardUi(hex) {
+  const c = toOklch(hex);
+  return fromOklch(Math.max(c.L, 0.72), Math.min(c.C, 0.17), c.h);
+}
+/** The card's three VFX roles: core (near white), main, deep. Used for the outline bands. */
+function roles(hex) {
+  const c = toOklch(hex), C = Math.max(c.C, 0.03);
+  return {
+    core: fromOklch(0.95, Math.min(C * 0.35, 0.05), c.h),
+    main: fromOklch(Math.max(c.L, 0.72), Math.min(C, 0.17), c.h),
+    deep: fromOklch(0.42, Math.min(C * 1.05, 0.16), c.h + 0.15),
+  };
+}
+/** Average of several hexes in OKLab (the player colour blend). */
+function blend(hexes, fallback = '#A39A88') {
+  if (!hexes.length) return fallback;
+  let L = 0, a = 0, b = 0;
+  for (const h of hexes) { const o = toOklab(h); L += o.L; a += o.a; b += o.b; }
+  L /= hexes.length; a /= hexes.length; b /= hexes.length;
+  return fromOklch(L, Math.hypot(a, b), Math.atan2(b, a));
+}
+/** Mix two hexes in OKLab, t in 0..1. */
+function mix(h1, h2, t) {
+  const x = toOklab(h1), y = toOklab(h2);
+  const L = x.L + (y.L - x.L) * t, a = x.a + (y.a - x.a) * t, b = x.b + (y.b - x.b) * t;
+  return fromOklch(L, Math.hypot(a, b), Math.atan2(b, a));
+}
+
+// src/ui/card/data.js
+// The card record the template draws, built from this game's own card shelf (cards/shelf.js, seeded by
+// cards/starter.js) instead of the Style Lab's hand-written starter table.
+//
+// One record drives every layout: `gains` and `deducts` are the card's mods split by whether they help, `hex` is
+// the colour the art and the outline are painted in, `passiveShort` is the one line a full card carries and
+// `passiveFull` the rule the inspect card prints. Nothing here touches the scene.
+//
+// Ported from the Style Lab's `src/card-ui/data.js`. The stat table keeps the game's keys (`critDmg`, `def`,
+// `armor`) and the game's units, so a card prints the same figures the shrine screen does.
+
+/** Every stat a card can move. `better` decides gain vs deduct; `points` prints a figure without a %. */
+const STATS = {
+  hp: { name: 'Max HP', abbr: 'HP', icon: 'stat-hp', better: 'higher', points: false },
+  atk: { name: 'Attack', abbr: 'ATK', icon: 'stat-atk', better: 'higher', points: false },
+  as: { name: 'Attack speed', abbr: 'AS', icon: 'stat-as', better: 'higher', points: false },
+  spd: { name: 'Move speed', abbr: 'SPD', icon: 'stat-spd', better: 'higher', points: false },
+  dr: { name: 'Damage reduction', abbr: 'DR', icon: 'stat-dr', better: 'higher', points: true },
+  crit: { name: 'Crit chance', abbr: 'CRIT', icon: 'stat-crit', better: 'higher', points: true },
+  critDmg: { name: 'Crit damage', abbr: 'CDMG', icon: 'stat-cdmg', better: 'higher', points: true },
+  // The roll's cooldown: a minus is a gain.
+  dodge: { name: 'Dodge cooldown', abbr: 'DODGE', icon: 'stat-dodge', better: 'lower', points: false },
+  stam: { name: 'Stamina', abbr: 'STAM', icon: 'stat-stam', better: 'higher', points: false },
+  def: { name: 'Defence', abbr: 'DEF', icon: 'stat-dr', better: 'higher', points: true },
+  armor: { name: 'Armour', abbr: 'ARM', icon: 'stat-dr', better: 'higher', points: true },
+};
+
+/** Does this mod help the holder? */
+const isGain = (m) => (STATS[m.stat]?.better === 'lower' ? m.value < 0 : m.value > 0);
+
+/** A signed mod as written on a card: "+50%", "−15" (true minus sign). */
+const fmtMod = (stat, v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}${STATS[stat]?.points ? '' : '%'}`;
+
+/** The card's family as the face prints it: "Stat", "Effect", "Element · Burn". */
+function typeLabel(card) {
+  const suit = SUITS[card.suit]?.name ?? 'Stat';
+  if (card.category !== 'element') return suit;
+  return `${suit} · ${STATUSES[card.status]?.name ?? card.status ?? '—'}`;
+}
+
+// The rule a card carries, out of the element and passive tables the fight itself reads.
+function ruleOf(card) {
+  const parts = [];
+  const status = card.status ? STATUSES[card.status] : null;
+  if (status) parts.push(`${status.name} — ${status.text}`);
+  for (const id of card.passives ?? []) {
+    const passive = PASSIVES[id];
+    if (passive) parts.push(`${passive.name} — ${passive.text}`);
+  }
+  return parts.join(' ');
+}
+
+// One line for the full card: the first clause of the rule, which is what the card is about.
+function shortOf(rule) {
+  if (!rule) return '';
+  const first = rule.split(';')[0].trim();
+  return first.length > 118 ? `${first.slice(0, 115).trimEnd()}…` : first;
+}
+
+// Where a mod puts the body: the stat as it would read with this card on it. Nothing to land on (the sandbox,
+// or the shrine, where cards are picked rather than held) leaves it empty.
+function afterOf(stat, line) {
+  const total = line?.total;
+  if (!total) return '';
+  const key = bodyStatOf(stat);
+  const value = Number(total[key]);
+  return Number.isFinite(value) ? statText(key, value) : '';
+}
+
+/** A shelf card (cards/shelf.js) as the template's record. `no` is its place in the shelf. `line` is the body's
+ * live stat line (cards/labels.js), and gives each mod the figure it lands on — "HP +50% → 150". */
+function cardRecord(card, no = 1, line = null) {
+  const mods = Object.entries(card.mods ?? {})
+    .filter(([stat, value]) => STATS[stat] && Number(value))
+    .map(([stat, value]) => ({ stat, value: Number(value), after: afterOf(stat, line) }));
+  const rule = ruleOf(card);
+  const summary = card.kind === 'stat' || card.kind === 'base';
+  const hex = card.hex ?? '#B8925A';
+  return {
+    id: card.id,
+    no,
+    name: card.name,
+    hex,
+    ui: cardUi(hex),
+    category: card.kind ?? card.suit ?? 'stat',
+    suit: card.suit ?? card.kind ?? 'stat',
+    status: card.status ?? null,
+    art: card.art ?? null,
+    gains: mods.filter(isGain),
+    deducts: mods.filter((m) => !isGain(m)),
+    summary,
+    passiveShort: summary ? '' : shortOf(rule),
+    passiveFull: summary ? rule || 'No rule beyond its numbers.' : rule || card.text || '',
+    flavor: card.text ?? '',
+  };
+}
+
+/** Every card of the run's pool, in shelf order, as records. */
+function cardRecords(line = null) {
+  return poolCards().map((card, index) => cardRecord(card, index + 1, line));
+}
+
+// src/ui/card/icons.js
+// One line-icon family for the HUD: 16 x 16 grid, 2 px padding, outline only, butt caps, miter joins,
+// stroke = currentColor. The only filled shape is the diamond (active / selected) and the frozen snowflake.
+// Injected once as an inline <symbol> sprite; used with <use href="#mci-name">.
+
+const P = {
+  // stats
+  'stat-hp': '<path d="M8 13.2 3.1 8.3C1.9 7.1 1.9 5.1 3.1 3.9 4.3 2.7 6.3 2.8 7.4 4.1L8 4.8 8.6 4.1C9.7 2.8 11.7 2.7 12.9 3.9 14.1 5.1 14.1 7.1 12.9 8.3Z"/>',
+  'stat-atk': '<path d="M13 3V5.6L7.3 11.3 4.7 8.7 10.4 3Z"/><path d="M3.4 8.2 7.8 12.6"/><path d="M5.2 10.8 2.6 13.4"/>',
+  'stat-as': '<path d="M13.5 2.5V4.8L8.8 9.5 6.5 7.2 11.2 2.5Z"/><path d="M5.6 6.6 9.4 10.4"/><path d="M7 9 4.8 11.2"/><path d="M2.5 11H5M2.5 13.5H7"/>',
+  'stat-spd': '<path d="M3 3.5 7.5 8 3 12.5"/><path d="M8.5 3.5 13 8 8.5 12.5"/>',
+  'stat-dr': '<path d="M8 2.2 13 4V8C13 10.9 10.9 12.9 8 13.8 5.1 12.9 3 10.9 3 8V4Z"/>',
+  'stat-crit': '<path d="M8 2 9.3 6.7 14 8 9.3 9.3 8 14 6.7 9.3 2 8 6.7 6.7Z"/>',
+  'stat-cdmg': '<path d="M6.8 4.2 7.9 8.1 11.8 9.2 7.9 10.3 6.8 14.2 5.7 10.3 1.8 9.2 5.7 8.1Z"/><path d="M12 2V6M10 4H14"/>',
+  'stat-dodge': '<path d="M3 12.5A6 6 0 0 1 11.6 4.4" stroke-dasharray="2.1 1.5"/><path d="M8.6 3.3 12 4.1 11.2 7.5"/>',
+  'stat-stam': '<path d="M3.5 13.5V10.5M8 13.5V7.5M12.5 13.5V4.5"/>',
+  // statuses
+  'st-burn': '<path d="M8 13.8C5.6 13.8 4 12.2 4 10.2 4 7.6 6.4 6.6 6.6 3 8.7 4.3 9.6 6.2 9.4 8 10.3 7.6 10.9 6.8 11 5.8 11.9 6.9 12 8.6 12 10.2 12 12.2 10.4 13.8 8 13.8Z"/>',
+  'st-chill': '<path d="M8 2.5V13.5M3.2 5.2 12.8 10.8M3.2 10.8 12.8 5.2"/><path d="M6.6 3.4 8 4.8 9.4 3.4M6.6 12.6 8 11.2 9.4 12.6"/>',
+  'st-frozen': '<path d="M8 2 13.2 5V11L8 14 2.8 11V5Z" fill="currentColor" fill-opacity=".35"/><path d="M8 2.5V13.5M3.2 5.2 12.8 10.8M3.2 10.8 12.8 5.2"/>',
+  'st-shock': '<path d="M9.6 2 4.6 9H8L6.4 14 11.4 7H8Z"/>',
+  'st-toxin': '<path d="M8 2.5C8 2.5 12.3 7 12.3 9.8A4.3 4.3 0 0 1 3.7 9.8C3.7 7 8 2.5 8 2.5Z"/><circle cx="9.6" cy="10" r="1"/>',
+  'st-radiant': '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.8V3.8M8 12.2V14.2M1.8 8H3.8M12.2 8H14.2M3.6 3.6 5 5M11 11 12.4 12.4M3.6 12.4 5 11M11 5 12.4 3.6"/>',
+  'st-sunder': '<path d="M8 2.2 13 4V6.6L10.6 8 13 9.4C12.4 11.5 10.6 13.1 8 13.8 5.1 12.9 3 10.9 3 8V4Z"/>',
+  // ui
+  'lock': '<path d="M3.8 7.5H12.2V13.5H3.8Z"/><path d="M5.6 7.5V5.4A2.4 2.4 0 0 1 10.4 5.4V7.5"/><path d="M8 9.8V11.4"/>',
+  'dia': '<path d="M8 2 14 8 8 14 2 8Z" fill="currentColor" stroke="none"/>',
+  'dia-o': '<path d="M8 2.6 13.4 8 8 13.4 2.6 8Z"/>',
+  'arrow-r': '<path d="M2.5 8H13M9.5 4.5 13 8 9.5 11.5"/>',
+};
+
+const ICON_NAMES = Object.keys(P);
+
+let injected = false;
+function ensureSprite() {
+  if (injected || typeof document === 'undefined') return;
+  injected = true;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden');
+  svg.innerHTML = Object.entries(P)
+    .map(([k, d]) => `<symbol id="mci-${k}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="8">${d}</symbol>`)
+    .join('');
+  document.body.prepend(svg);
+}
+/** Inline icon. size class sets the stroke: 12 -> 1.25 px (in a 16 grid that is 1.67), 16 -> 1.5 px. */
+const icon = (name, cls = '') => `<svg class="mci ${cls}" aria-hidden="true" focusable="false"><use href="#mci-${name}"/></svg>`;
+
+// src/ui/card/art.js
+// Card art. Either the player's own image (through the anime filter), or a procedurally painted placeholder:
+// a dark, smoky backdrop in the card's hue, a vague silhouette lit from behind by the card's light, motes,
+// painterly brush texture and grain. Generated once per card into a data URL and cached.
+
+const ART_W = 480, ART_H = 672; // 5:7, covers the inspect card at 1.33x
+
+const artCache = new Map();
+const userArt = new Map(); // id -> HTMLImageElement
+const userArtCache = new Map();
+
+function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let s = seed || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+
+// value noise + fbm
+function makeNoise(seed) {
+  const N = 256, perm = new Uint8Array(N * 2), r = rng(seed), val = new Float32Array(N);
+  for (let i = 0; i < N; i++) { perm[i] = i; val[i] = r(); }
+  for (let i = N - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  for (let i = 0; i < N; i++) perm[i + N] = perm[i];
+  const sm = (t) => t * t * (3 - 2 * t);
+  const at = (x, y) => val[perm[(perm[x & 255] + y) & 511]];
+  const n2 = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = sm(xf), v = sm(yf);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  return (x, y, oct = 5) => { let s = 0, a = 0.5, f = 1, t = 0; for (let i = 0; i < oct; i++) { s += a * n2(x * f, y * f); t += a; a *= 0.5; f *= 2.03; } return s / t; };
+}
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const rgba = (rgb, a = 1) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+
+/** The silhouette each card is painted around. All in unit coords (x 0..1 of width, y 0..1 of height). */
+const SUBJECT = {
+  heavyedge: 'cleaver', quickhand: 'knife', ironhide: 'pauldron', vigor: 'pod', fleetfoot: 'wisp',
+  keeneye: 'lens', glassblade: 'blade', momentum: 'wheel', secondwind: 'feather', thorns: 'bramble',
+  laststand: 'shield', riposte: 'crossed', ember: 'blade', frost: 'shards', storm: 'rod', venom: 'vial',
+  umbra: 'crescent', radiance: 'altar', dune: 'hourglass', gale: 'spiral',
+};
+
+function drawSubject(kind, m, d, R, W, H) {
+  // m: mask ctx (silhouette, filled black). d: detail ctx (light strokes in the card's light).
+  const X = (x) => x * W, Y = (y) => y * H, j = (a) => (R() - 0.5) * a;
+  const poly = (pts) => { m.beginPath(); pts.forEach(([x, y], i) => (i ? m.lineTo(X(x), Y(y)) : m.moveTo(X(x), Y(y)))); m.closePath(); m.fill(); };
+  const circ = (c, x, y, r) => { c.beginPath(); c.arc(X(x), Y(y), r * W, 0, Math.PI * 2); c.fill(); };
+  const tilt = j(0.18);
+  m.save(); d.save();
+  const cx = X(0.5 + j(0.04)), cy = Y(0.32);
+  m.translate(cx, cy); m.rotate(tilt); m.translate(-cx, -cy);
+  d.translate(cx, cy); d.rotate(tilt); d.translate(-cx, -cy);
+  switch (kind) {
+    case 'cleaver': poly([[0.36, 0.13], [0.62, 0.1], [0.66, 0.46], [0.6, 0.44], [0.57, 0.47], [0.52, 0.45], [0.4, 0.47]]); poly([[0.46, 0.13], [0.53, 0.12], [0.52, 0.03], [0.47, 0.03]]); break;
+    case 'blade': poly([[0.475, 0.2], [0.525, 0.2], [0.52, 0.5], [0.5, 0.56], [0.48, 0.5]]); poly([[0.37, 0.19], [0.63, 0.19], [0.63, 0.215], [0.37, 0.215]]); poly([[0.488, 0.08], [0.512, 0.08], [0.512, 0.19], [0.488, 0.19]]); circ(m, 0.5, 0.075, 0.025); break;
+    case 'knife':
+      for (let k = 2; k >= 0; k--) { m.globalAlpha = k ? 0.28 / k : 1; m.save(); m.translate(-k * W * 0.07, k * H * 0.012); m.beginPath(); m.moveTo(X(0.42), Y(0.44)); m.quadraticCurveTo(X(0.66), Y(0.36), X(0.62), Y(0.14)); m.quadraticCurveTo(X(0.58), Y(0.3), X(0.46), Y(0.38)); m.closePath(); m.fill(); poly([[0.38, 0.44], [0.46, 0.38], [0.48, 0.41], [0.41, 0.48]]); m.restore(); }
+      m.globalAlpha = 1; break;
+    case 'pauldron': m.beginPath(); m.ellipse(X(0.5), Y(0.34), W * 0.24, H * 0.13, 0, Math.PI, 0); m.lineTo(X(0.72), Y(0.4)); m.quadraticCurveTo(X(0.5), Y(0.46), X(0.28), Y(0.4)); m.closePath(); m.fill(); m.beginPath(); m.ellipse(X(0.5), Y(0.29), W * 0.15, H * 0.09, 0, Math.PI, 0); m.fill(); break;
+    case 'pod': circ(m, 0.5, 0.3, 0.12); d.lineWidth = W * 0.012; d.beginPath(); for (let i = 0; i < 5; i++) { const a = -0.4 + i * 0.2; d.moveTo(X(0.5 + a * 0.6), Y(0.52)); d.quadraticCurveTo(X(0.5 + a * 1.4), Y(0.3), X(0.5 + a * 0.3), Y(0.12)); } d.stroke(); poly([[0.4, 0.5], [0.6, 0.5], [0.56, 0.44], [0.44, 0.44]]); break;
+    case 'wisp': m.beginPath(); m.moveTo(X(0.4), Y(0.46)); m.bezierCurveTo(X(0.36), Y(0.3), X(0.5), Y(0.2), X(0.64), Y(0.12)); m.bezierCurveTo(X(0.6), Y(0.26), X(0.56), Y(0.36), X(0.48), Y(0.46)); m.closePath(); m.fill(); break;
+    case 'lens': m.beginPath(); m.arc(X(0.5), Y(0.3), W * 0.14, 0, Math.PI * 2); m.arc(X(0.5), Y(0.3), W * 0.1, 0, Math.PI * 2, true); m.fill(); poly([[0.6, 0.38], [0.63, 0.36], [0.7, 0.5], [0.67, 0.51]]); break;
+    case 'wheel': m.beginPath(); m.arc(X(0.5), Y(0.31), W * 0.19, 0, Math.PI * 2); m.arc(X(0.5), Y(0.31), W * 0.13, 0, Math.PI * 2, true); m.fill(); circ(m, 0.5, 0.31, 0.04); m.lineWidth = W * 0.022; m.strokeStyle = '#000'; m.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; m.moveTo(X(0.5), Y(0.31)); m.lineTo(X(0.5) + Math.cos(a) * W * 0.14, Y(0.31) + Math.sin(a) * W * 0.14); } m.stroke(); break;
+    case 'feather': m.beginPath(); m.moveTo(X(0.5), Y(0.5)); m.bezierCurveTo(X(0.4), Y(0.36), X(0.42), Y(0.2), X(0.52), Y(0.1)); m.bezierCurveTo(X(0.6), Y(0.22), X(0.6), Y(0.38), X(0.5), Y(0.5)); m.fill(); d.lineWidth = W * 0.006; d.beginPath(); d.arc(X(0.5), Y(0.3), W * 0.25, -0.9, 3.6); d.stroke(); break;
+    case 'bramble': m.beginPath(); m.ellipse(X(0.5), Y(0.32), W * 0.13, H * 0.13, 0, 0, Math.PI * 2); m.fill(); for (let i = 0; i < 11; i++) { const a = i * 0.58 + R() * 0.3, r1 = 0.11, r2 = 0.24 + R() * 0.07; poly([[0.5 + Math.cos(a - 0.2) * r1, 0.32 + Math.sin(a - 0.2) * r1 * 0.72], [0.5 + Math.cos(a) * r2, 0.32 + Math.sin(a) * r2 * 0.72], [0.5 + Math.cos(a + 0.2) * r1, 0.32 + Math.sin(a + 0.2) * r1 * 0.72]]); } break;
+    case 'shield': circ(m, 0.5, 0.32, 0.2); d.lineWidth = W * 0.008; d.beginPath(); d.moveTo(X(0.5), Y(0.18)); d.lineTo(X(0.53), Y(0.27)); d.lineTo(X(0.48), Y(0.33)); d.lineTo(X(0.52), Y(0.46)); d.stroke(); break;
+    case 'crossed': poly([[0.3, 0.12], [0.33, 0.1], [0.68, 0.5], [0.64, 0.51]]); m.globalAlpha = 0.45; poly([[0.7, 0.12], [0.67, 0.1], [0.32, 0.5], [0.36, 0.51]]); m.globalAlpha = 1; break;
+    case 'shards': poly([[0.475, 0.2], [0.525, 0.2], [0.52, 0.5], [0.5, 0.56], [0.48, 0.5]]); for (let i = 0; i < 6; i++) { const x = 0.5 + (i % 2 ? 1 : -1) * (0.05 + R() * 0.09), y = 0.22 + R() * 0.26, h = 0.05 + R() * 0.07; poly([[x - 0.02, y + h * 0.4], [x + j(0.03), y - h], [x + 0.02, y + h * 0.4]]); } break;
+    case 'rod': poly([[0.485, 0.18], [0.515, 0.18], [0.52, 0.56], [0.48, 0.56]]); circ(m, 0.5, 0.17, 0.03); d.lineWidth = W * 0.007; d.beginPath(); d.moveTo(X(0.5), Y(0.15)); d.lineTo(X(0.42), Y(0.1)); d.lineTo(X(0.45), Y(0.07)); d.lineTo(X(0.36), Y(0.02)); d.moveTo(X(0.5), Y(0.15)); d.lineTo(X(0.6), Y(0.09)); d.lineTo(X(0.57), Y(0.06)); d.lineTo(X(0.66), Y(0.0)); d.stroke(); break;
+    case 'vial': m.save(); m.translate(X(0.5), Y(0.36)); m.rotate(1.1); m.beginPath(); m.ellipse(0, 0, W * 0.11, W * 0.085, 0, 0, Math.PI * 2); m.fill(); m.fillRect(W * 0.08, -W * 0.03, W * 0.12, W * 0.06); m.restore(); break;
+    case 'crescent': m.beginPath(); m.arc(X(0.5), Y(0.3), W * 0.16, 0, Math.PI * 2); m.arc(X(0.56), Y(0.27), W * 0.13, 0, Math.PI * 2, true); m.fill('evenodd'); break;
+    case 'altar': poly([[0.36, 0.5], [0.64, 0.5], [0.6, 0.42], [0.58, 0.42], [0.58, 0.34], [0.42, 0.34], [0.42, 0.42], [0.4, 0.42]]); d.lineWidth = W * 0.012; d.beginPath(); d.ellipse(X(0.5), Y(0.2), W * 0.13, H * 0.025, 0, 0, Math.PI * 2); d.stroke(); break;
+    case 'hourglass': poly([[0.38, 0.12], [0.62, 0.12], [0.52, 0.3], [0.62, 0.48], [0.38, 0.48], [0.48, 0.3]]); m.fillRect(X(0.34), Y(0.1), W * 0.32, H * 0.02); m.fillRect(X(0.34), Y(0.48), W * 0.32, H * 0.02); break;
+    case 'spiral': d.lineWidth = W * 0.014; d.beginPath(); for (let t = 0; t < 14; t += 0.1) { const r = 0.012 * t, x = 0.5 + Math.cos(t) * r, y = 0.3 + Math.sin(t) * r * 0.8; t ? d.lineTo(X(x), Y(y)) : d.moveTo(X(x), Y(y)); } d.stroke(); m.beginPath(); m.moveTo(X(0.48), Y(0.36)); m.bezierCurveTo(X(0.44), Y(0.28), X(0.5), Y(0.2), X(0.58), Y(0.16)); m.bezierCurveTo(X(0.56), Y(0.26), X(0.53), Y(0.32), X(0.48), Y(0.36)); m.fill(); break;
+  }
+  m.restore(); d.restore();
+}
+
+/** Paint the placeholder for one card. Deterministic per id. */
+function paintPlaceholder(card) {
+  if (artCache.has(card.id)) return artCache.get(card.id);
+  const W = ART_W, H = ART_H, seed = hash(card.id), R = rng(seed), noise = makeNoise(seed);
+  const c = toOklch(card.hex), C = Math.max(c.C, 0.035), h = c.h;
+  const col = (L, cm, cap) => oklchRgb(L, Math.min(C * cm, cap), h);
+  const P = {
+    ground: col(0.105, 0.3, 0.025), shadow: col(0.16, 0.5, 0.05), mid: col(0.3, 0.75, 0.1),
+    light: col(0.56, 0.95, 0.15), main: col(Math.max(c.L, 0.74), 1, 0.17), core: col(0.95, 0.3, 0.05),
+    body: col(0.11, 0.35, 0.03), cool: oklchRgb(0.2, 0.03, h + 2.4),
+  };
+  const out = canvas(W, H), x = out.getContext('2d');
+  const lx = 0.5 + (R() - 0.5) * 0.08, ly = 0.3 + (R() - 0.5) * 0.04;
+
+  // 1. Smoke / nebula, domain-warped fbm at low resolution, then upscaled (the upscale is the softness).
+  const lw = 120, lh = 168, low = canvas(lw, lh), lc = low.getContext('2d'), img = lc.createImageData(lw, lh);
+  const ramp = [P.ground, P.shadow, P.mid, P.light, P.main];
+  const ox = R() * 50, oy = R() * 50, swirl = 2.2 + R() * 2;
+  for (let py = 0; py < lh; py++) for (let px = 0; px < lw; px++) {
+    const u = px / lw, v = py / lh;
+    const q = noise(u * 2.6 + ox, v * 2.6 + oy, 4);
+    const r2 = noise(u * 2.6 + swirl * q + 5.2 + ox, v * 2.6 + swirl * q + 1.3 + oy, 4);
+    const n = noise(u * 2 + 2.4 * r2 + ox, v * 2 + 2.4 * r2 + oy, 5);
+    const dx = u - lx, dy = (v - ly) * 0.78, d2 = dx * dx + dy * dy;
+    const glow = Math.exp(-d2 / 0.05), wide = Math.exp(-d2 / 0.22);
+    let t = Math.pow(n, 1.6) * 1.35 * wide + glow * (0.55 + 0.6 * n);
+    t *= 1 - Math.max(0, v - 0.55) * 0.9; // ground falls into darkness
+    t = Math.max(0, Math.min(0.999, t)) * (ramp.length - 1);
+    const i = Math.floor(t), f = t - i, a = ramp[i], b = ramp[Math.min(i + 1, ramp.length - 1)], o = (py * lw + px) * 4;
+    // cool shadow tint in the dark smoke for depth
+    const cool = (1 - wide) * 0.35 * n;
+    img.data[o] = a[0] + (b[0] - a[0]) * f + (P.cool[0] - a[0]) * cool;
+    img.data[o + 1] = a[1] + (b[1] - a[1]) * f + (P.cool[1] - a[1]) * cool;
+    img.data[o + 2] = a[2] + (b[2] - a[2]) * f + (P.cool[2] - a[2]) * cool;
+    img.data[o + 3] = 255;
+  }
+  lc.putImageData(img, 0, 0);
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(low, 0, 0, W, H);
+
+  // 2. Distant ruins in the haze: faint, soft, darker than the smoke behind them.
+  const far = canvas(W / 4, H / 4), fc = far.getContext('2d');
+  fc.fillStyle = rgba(P.ground, 1);
+  const hz = 0.5 + R() * 0.04, cols = 2 + ((R() * 3) | 0);
+  for (let i = 0; i < cols; i++) {
+    const side = i % 2 ? 1 : -1, px = 0.5 + side * (0.22 + R() * 0.2), pw = 0.04 + R() * 0.05, ph = 0.16 + R() * 0.2;
+    fc.fillRect((px - pw / 2) * far.width, (hz - ph) * far.height, pw * far.width, ph * far.height + 4);
+    if (R() > 0.5) fc.fillRect((px - pw) * far.width, (hz - ph - 0.015) * far.height, pw * 2 * far.width, 0.02 * far.height);
+  }
+  fc.fillRect(0, hz * far.height, far.width, far.height);
+  x.globalAlpha = 0.55; x.drawImage(far, 0, 0, W, H); x.globalAlpha = 1;
+
+  // 3. The light behind the subject.
+  x.globalCompositeOperation = 'screen';
+  let g = x.createRadialGradient(lx * W, ly * H, 0, lx * W, ly * H, W * 0.5);
+  g.addColorStop(0, rgba(P.main, 0.55)); g.addColorStop(0.35, rgba(P.light, 0.2)); g.addColorStop(1, rgba(P.light, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  g = x.createRadialGradient(lx * W, ly * H, 0, lx * W, ly * H, W * 0.16);
+  g.addColorStop(0, rgba(P.core, 0.75)); g.addColorStop(1, rgba(P.core, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'source-over';
+
+  // 4. Mist band where the ground meets the haze.
+  g = x.createLinearGradient(0, H * (hz - 0.08), 0, H * (hz + 0.08));
+  g.addColorStop(0, rgba(P.mid, 0)); g.addColorStop(0.5, rgba(P.mid, 0.35)); g.addColorStop(1, rgba(P.mid, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  // 5. Motes drifting in the light, mostly behind the subject.
+  const mote = (n, alphaK) => {
+    x.globalCompositeOperation = 'screen';
+    for (let i = 0; i < n; i++) {
+      const a = R() * Math.PI * 2, rr = Math.pow(R(), 0.7) * 0.44, mx = (lx + Math.cos(a) * rr) * W, my = (ly + Math.sin(a) * rr * 1.1) * H;
+      const s = 0.7 + Math.pow(R(), 3) * 2.6, near = Math.exp(-rr * rr / 0.04);
+      x.fillStyle = rgba(R() > 0.6 ? P.core : P.main, (0.2 + near * 0.6) * alphaK);
+      x.shadowColor = rgba(P.main, 0.8); x.shadowBlur = s > 1.8 ? 10 : 0;
+      x.beginPath(); x.arc(mx, my, s, 0, Math.PI * 2); x.fill();
+    }
+    x.shadowBlur = 0; x.globalCompositeOperation = 'source-over';
+  };
+  mote(50 + ((R() * 40) | 0), 1);
+
+  // 6. Subject + ground ledge, lit from behind: halo, soft rim, a dark but not black body, the card's light in a few lines.
+  const mask = canvas(W, H), mc = mask.getContext('2d'), det = canvas(W, H), dc = det.getContext('2d');
+  mc.fillStyle = '#000'; dc.strokeStyle = rgba(P.core, 0.75); dc.lineCap = 'round';
+  const sub = canvas(W, H), sc = sub.getContext('2d');
+  sc.fillStyle = '#000'; sc.strokeStyle = '#000'; dc.lineJoin = 'round';
+  // subject drawn a touch smaller and off-centre so it reads as a scene, not an emblem
+  sc.save(); const off = (R() - 0.5) * 0.08 * W; sc.translate(W * 0.5 + off, H * 0.33); sc.scale(0.92, 0.92); sc.translate(-W * 0.5, -H * 0.33);
+  dc.save(); dc.translate(W * 0.5 + off, H * 0.33); dc.scale(0.92, 0.92); dc.translate(-W * 0.5, -H * 0.33);
+  drawSubject(SUBJECT[card.id] || 'blade', sc, dc, R, W, H);
+  sc.restore(); dc.restore();
+  mc.drawImage(sub, 0, 0);
+  // ledge
+  mc.beginPath(); mc.moveTo(0, H * (0.6 + R() * 0.04));
+  mc.bezierCurveTo(W * 0.25, H * (0.53 + R() * 0.03), W * 0.7, H * (0.52 + R() * 0.03), W, H * (0.58 + R() * 0.05));
+  mc.lineTo(W, H); mc.lineTo(0, H); mc.closePath(); mc.fill();
+  const tint = (src, color, a = 1, blur = 0) => { const t = canvas(W, H), tc = t.getContext('2d'); if (blur && 'filter' in tc) tc.filter = `blur(${blur}px)`; tc.drawImage(src, 0, 0); tc.filter = 'none'; tc.globalCompositeOperation = 'source-in'; tc.fillStyle = rgba(color, a); tc.fillRect(0, 0, W, H); return t; };
+  // halo bleeding around the edges
+  x.save(); x.globalCompositeOperation = 'screen'; x.shadowColor = rgba(P.main, 0.85); x.shadowBlur = 60; x.globalAlpha = 0.6; x.drawImage(tint(mask, P.light, 1, 6), 0, 0); x.restore();
+  // rim: the softened mask minus itself shifted down, so the top and side edges catch the light
+  const rim = tint(mask, P.core, 1, 1.5), rc = rim.getContext('2d');
+  rc.globalCompositeOperation = 'destination-out';
+  if ('filter' in rc) rc.filter = 'blur(2px)';
+  rc.drawImage(mask, 0, 6); rc.drawImage(mask, 3.5, 4.5); rc.drawImage(mask, -3.5, 4.5);
+  rc.filter = 'none';
+  // body: dark slate in the card's hue, lighter toward the light, falling off downward
+  const body = tint(mask, P.body, 1, 3), bc = body.getContext('2d');
+  bc.globalCompositeOperation = 'source-atop';
+  g = bc.createRadialGradient(lx * W, ly * H - H * 0.06, 0, lx * W, ly * H, W * 0.42);
+  g.addColorStop(0, rgba(P.shadow, 0.95)); g.addColorStop(0.6, rgba(P.shadow, 0.35)); g.addColorStop(1, rgba(P.body, 0));
+  bc.fillStyle = g; bc.fillRect(0, 0, W, H);
+  // a little texture inside the dark so it reads as a painted object, not a hole
+  for (let i = 0; i < 900; i++) {
+    const px = R() * W, py = R() * H * 0.7, l = 6 + R() * 18, an = noise(px / 90, py / 90, 2) * 6.3;
+    bc.strokeStyle = rgba(R() > 0.5 ? P.shadow : P.ground, 0.25); bc.lineWidth = 1 + R() * 2.5;
+    bc.beginPath(); bc.moveTo(px, py); bc.lineTo(px + Math.cos(an) * l, py + Math.sin(an) * l); bc.stroke();
+  }
+  // light wrapping in from the edges, so the form has volume
+  const inv = canvas(W, H), ic = inv.getContext('2d');
+  ic.fillStyle = rgba(P.light, 1); ic.fillRect(0, 0, W, H); ic.globalCompositeOperation = 'destination-out'; ic.drawImage(mask, 0, 0);
+  bc.globalCompositeOperation = 'source-atop';
+  if ('filter' in bc) bc.filter = 'blur(12px)';
+  bc.globalAlpha = 0.5; bc.drawImage(inv, 0, -4); bc.globalAlpha = 1; bc.filter = 'none';
+  x.drawImage(body, 0, 0);
+  x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.8; x.drawImage(rim, 0, 0); x.globalAlpha = 1;
+  if ('filter' in x) x.filter = 'blur(2.4px)';
+  x.globalAlpha = 0.55; x.shadowColor = rgba(P.main, 0.9); x.shadowBlur = 16; x.drawImage(det, 0, 0); x.shadowBlur = 0; x.globalAlpha = 1;
+  x.globalCompositeOperation = 'source-over';
+  if ('filter' in x) x.filter = 'none';
+  mote(10, 0.45);
+
+  // 7. Mist over the ledge and the foot of the subject, so it sits in the scene, not on it.
+  g = x.createLinearGradient(0, H * (hz - 0.12), 0, H * (hz + 0.06));
+  g.addColorStop(0, rgba(P.mid, 0)); g.addColorStop(0.7, rgba(P.mid, 0.22)); g.addColorStop(1, rgba(P.mid, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const mist = canvas(W / 8, H / 8), mic = mist.getContext('2d'), mimg = mic.createImageData(mist.width, mist.height);
+  for (let py = 0; py < mist.height; py++) for (let px = 0; px < mist.width; px++) {
+    const v = py / mist.height, n = noise(px / 9 + 30, py / 5 + 7, 4), band = Math.exp(-Math.pow((v - hz) / 0.08, 2));
+    const o = (py * mist.width + px) * 4; mimg.data[o] = P.mid[0]; mimg.data[o + 1] = P.mid[1]; mimg.data[o + 2] = P.mid[2]; mimg.data[o + 3] = Math.min(255, band * n * n * 420);
+  }
+  mic.putImageData(mimg, 0, 0); x.drawImage(mist, 0, 0, W, H);
+
+  // 7b. An out-of-focus foreground rock on one side, for depth.
+  const fg = canvas(W / 6, H / 6), fgc = fg.getContext('2d'), side = R() > 0.5 ? 1 : -1;
+  fgc.fillStyle = rgba(P.ground, 1); fgc.beginPath();
+  const fx0 = side > 0 ? fg.width : 0, fw = fg.width * (0.22 + R() * 0.12);
+  fgc.moveTo(fx0, fg.height * (0.28 + R() * 0.12));
+  fgc.quadraticCurveTo(fx0 - side * fw * 1.2, fg.height * 0.45, fx0 - side * fw, fg.height);
+  fgc.lineTo(fx0, fg.height); fgc.closePath(); fgc.fill();
+  x.globalAlpha = 0.9; x.drawImage(fg, 0, 0, W, H); x.globalAlpha = 1;
+
+  // 8. Painterly strokes: short dabs along a flow field, coloured from what is under them.
+  const src = x.getImageData(0, 0, W, H).data;
+  x.lineCap = 'round';
+  for (let i = 0; i < 4200; i++) {
+    const px = R() * W, py = R() * H * 0.8, o = ((py | 0) * W + (px | 0)) * 4;
+    const ang = noise(px / 140 + 11, py / 140 + 3, 3) * Math.PI * 4, len = 5 + R() * 16, wdt = 1.2 + R() * 3.4, sh = 0.9 + R() * 0.25;
+    const ex = Math.min(W - 1, Math.max(0, px + Math.cos(ang) * len)) | 0, ey = Math.min(H - 1, Math.max(0, py + Math.sin(ang) * len)) | 0, o2 = (ey * W + ex) * 4;
+    if (Math.abs(src[o] + src[o + 1] + src[o + 2] - src[o2] - src[o2 + 1] - src[o2 + 2]) > 60) continue; // don't drag paint across an edge
+    x.strokeStyle = `rgba(${Math.min(255, src[o] * sh) | 0},${Math.min(255, src[o + 1] * sh) | 0},${Math.min(255, src[o + 2] * sh) | 0},${0.08 + R() * 0.16})`;
+    x.lineWidth = wdt; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len); x.stroke();
+  }
+
+  // 9. Vignette and the ground falling into dark (the card body fades in over this).
+  g = x.createRadialGradient(W * 0.5, H * 0.32, W * 0.25, W * 0.5, H * 0.4, W * 0.95);
+  g.addColorStop(0, 'rgba(6,7,9,0)'); g.addColorStop(1, 'rgba(6,7,9,.7)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  // 10. Fine grain.
+  const fin = x.getImageData(0, 0, W, H), fd = fin.data, gr = rng(seed ^ 0x9e3779b9);
+  for (let i = 0; i < fd.length; i += 4) { const n = (gr() - 0.5) * 10; fd[i] += n; fd[i + 1] += n; fd[i + 2] += n; }
+  x.putImageData(fin, 0, 0);
+
+  const url = out.toDataURL('image/jpeg', 0.9);
+  artCache.set(card.id, url);
+  return url;
+}
+
+/* ---------- the player's own art, through the anime filter ---------- */
+function setUserArt(id, img) { if (img) userArt.set(id, img); else userArt.delete(id); for (const k of [...userArtCache.keys()]) if (k.startsWith(id + '|')) userArtCache.delete(k); }
+const hasUserArt = (id) => userArt.has(id);
+
+/** Posterize each channel into N flat levels, then ink where the bands meet (same rules as the SVG filter it replaces). */
+function celProcess(img, { celArt = true, levels = 4, ink = 0.55 } = {}) {
+  const W = ART_W, H = ART_H, cv = canvas(W, H), x = cv.getContext('2d');
+  const s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, (W - w) / 2, (H - h) * 0.4, w, h);
+  if (!celArt) return cv.toDataURL('image/jpeg', 0.92);
+  const im = x.getImageData(0, 0, W, H), d = im.data, N = Math.max(2, Math.min(8, Math.round(levels)));
+  // soften (3x3 box) so posterize doesn't speckle
+  const b = new Uint8ClampedArray(d.length);
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) for (let ch = 0; ch < 3; ch++) {
+    let sum = 0, cnt = 0;
+    for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xq = xx + dx; if (xq < 0 || xq >= W) continue; sum += d[(yy * W + xq) * 4 + ch]; cnt++; } }
+    b[(y * W + xx) * 4 + ch] = sum / cnt;
+  }
+  const lum = new Float32Array(W * H);
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    for (let ch = 0; ch < 3; ch++) d[i + ch] = ((Math.min(N - 1, Math.floor((b[i + ch] / 256) * N)) + 0.5) / N) * 255;
+    lum[p] = (0.2125 * d[i] + 0.7154 * d[i + 1] + 0.0721 * d[i + 2]) / 255;
+  }
+  if (ink > 0) for (let y = 1; y < H - 1; y++) for (let xx = 1; xx < W - 1; xx++) {
+    const p = y * W + xx;
+    const lap = 8 * lum[p] - lum[p - 1] - lum[p + 1] - lum[p - W] - lum[p + W] - lum[p - W - 1] - lum[p - W + 1] - lum[p + W - 1] - lum[p + W + 1];
+    if (lap >= 0.2) { const i = p * 4; d[i] += (7 - d[i]) * ink; d[i + 1] += (8 - d[i + 1]) * ink; d[i + 2] += (11 - d[i + 2]) * ink; }
+  }
+  x.putImageData(im, 0, 0);
+  return cv.toDataURL('image/jpeg', 0.92);
+}
+
+/* ---------- painting off the critical path ----------
+   A painted placeholder takes a moment, so the first request gets a cheap soft wash in the card's
+   colour and the real painting is queued, one card per idle slice. When it's done, every face of that
+   card on the page swaps to it. */
+const quick = new Map(), queue = [];
+let pumping = false;
+function quickWash(card) {
+  if (quick.has(card.id)) return quick.get(card.id);
+  const c = toOklch(card.hex), C = Math.max(c.C, 0.035);
+  const mid = oklchRgb(0.3, Math.min(C * 0.75, 0.1), c.h), dark = oklchRgb(0.1, Math.min(C * 0.3, 0.025), c.h);
+  const cv = canvas(60, 84), x = cv.getContext('2d'), g = x.createRadialGradient(30, 26, 2, 30, 34, 52);
+  g.addColorStop(0, rgba(mid)); g.addColorStop(1, rgba(dark));
+  x.fillStyle = g; x.fillRect(0, 0, 60, 84);
+  const url = cv.toDataURL();
+  quick.set(card.id, url);
+  return url;
+}
+const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 120 }) : setTimeout(fn, 16));
+function pump() {
+  if (pumping) return;
+  pumping = true;
+  const step = () => {
+    const card = queue.shift();
+    if (!card) { pumping = false; return; }
+    if (!artCache.has(card.id)) {
+      const url = paintPlaceholder(card);
+      if (!userArt.has(card.id)) document.querySelectorAll(`.mc-card[data-id="${card.id}"] .mc-art`).forEach((el) => (el.style.backgroundImage = `url('${url}')`));
+    }
+    idle(step);
+  };
+  idle(step);
+}
+function requestPainting(card) {
+  if (!queue.some((q) => q.id === card.id)) queue.push(card);
+  pump();
+}
+
+/** The art URL for a card under the current style. */
+function artUrl(card, style) {
+  const img = userArt.get(card.id);
+  if (!img) {
+    if (artCache.has(card.id)) return artCache.get(card.id);
+    requestPainting(card);
+    return quickWash(card);
+  }
+  const key = `${card.id}|${style.celArt}|${style.levels}|${style.ink}`;
+  if (!userArtCache.has(key)) userArtCache.set(key, celProcess(img, style));
+  return userArtCache.get(key);
+}
+
+// src/ui/card/card.js
+// Card(card, layout): one record, three layouts (full 240x336, inspect 360x504, mini 112x156), plus the blank back.
+// Matte, full-bleed art, the card's dark body fading up over the lower art, a thin static outline in the card's
+// own three colour bands. Every size is written in calc(var(--k) * Npx) so the HUD can scale it with --ui.
+//
+// Ported from the Style Lab's `src/card-ui/card.js`; the only change is where the record comes from — this
+// game's own card shelf (ui/card/data.js) instead of the lab's starter table — and how a mod's unit prints.
+
+const LAYOUT = {
+  full: { W: 240, H: 336 },
+  inspect: { W: 360, H: 504 },
+  mini: { W: 112, H: 156 },
+};
+
+/** Shared render options (set by the lab from settings). */
+const OPTS = { fade: 'smooth', celArt: true, levels: 4, ink: 0.55, statIcons: true };
+const setOpts = (o) => Object.assign(OPTS, o);
+
+/* ---------- text measuring (canvas, real fonts) ---------- */
+const mctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+const FONT_DISPLAY = '"Chakra Petch"';
+const FONT_BODY = 'Archivo';
+function tw(text, font, ls = 0) {
+  if (!mctx) return text.length * 7;
+  mctx.font = font;
+  return mctx.measureText(text).width + ls * Math.max(0, [...text].length - 1);
+}
+const fName = (px) => `italic 700 ${px}px ${FONT_DISPLAY}, sans-serif`;
+const fLabel = (px) => `600 ${px}px ${FONT_BODY}, sans-serif`;
+/** Largest size <= max at which the name fits on one line. */
+function fitName(name, maxW, max, min) {
+  let f = max;
+  while (f > min && tw(name, fName(f), f * 0.01) > maxW) f -= 0.5;
+  return f;
+}
+/** Word wrap with **bold** runs; returns line count at this size. */
+function lineCount(text, maxW, px, italic = false) {
+  const plain = text.replace(/\*\*/g, '');
+  const font = italic ? `italic 400 ${px}px ${FONT_DISPLAY}, sans-serif` : `400 ${px}px ${FONT_BODY}, sans-serif`;
+  const words = plain.split(/\s+/).filter(Boolean), sp = tw(' ', font);
+  let lines = 1, w = 0;
+  for (const wd of words) {
+    const x = tw(wd, font) * 1.03; // bold runs are a touch wider
+    if (w && w + sp + x > maxW) { lines++; w = x; } else w += (w ? sp : 0) + x;
+  }
+  return lines;
+}
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const rich = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const tri = (up) => `<i class="mc-tri ${up ? 'up' : 'dn'}" aria-hidden="true"></i>`;
+
+/** CSS custom properties that carry the card's identity. */
+function cardVars(card) {
+  const R = roles(card.hex);
+  return `--card:${card.hex};--card-ui:${card.ui};--r-core:${R.core};--r-main:${R.main};--r-deep:${R.deep}`;
+}
+
+function rowsHtml(card, layout) {
+  const mods = [...card.gains.map((m) => ({ ...m, g: true })), ...card.deducts.map((m) => ({ ...m, g: false }))];
+  const W = layout === 'inspect' ? 360 - 44 : 240 - 32;
+  const lfs = layout === 'inspect' ? 11 : 10;
+  return mods.map((m) => {
+    const s = STATS[m.stat];
+    // the inspect face prints where the mod leaves the body, so it needs that much more beside the value
+    const after = layout === 'inspect' && m.after
+      ? `<span class="mc-after">→ ${esc(m.after)}</span>`
+      : '';
+    let label = s.name.toUpperCase(), ls = 0.14;
+    // the label gets what's left after the icon, the value and the landing figure; tighten the tracking first
+    const room = W - (OPTS.statIcons ? 22 : 0) - 64 - (after ? 30 : 0);
+    if (tw(label, fLabel(lfs), lfs * ls) > room) ls = 0.06;
+    if (tw(label, fLabel(lfs), lfs * ls) > room) label = s.abbr;
+    return `<div class="mc-row ${m.g ? 'gain' : 'deduct'}">${OPTS.statIcons ? icon(s.icon, 'mc-ic') : ''}<span class="mc-lbl" style="letter-spacing:${ls}em">${esc(label)}</span><span class="mc-val">${tri(m.g)}${fmtMod(m.stat, m.value)}</span>${after}</div>`;
+  }).join('');
+}
+
+function miniRows(card) {
+  const out = [];
+  const g = card.gains[0], d = card.deducts[0];
+  const row = (m, good) => { const s = STATS[m.stat]; return `<div class="mc-row ${good ? 'gain' : 'deduct'}">${icon(s.icon, 'mc-ic')}<span class="mc-lbl${s.abbr.length > 4 ? ' long' : ''}">${s.abbr}</span><span class="mc-val">${tri(good)}${fmtMod(m.stat, m.value)}</span></div>`; };
+  if (g) out.push(row(g, true));
+  else out.push(`<div class="mc-row passive"><i class="mc-dia" aria-hidden="true"></i><span class="mc-lbl">Passive</span></div>`);
+  if (d) out.push(row(d, false));
+  else if (card.gains[1]) out.push(row(card.gains[1], true));
+  return out.join('');
+}
+
+/** HTML string for one card face. */
+function cardHtml(card, layout = 'full', extra = '') {
+  const art = artUrl(card, OPTS);
+  const fade = OPTS.fade === 'stepped' ? 'stepped' : 'smooth';
+  const head = `<div class="mc-card mc-${layout} fade-${fade} ${extra}" data-id="${card.id}" style="${cardVars(card)}" role="img" aria-label="${esc(card.name)} card">`
+    + `<div class="mc-face"><div class="mc-art" style="background-image:url('${art}')"></div><div class="mc-fade"></div><div class="mc-grain"></div>`;
+  const no = String(card.no).padStart(2, '0');
+  if (layout === 'mini') {
+    const fs = fitName(card.name, 96, 14, 10);
+    return head + `<div class="mc-txt"><div class="mc-name" style="font-size:calc(var(--k) * ${fs}px)">${esc(card.name)}</div><div class="mc-rows">${miniRows(card)}</div></div></div></div>`;
+  }
+  const insp = layout === 'inspect';
+  const cw = insp ? 360 - 44 : 240 - 32;
+  const fs = insp ? fitName(card.name, cw, 34, 22) : fitName(card.name, cw, 24, 17);
+  const nrows = card.gains.length + card.deducts.length;
+  let body = '', foot = '';
+  if (insp) {
+    // inspect: the full rule and the flavour line, sized to fit the space under the rows
+    const top = 312 + nrows * 28 + 10 + 10, bottom = 504 - 20;
+    let pfs = 14, plh = 20, lines = lineCount(card.passiveFull, cw, pfs);
+    const flLines = card.flavor ? lineCount(card.flavor, cw, 13, true) : 0;
+    const need = () => lines * plh + (flLines ? 10 + flLines * 18 : 0);
+    while (top + need() > bottom && pfs > 12) { pfs -= 0.5; plh = Math.round(pfs * 1.42); lines = lineCount(card.passiveFull, cw, pfs); }
+    const showFlavor = flLines && top + need() <= bottom;
+    body = `<div class="mc-rule"></div><p class="mc-passive" style="font-size:calc(var(--k) * ${pfs}px);line-height:calc(var(--k) * ${plh}px)">${rich(card.passiveFull)}</p>`
+      + (showFlavor ? `<p class="mc-flavor">${esc(card.flavor)}</p>` : '');
+  } else if (!card.summary && card.passiveShort) {
+    body = `<div class="mc-rule"></div><p class="mc-passive">${rich(card.passiveShort)}</p>`;
+  } else if (card.flavor) {
+    foot = `<p class="mc-flavor bottom">${esc(card.flavor)}</p>`;
+  }
+  return head
+    + `<div class="mc-txt"><div class="mc-name" style="font-size:calc(var(--k) * ${fs}px)">${esc(card.name)}</div>`
+    + `<div class="mc-type"><span>${esc(typeLabel(card))}</span><span class="mc-no">${no}</span></div>`
+    + `<div class="mc-rows">${rowsHtml(card, layout)}</div>${body}</div>${foot}</div></div>`;
+}
+
+/** The back: blank for now, the body colour and the outline. `card` null = a neutral (deck) back. */
+function backHtml(card, layout = 'full', extra = '') {
+  const vars = card ? cardVars(card) : '--r-core:#E8DCC4;--r-main:#B8925A;--r-deep:#5A452A';
+  const id = card ? ` data-id="${esc(card.id)}"` : '';
+  return `<div class="mc-card mc-${layout} mc-back ${extra}"${id} style="${vars}" role="img" aria-label="Card back"><div class="mc-face"><div class="mc-grain"></div></div></div>`;
+}
+
+function el(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+
+// src/ui/card/styles.js
+// All Card UI / HUD styles. Tokens live on .mcui so a game can lift this block as-is.
+// Sizes: cards use calc(var(--k) * N), the HUD uses calc(var(--ui) * N). Design px are at 1920 x 1080.
+const k = (n) => `calc(var(--k) * ${n}px)`;
+const u = (n) => `calc(var(--ui) * ${n}px)`;
+const LABEL = `font-family:var(--font-body);font-weight:600;font-stretch:87%;letter-spacing:.14em;text-transform:uppercase`;
+
+// The face alone (tokens + the card): what the room's HUD injects. The Style Lab's HUD mock and page chrome
+// below use bare class names (.fill, .hint, .deck, .tilt…) the room's own HUD also uses, so they stay sandbox-only.
+const CARD_FACE_CSS = `
+.mcui{
+  --ink-0:#0B0C0E; --ink-1:#121417; --ink-2:#1A1D21;
+  --line:rgba(232,220,196,.14); --line-strong:rgba(232,220,196,.28);
+  --bone:#E8DCC4; --bone-dim:#A39A88; --bone-faint:#6E685E;
+  --brass:#B8925A; --brass-hi:#D9B57A;
+  --gain:#9FD3A6; --deduct:#E2735C;
+  --p1:#FF9A3C; --p2:#3CD6FF; --enemy:#E83A8C;
+  --player:#A39A88; --player-ui:#C9BFAE;
+  --font-display:'Chakra Petch','Segoe UI',system-ui,sans-serif;
+  --font-body:Archivo,'Helvetica Neue',Arial,sans-serif;
+  --t-fast:120ms; --t-mid:220ms; --t-slow:360ms;
+  --ease-out:cubic-bezier(.2,.8,.2,1); --ease-in:cubic-bezier(.5,0,.8,.4);
+  --bw:2px; --ui:1; --k:1;
+  font-family:var(--font-body); font-variant-numeric:tabular-nums; color:var(--bone);
+}
+.mcui .mci{display:block;flex:none;stroke-width:1.5;overflow:visible}
+.mcui *,.mcui *::before,.mcui *::after{box-sizing:border-box}
+.mcui button{font:inherit}
+.mcui [hidden]{display:none!important}
+
+/* ───────────── the card ───────────── */
+.mc-card{position:relative;flex:none;width:${k(240)};height:${k(336)};border-radius:${k(6)};color:var(--bone);font-variant-numeric:tabular-nums;
+  text-align:left;user-select:none;-webkit-user-select:none}
+.mc-mini{width:${k(112)};height:${k(156)};border-radius:${k(4)}}
+.mc-inspect{width:${k(360)};height:${k(504)};border-radius:${k(8)}}
+/* the outline: three hard bands of the card's own colours, lit from the top left. Static. */
+.mc-card::before{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:conic-gradient(from 0deg, var(--r-main) 0deg 134deg, var(--r-deep) 134deg 155deg, var(--r-main) 155deg 314deg, var(--r-core) 314deg 335deg, var(--r-main) 335deg 360deg)}
+.mc-card.mc-plain::before{background:var(--line-strong)}
+/* no outline: drop the band, or its anti-aliased rim shows as pale specks at the corners */
+.mc-nobw .mc-card::before,.mc-card.mc-nobw::before{display:none}
+.mc-face{position:absolute;inset:var(--bw);border-radius:max(1px, calc(${k(6)} - var(--bw)));overflow:hidden;background:var(--ink-1);isolation:isolate}
+.mc-mini .mc-face{border-radius:max(1px, calc(${k(4)} - var(--bw)))}
+.mc-inspect .mc-face{border-radius:max(1px, calc(${k(8)} - var(--bw)))}
+.mc-art{position:absolute;inset:0;background-size:cover;background-position:50% 40%;background-color:var(--ink-1)}
+/* the body comes up from below over the art: smooth taper, or hard cel steps */
+.mc-fade{position:absolute;inset:0;--a:28%;--b:44%;--c:52%;--d:60%;
+  background:linear-gradient(to bottom, rgba(18,20,23,0) var(--a), rgba(18,20,23,.55) var(--b), rgba(18,20,23,.9) var(--c), #121417 var(--d))}
+.fade-stepped .mc-fade{background:linear-gradient(to bottom, rgba(18,20,23,0) 0 var(--a), rgba(18,20,23,.42) var(--a) var(--b), rgba(18,20,23,.74) var(--b) var(--c), rgba(18,20,23,.92) var(--c) var(--d), #121417 var(--d))}
+.mc-inspect .mc-fade{--a:26%;--b:39%;--c:48%;--d:56%}
+.mc-mini .mc-fade{--a:28%;--b:44%;--c:55%;--d:64%}
+.mc-grain{position:absolute;inset:0;background-image:var(--mc-grain);background-size:96px 96px;opacity:.05;mix-blend-mode:overlay;pointer-events:none}
+.mc-txt{position:absolute;left:${k(16)};right:${k(16)};top:${k(164)};display:flex;flex-direction:column}
+.mc-name{height:${k(28)};line-height:${k(28)};font-family:var(--font-display);font-style:italic;font-weight:700;white-space:nowrap;letter-spacing:.01em;color:var(--bone);
+  text-shadow:0 1px 0 rgba(11,12,14,.55),0 0 ${k(10)} rgba(11,12,14,.5)}
+.mc-type{display:flex;justify-content:space-between;align-items:baseline;margin-top:${k(4)};height:${k(12)};line-height:${k(12)};font-size:${k(10)};${LABEL};color:var(--bone-dim)}
+.mc-no{color:var(--bone-faint);letter-spacing:.06em}
+.mc-rows{display:flex;flex-direction:column;margin-top:${k(8)}}
+.mc-row{display:flex;align-items:center;height:${k(22)};min-width:0}
+.mc-ic{width:${k(14)};height:${k(14)};color:var(--bone-dim);margin-right:${k(8)};stroke-width:1.6}
+.mc-lbl{font-size:${k(10)};line-height:${k(12)};${LABEL};color:var(--bone-dim);white-space:nowrap;overflow:hidden;min-width:0}
+.mc-val{margin-left:auto;padding-left:${k(8)};display:flex;align-items:center;gap:${k(5)};font:600 ${k(15)}/${k(18)} var(--font-body);white-space:nowrap}
+.gain .mc-val{color:var(--gain)} .deduct .mc-val{color:var(--deduct)}
+.mc-tri{display:block;width:${k(7)};height:${k(6)};background:currentColor}
+.mc-tri.up{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.mc-tri.dn{clip-path:polygon(0 0,100% 0,50% 100%)}
+.mc-rule{height:1px;background:var(--line);margin-top:${k(8)}}
+.mc-passive{margin:${k(9)} 0 0;font:400 ${k(13)}/${k(18)} var(--font-body);color:var(--bone);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.mc-passive b{font-weight:600}
+.mc-flavor{margin:0;font:italic 400 ${k(12)}/${k(16)} var(--font-display);color:var(--bone-dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.mc-flavor.bottom{position:absolute;left:${k(16)};right:${k(16)};bottom:${k(14)}}
+/* inspect */
+.mc-inspect .mc-txt{left:${k(22)};right:${k(22)};top:${k(244)}}
+.mc-inspect .mc-name{height:${k(40)};line-height:${k(40)}}
+.mc-inspect .mc-type{margin-top:${k(6)};font-size:${k(11)};height:${k(13)};line-height:${k(13)}}
+.mc-inspect .mc-rows{margin-top:${k(10)}}
+.mc-inspect .mc-row{height:${k(28)}}
+.mc-inspect .mc-ic{width:${k(16)};height:${k(16)};margin-right:${k(10)}}
+.mc-inspect .mc-lbl{font-size:${k(11)}}
+.mc-inspect .mc-val{font-size:${k(17)};gap:${k(6)}}
+.mc-inspect .mc-tri{width:${k(8)};height:${k(7)}}
+.mc-after{padding-left:${k(6)};font:500 ${k(11)}/${k(14)} var(--font-body);font-variant-numeric:tabular-nums;color:var(--bone-dim);white-space:nowrap}
+.mc-inspect .mc-rule{margin-top:${k(10)}}
+.mc-inspect .mc-passive{margin-top:${k(10)};-webkit-line-clamp:6}
+.mc-inspect .mc-flavor{margin-top:${k(10)};font-size:${k(13)};line-height:${k(18)}}
+/* mini */
+.mc-mini .mc-txt{left:${k(8)};right:${k(8)};top:${k(84)}}
+.mc-mini .mc-name{height:${k(18)};line-height:${k(18)}}
+.mc-mini .mc-rows{margin-top:${k(4)}}
+.mc-mini .mc-row{height:${k(17)}}
+.mc-mini .mc-ic{width:${k(12)};height:${k(12)};margin-right:${k(4)};stroke-width:1.67}
+.mc-mini .mc-lbl{font-size:${k(10)};letter-spacing:.06em}
+.mc-mini .mc-lbl.long{letter-spacing:0}
+.mc-mini .mc-val{font-size:${k(11)};line-height:${k(14)};gap:${k(3)};padding-left:${k(3)};letter-spacing:-.01em}
+.mc-mini .mc-tri{width:${k(6)};height:${k(5)}}
+.mc-mini .passive .mc-lbl{color:var(--bone-dim)}
+.mc-dia{display:block;width:${k(7)};height:${k(7)};background:var(--bone-dim);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);margin:0 ${k(9)} 0 ${k(2)}}
+/* a card that's lifted, dragged or inspected casts the one shadow */
+.mc-lifted{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+`;
+
+const CARD_TEMPLATE_CSS = CARD_FACE_CSS + `
+/* ───────────── HUD ───────────── */
+.hud-wrap{display:flex;flex-direction:column;gap:12px;align-items:center}
+.hud-stage{position:relative;width:var(--stage-w,100%);aspect-ratio:16/9;overflow:hidden;background:#07080a;outline:1px solid var(--line);
+  user-select:none;-webkit-user-select:none;touch-action:manipulation;contain:layout paint}
+.hud-stage:focus-visible{outline:1px solid var(--line-strong)}
+.hud-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;transition:filter var(--t-mid) var(--ease-out)}
+.hud-shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 46%, rgba(7,8,10,0) 55%, rgba(7,8,10,.55) 100%)}
+.hud-lowhp{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 400ms var(--ease-out);
+  background:radial-gradient(90% 80% at 50% 50%, rgba(11,12,14,0) 40%, rgba(11,12,14,1) 100%)}
+.hud{position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;color:var(--bone)}
+.mcui .lbl{font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);white-space:nowrap}
+.hud-fade{transition:opacity var(--t-mid) var(--ease-out)}
+.hud-stage.inspecting .hud-fade{opacity:0}
+.hud-stage.inspecting .hud-canvas{filter:blur(8px)}
+.hud-stage.inspecting .hud-bc{z-index:8}
+.dia{display:inline-block;flex:none;width:${u(10)};height:${u(10)};background:currentColor;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.kc{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:${u(16)};height:${u(16)};padding:0 ${u(4)};border:1px solid var(--line-strong);
+  border-radius:2px;background:var(--ink-1);font:600 ${u(10)}/1 var(--font-body);color:var(--bone);letter-spacing:.04em;text-transform:uppercase}
+
+/* bars (shared by the top-left panel, the boss bar and overhead) */
+.plate{position:relative;padding:2px;background:rgba(11,12,14,.75);border-radius:1px}
+.track{position:relative;overflow:hidden;background:rgba(232,220,196,.1);border-radius:1px}
+.track > i{position:absolute;inset:0;transform-origin:0 50%;will-change:transform}
+.track .ghost{background:rgba(232,220,196,.7)}
+.track .fill{background:var(--enemy)}
+.track .notch{position:absolute;top:0;bottom:0;left:auto;width:1px;background:rgba(11,12,14,.9);transform:none;inset:auto;height:100%}
+.track .heal{background:#fff;opacity:0}
+
+/* top left: you */
+.hud-tl{position:absolute;left:${u(32)};top:${u(32)};display:flex;flex-direction:column;gap:${u(6)}}
+.hud-tl .who{display:flex;align-items:center;gap:${u(8)};color:var(--player)}
+.hud-tl .hp{display:flex;align-items:center;gap:${u(12)}}
+.hud-tl .hp .track{width:${u(320)};height:${u(10)}}
+.hud-tl .hp .fill{background:var(--p1)}
+.hud-tl .num{display:flex;align-items:baseline;gap:${u(4)};white-space:nowrap}
+.hud-tl .num b{font:600 ${u(18)}/${u(20)} var(--font-body);color:var(--bone);transition:color var(--t-mid)}
+.hud-tl .num span{font:400 ${u(13)}/${u(16)} var(--font-body);color:var(--bone-dim)}
+.hud-tl .st{margin-top:${u(-2)};transition:opacity 300ms;align-self:flex-start}
+.hud-tl .st .track{width:${u(320)};height:${u(3)}}
+.hud-tl .st .fill{background:rgba(232,220,196,.6)}
+.hud-tl.low .hp .fill{animation:hpPulse 1.2s ease-in-out infinite}
+.hud-tl.crit .num b{color:var(--deduct)}
+@keyframes hpPulse{50%{opacity:.55}}
+
+/* top center: boss / elite */
+.hud-tc{position:absolute;left:50%;top:${u(32)};display:flex;flex-direction:column;align-items:center;gap:${u(8)};transform:translateX(-50%);transition:opacity var(--t-mid) var(--ease-out)}
+.hud-tc.off{opacity:0}
+.hud-tc .bname{font:600 ${u(20)}/${u(24)} var(--font-display);letter-spacing:.01em;color:var(--bone);white-space:nowrap}
+.hud-tc .bname small{display:block;text-align:center;font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);margin-bottom:${u(2)}}
+.hud-tc .bbar{position:relative}
+.hud-tc .track{height:${u(10)};width:var(--bw-boss)}
+.hud-tc .tick{position:absolute;top:${u(-4)};bottom:${u(-4)};width:2px;margin-left:-1px;background:var(--brass)}
+.hud-tc .chips{display:flex;gap:${u(6)};margin-top:${u(2)}}
+.chip{display:flex;align-items:center;gap:${u(6)};height:${u(20)};padding:0 ${u(8)} 0 0;background:rgba(11,12,14,.75);border-radius:2px;overflow:hidden}
+.chip::before{content:"";align-self:stretch;width:2px;background:var(--card-ui)}
+.chip .lbl{color:var(--bone)}
+.chip.pop{animation:pop 200ms var(--ease-out)}
+@keyframes pop{from{transform:scale(1.6)}to{transform:scale(1)}}
+
+/* room title */
+.hud-room{position:absolute;left:50%;top:${u(40)};transform:translateX(-50%);text-align:center;opacity:0;transition:opacity 500ms var(--ease-out)}
+.hud-room.on{opacity:1;transition-duration:var(--t-mid)}
+.hud-room b{display:block;font:600 ${u(32)}/${u(38)} var(--font-display);letter-spacing:.01em;white-space:nowrap}
+.hud-room .lbl{display:block;color:var(--brass)}
+
+/* top right: the room */
+.hud-tr{position:absolute;right:${u(32)};top:${u(32)};text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:${u(2)}}
+.hud-tr .foes{display:flex;align-items:baseline;gap:${u(6)}}
+.hud-tr .foes b{font:600 ${u(24)}/${u(28)} var(--font-body)}
+.hud-tr .clear{font:600 ${u(24)}/${u(28)} var(--font-body);color:var(--brass);letter-spacing:.08em}
+
+/* bottom left: live stats */
+.hud-bl{position:absolute;left:${u(32)};bottom:${u(40)};display:grid;grid-template-columns:repeat(2, ${u(116)});column-gap:${u(20)};pointer-events:auto}
+.srow{position:relative;display:flex;align-items:center;height:${u(24)};gap:${u(8)};border-bottom:1px solid var(--line)}
+.srow .mci{width:${u(14)};height:${u(14)};color:var(--bone-dim)}
+.srow .lbl{flex:1}
+.srow .v{display:flex;align-items:center;gap:${u(4)};font:600 ${u(15)}/${u(18)} var(--font-body);color:var(--bone)}
+.srow .v .mc-tri,.srow .v .nt{width:${u(7)};height:${u(6)};flex:none}
+.srow .v .mc-tri.up{background:var(--gain)} .srow .v .mc-tri.dn{background:var(--deduct)}
+.srow .base{display:none;font:400 ${u(11)}/1 var(--font-body);color:var(--bone-faint)}
+.hud-bl:hover .srow .base,.hud.alt .srow .base{display:inline}
+.srow .flash{position:absolute;inset:0 ${u(-6)};opacity:0;pointer-events:none}
+.srow .flash.g{background:var(--gain)} .srow .flash.d{background:var(--deduct)}
+.srow .flash.go{animation:rowFlash 220ms var(--ease-in) forwards}
+@keyframes rowFlash{0%{opacity:.28}100%{opacity:0}}
+
+/* bottom center: slots */
+.hud-bc{position:absolute;left:50%;bottom:${u(40)};transform:translateX(-50%);display:flex;gap:${u(12)}}
+.slot{position:relative;width:${u(112)};height:${u(156)};border-radius:${u(4)};pointer-events:auto;cursor:pointer;--k:var(--ui)}
+.slot::before{content:"";position:absolute;inset:0;border:1px solid rgba(232,220,196,.085);border-radius:inherit;background:rgba(11,12,14,.35)}
+.slot .empty{position:absolute;left:50%;top:50%;width:${u(10)};height:${u(10)};margin:${u(-5)};color:var(--bone-faint);stroke-width:1.6}
+.slot .holder{position:absolute;inset:0;transition:transform var(--t-fast) var(--ease-out)}
+.slot .holder .mc-card{transition:box-shadow var(--t-fast)}
+.slot:hover .holder,.slot.hover .holder{transform:translateY(${u(-4)})}
+.slot:hover .holder .mc-card,.slot.hover .holder .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.slot:active .holder{transform:translateY(${u(-4)}) scale(.97)}
+.slot .kc{position:absolute;left:50%;bottom:${u(-8)};transform:translateX(-50%);z-index:2}
+.slot .flashring{position:absolute;inset:-2px;border:2px solid var(--card-ui);border-radius:${u(5)};opacity:0;pointer-events:none;z-index:1}
+.slot .flashring.go{animation:ringFlash 220ms var(--ease-in) forwards}
+@keyframes ringFlash{0%{opacity:1}100%{opacity:0}}
+.slot .lockov{position:absolute;inset:0;border:1px solid var(--enemy);background:rgba(11,12,14,.55);border-radius:inherit;display:none;flex-direction:column;align-items:center;justify-content:center;gap:${u(6)};z-index:1}
+.slot.locked .lockov{display:flex}
+.slot.locked .holder{opacity:.4}
+.slot.locked{cursor:not-allowed}
+.slot.locked:hover .holder{transform:none}
+.slot .lockov .mci{width:${u(16)};height:${u(16)};color:var(--enemy)}
+.slot .lockov .lbl{color:var(--bone)}
+.slot.out .holder{opacity:0}
+.slot.nudge{animation:nudge 240ms var(--ease-out)}
+@keyframes nudge{25%{transform:translateX(${u(-3)})}75%{transform:translateX(${u(3)})}}
+.slot:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
+
+/* feed + hint above the rail */
+.hud-feed{position:absolute;left:50%;bottom:${u(40 + 156 + 12)};transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:${u(4)}}
+.hud-feed .msg{display:flex;align-items:center;gap:${u(8)};color:var(--bone);transition:opacity var(--t-mid) var(--ease-out),transform var(--t-mid) var(--ease-out)}
+.hud-feed .msg .lbl{color:var(--bone)}
+.hud-feed .msg .dia{width:${u(8)};height:${u(8)}}
+.hud-feed .msg.in{opacity:0;transform:translateY(${u(4)})}
+.hud-feed .msg.out{opacity:0}
+.hud-feed .hint{color:var(--bone-dim)}
+
+/* bottom right: deck */
+.hud-br{position:absolute;right:${u(32)};bottom:${u(40)};display:flex;align-items:center;gap:${u(16)}}
+.hud-br.raise{z-index:6}
+.deck-info{display:flex;flex-direction:column;align-items:flex-end;gap:${u(3)};text-align:right}
+.deck-info .cnt{display:flex;align-items:baseline;gap:${u(4)}}
+.deck-info .cnt b{font:600 ${u(18)}/${u(20)} var(--font-body)}
+.deck-info .cnt span{font:400 ${u(13)}/${u(16)} var(--font-body);color:var(--bone-dim)}
+.deck-info .next{display:flex;align-items:center;gap:${u(6)};height:${u(16)}}
+.deck-info .next.ready .lbl{color:var(--bone)}
+.deck-info .next.full .lbl{color:var(--bone)}
+.deck{position:relative;width:${u(104)};height:${u(146)};pointer-events:auto;cursor:pointer;--k:calc(var(--ui) * 104 / 112);--bw:1px}
+.deck .layer{position:absolute;left:0;top:0}
+.deck .mc-face{background:#16181c}
+.deck .layer:nth-child(1){transform:translate(${u(4)},${u(4)})}
+.deck .layer:nth-child(2){transform:translate(${u(2)},${u(2)})}
+.deck .top{position:absolute;left:0;top:0;transition:transform var(--t-fast) var(--ease-out)}
+.deck:hover .top{transform:translateY(${u(-2)})}
+.deck .timer{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.deck .timer path{fill:none;stroke:var(--brass);stroke-width:2;transition:stroke var(--t-mid)}
+.deck.soon .timer path{stroke:var(--brass-hi)}
+.deck.soon{animation:deckPulse 1s ease-in-out infinite}
+@keyframes deckPulse{0%,100%{transform:scale(1)}15%{transform:scale(1.02)}}
+.deck.ready .timer path{stroke:var(--brass-hi)}
+.deck.empty .top,.deck.empty .layer{opacity:0}
+.deck:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
+.deck.nudge{animation:nudge 240ms var(--ease-out)}
+
+/* paths: the slot rail and the flight arc */
+.hud-paths{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.hud-paths .rl{fill:none;stroke:rgba(232,220,196,.12);stroke-width:1}
+.hud-paths .tick{fill:var(--bone-faint)}
+.hud-paths .arc{fill:none;stroke:var(--brass);stroke-width:1;opacity:0}
+
+/* overhead: bars, card marks, status pips */
+.ov-layer{position:absolute;inset:0;transition:opacity var(--t-mid)}
+.ov{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity;transition:opacity 300ms}
+.ov .name{margin-bottom:${u(4)};color:var(--bone)}
+.ov .marks{display:flex;gap:${u(3)};margin-bottom:${u(4)};height:${u(8)}}
+.ov .marks i{display:block;width:${u(8)};height:${u(8)};clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.ov .marks i.on{background:var(--card-ui)}
+.ov .marks i.off{background:var(--bone-faint);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 22%,22% 50%,50% 78%,78% 50%,50% 22%)}
+.ov .marks i.pop{animation:pop 200ms var(--ease-out)}
+.ov .cardnames{margin-bottom:${u(4)};color:var(--bone);opacity:0;transition:opacity var(--t-fast)}
+.ov.hover .cardnames{opacity:1}
+.ov .plate{position:relative}
+.ov.hero .track{width:${u(88)};height:${u(8)}}
+.ov.hero .fill{background:var(--p1)}
+.ov.creep .track{width:${u(64)};height:${u(6)}}
+.ov.elite .track{width:${u(96)};height:${u(8)}}
+.ov .stam{margin-top:2px;width:${u(88)};height:${u(2)};background:rgba(232,220,196,.1);position:relative;overflow:hidden;transition:opacity 300ms}
+.ov .stam i{position:absolute;inset:0;background:rgba(232,220,196,.6);transform-origin:0 50%}
+.ov .sw{position:absolute;left:${u(-12)};top:50%;width:${u(6)};height:${u(6)};margin-top:${u(-3)};background:var(--sw);
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 25%,25% 50%,50% 75%,75% 50%,50% 25%)}
+.ov .pips{display:flex;gap:${u(3)};margin-top:${u(4)};align-self:flex-start;min-height:${u(16)}}
+.pip{position:relative;width:${u(16)};height:${u(16)};color:var(--sc)}
+.pip svg.ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.pip svg.ring circle{fill:rgba(11,12,14,.8);stroke-width:1.25}
+.pip svg.ring circle.bg{stroke:rgba(232,220,196,.12)}
+.pip svg.ring circle.fg{fill:none;stroke:var(--sc)}
+.pip .mci{position:absolute;left:${u(2.5)};top:${u(2.5)};width:${u(11)};height:${u(11)};stroke-width:1.7}
+.pip b{position:absolute;right:${u(-4)};bottom:${u(-4)};font:600 ${u(10)}/1 var(--font-body);color:var(--bone);text-shadow:1px 0 var(--ink-0),-1px 0 var(--ink-0),0 1px var(--ink-0),0 -1px var(--ink-0)}
+.pips .more{align-self:center}
+
+/* damage numbers */
+.dmg{position:absolute;left:0;top:0;white-space:nowrap;display:flex;align-items:center;gap:${u(3)};will-change:transform,opacity;
+  font:700 ${u(18)}/1 var(--font-body);color:var(--bone);text-shadow:1px 0 var(--ink-0),-1px 0 var(--ink-0),0 1px var(--ink-0),0 -1px var(--ink-0),1px 1px var(--ink-0),-1px -1px var(--ink-0)}
+.dmg.crit{font-size:${u(26)};color:var(--player-ui)}
+.dmg.crit .mci{width:${u(16)};height:${u(16)};fill:currentColor;stroke:var(--ink-0);stroke-width:1}
+.dmg.dot{font-size:${u(13)};font-weight:600}
+.dmg.taken{font-size:${u(20)};color:var(--enemy)}
+.dmg.heal{font-size:${u(15)};font-weight:600;color:var(--gain)}
+.dmg.reflect{font-size:${u(15)};font-weight:600;color:var(--bone-dim)}
+
+/* the flight layer */
+.hud-fly{position:absolute;inset:0;pointer-events:none;perspective:${u(1400)};z-index:5}
+.fly{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform;--k:var(--ui)}
+.fly > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.fly > .mc-back{transform:rotateY(180deg)}
+.fly.lift > .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+
+/* hover preview */
+.hud-prev{position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity var(--t-fast) var(--ease-out);z-index:4;--k:var(--ui)}
+.hud-prev.on{opacity:1}
+.hud-prev .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+
+/* inspect */
+.insp{position:absolute;inset:0;pointer-events:none;z-index:7}
+.insp-dim{position:absolute;inset:0;background:var(--ink-0);opacity:0;transition:opacity var(--t-mid) var(--ease-out)}
+.insp.open{pointer-events:auto}
+.insp.open .insp-dim{opacity:.6}
+.insp-group{position:absolute;left:0;top:0;display:flex;align-items:center;gap:${u(48)}}
+.insp-card{position:relative;width:${u(360)};height:${u(504)};perspective:${u(1200)};--k:var(--ui)}
+.insp-card .tilt{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.insp-card .tilt > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.insp-card .tilt > .mc-back{transform:rotateY(180deg)}
+.insp-panel{width:${u(400)};display:flex;flex-direction:column;opacity:0;transform:translateX(${u(12)});transition:opacity var(--t-mid) var(--ease-out),transform var(--t-mid) var(--ease-out)}
+.insp.open .insp-panel.on{opacity:1;transform:none}
+.insp-panel .lbl{font-size:${u(10)};line-height:${u(12)}}
+.insp-panel .slotlbl{display:flex;align-items:center;gap:${u(8)};color:var(--brass)}
+.insp-panel .slotlbl .dia{width:${u(8)};height:${u(8)};background:var(--brass)}
+.insp-panel .slotlbl .lbl{color:var(--brass)}
+.insp-panel .pfull{margin:${u(12)} 0 0;font:400 ${u(15)}/${u(22)} var(--font-body);color:var(--bone)}
+.insp-panel .pfull b{font-weight:600}
+.insp-panel .flav{margin:${u(8)} 0 0;font:italic 400 ${u(13)}/${u(18)} var(--font-display);color:var(--bone-dim)}
+.insp-panel h4{margin:${u(24)} 0 ${u(4)};font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);font-weight:600}
+.wt{display:grid;grid-template-columns:${u(14)} minmax(0,1fr) auto ${u(14)} auto ${u(76)};column-gap:${u(10)};align-items:center}
+.wt > *{height:${u(28)};display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.wt .mci{width:${u(14)};height:${u(14)};color:var(--bone-dim);height:${u(28)};border:0;box-sizing:content-box;border-bottom:1px solid var(--line)}
+.wt .n{font:600 ${u(15)}/1 var(--font-body);color:var(--bone);justify-content:flex-end}
+.wt .n.after{color:var(--bone-dim)}
+.wt .arr{color:var(--bone-faint)} .wt .arr .mci{border:0;width:${u(14)};height:${u(14)}}
+.wt .d{justify-content:flex-end;gap:${u(5)};font:600 ${u(15)}/1 var(--font-body)}
+.wt .d.gain{color:var(--gain)} .wt .d.deduct{color:var(--deduct)}
+.wt .d .mc-tri{width:${u(7)};height:${u(6)}}
+.wt .none{grid-column:1 / -1;color:var(--bone-faint);font:400 ${u(13)}/1 var(--font-body)}
+.ys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:${u(16)}}
+.ys > div{display:flex;align-items:center;gap:${u(6)};height:${u(26)};font:400 ${u(13)}/1 var(--font-body);color:var(--bone-dim);border-bottom:1px solid var(--line)}
+.ys > div .mci{width:${u(12)};height:${u(12)};stroke-width:1.67}
+.ys > div .a{font-size:${u(10)};${LABEL};flex:1}
+.ys > div .v{color:inherit}
+.ys > div.touched{color:var(--bone)}
+.ys > div.touched::after{content:"";width:${u(5)};height:${u(5)};background:var(--card-ui);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);order:-1;margin-right:${u(-2)}}
+.ys > div:not(.touched)::after{content:"";width:${u(5)};order:-1;margin-right:${u(-2)}}
+.ibtns{display:flex;flex-direction:column;gap:${u(12)};margin-top:${u(24)}}
+.ibtn{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:${u(12)};height:${u(40)};padding:0 ${u(14)} 0 ${u(16)};border-radius:2px;cursor:pointer;
+  font-size:${u(11)};line-height:1;${LABEL};letter-spacing:.16em;transition:background var(--t-fast)}
+.ibtn.primary{background:var(--bone);color:var(--ink-0)}
+.ibtn.primary .kc{background:transparent;border-color:rgba(11,12,14,.35);color:var(--ink-0)}
+.ibtn.primary:hover{background:#F3EAD6}
+.ibtn.secondary{border:1px solid var(--line-strong);color:var(--deduct)}
+.ibtn.secondary:hover{background:var(--ink-2)}
+.ibtn:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
+.insp-panel .hint2{margin-top:${u(12)};color:var(--bone-faint);white-space:normal}
+
+/* ───────────── lab chrome around the scene ───────────── */
+#cards.mcui{max-width:1600px}
+.mcui .sec{display:flex;flex-direction:column;gap:16px}
+.mcui .sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px;width:100%}
+.mcui .sec-head h2{margin:0;font:italic 700 20px/1.1 var(--font-display);letter-spacing:.03em;text-transform:uppercase;color:var(--bone)}
+.mcui .sec-head p{margin:0;color:var(--bone-dim);font-size:13px;max-width:72ch}
+.mcui .eyebrow{font-size:10px;line-height:12px;${LABEL};color:var(--brass)}
+.mcui .lb{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:2px;
+  font-size:11px;line-height:1;${LABEL};letter-spacing:.16em;color:var(--bone);background:transparent;transition:background var(--t-fast)}
+.mcui .lb:hover{background:var(--ink-2)}
+.mcui .lb[aria-pressed="true"]{background:var(--bone);color:var(--ink-0);border-color:var(--bone)}
+.mcui .lb:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
+.mcui .lb .kc{--ui:1;background:transparent}
+.mcui .lb[aria-pressed="true"] .kc{color:var(--ink-0);border-color:rgba(11,12,14,.35)}
+.mcui .lbseg{display:inline-flex;align-items:center;gap:0}
+.mcui .lbseg .lb{border-radius:0;margin-left:-1px}
+.mcui .lbseg .lb:first-of-type{border-radius:2px 0 0 2px;margin-left:0}
+.mcui .lbseg .lb:last-of-type{border-radius:0 2px 2px 0}
+.mcui .lbseg > span{font-size:10px;${LABEL};color:var(--bone-dim);margin-right:10px}
+.hud-ctl{display:flex;flex-wrap:wrap;gap:8px 8px;align-items:center;justify-content:center;width:var(--stage-w,100%)}
+.hud-ctl .sep{width:1px;height:20px;background:var(--line);margin:0 6px}
+.hud-note{width:var(--stage-w,100%);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10px;line-height:14px;${LABEL};color:var(--bone-faint)}
+.hud-note b{color:var(--bone-dim);font-weight:600}
+
+/* showcase */
+.show2{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:stretch}
+@media (max-width:980px){.show2{grid-template-columns:minmax(0,1fr)}}
+.turn{position:relative;height:640px;overflow:hidden;outline:1px solid var(--line);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:radial-gradient(70% 60% at 50% 45%, #16181c 0%, #0c0d10 100%)}
+.turn.dragging{cursor:grabbing}
+.turn:focus-visible{outline:1px solid var(--brass)}
+.turn .pivot{position:absolute;inset:0;display:grid;place-items:center;perspective:1600px}
+.turn .spin{position:relative;width:360px;height:504px;transform-style:preserve-3d;will-change:transform}
+.turn .spin > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.turn .spin > .mc-back{transform:rotateY(180deg)}
+.turn .floorline{position:absolute;left:24px;right:24px;bottom:56px;height:1px;background:var(--line)}
+.turn .cap{position:absolute;left:24px;right:24px;bottom:22px;display:flex;justify-content:space-between;font-size:10px;${LABEL};color:var(--bone-faint);pointer-events:none}
+.turn .nav{position:absolute;left:20px;top:20px;display:flex;gap:6px}
+.turn .nav2{position:absolute;right:20px;top:20px;display:flex;gap:6px}
+.sheet{display:flex;flex-direction:column;gap:0;background:var(--ink-1);outline:1px solid var(--line);padding:22px 22px 20px;min-width:0}
+.sheet .t{font:italic 700 28px/1.1 var(--font-display);margin:6px 0 2px}
+.sheet .sub{display:flex;justify-content:space-between;font-size:10px;${LABEL};color:var(--bone-dim)}
+.sheet h4{margin:20px 0 6px;font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint);font-weight:600}
+.sheet .r{display:flex;align-items:center;gap:8px;height:28px;border-bottom:1px solid var(--line);font-size:13px}
+.sheet .r .mci{width:14px;height:14px;color:var(--bone-dim)}
+.sheet .r .l{flex:1;font-size:10px;${LABEL};color:var(--bone-dim)}
+.sheet .r .x{display:flex;align-items:center;gap:5px;font-weight:600;font-size:15px}
+.sheet .r.gain .x{color:var(--gain)} .sheet .r.deduct .x{color:var(--deduct)}
+.sheet .r .mc-tri{--k:1}
+.sheet p{margin:0;font-size:13px;line-height:19px;color:var(--bone)}
+.sheet p b{font-weight:600}
+.sheet p.fl{font:italic 400 13px/18px var(--font-display);color:var(--bone-dim)}
+.sheet .sw{display:flex;gap:6px;flex-wrap:wrap}
+.sheet .sw span{display:flex;align-items:center;gap:6px;font-size:10px;${LABEL};color:var(--bone-dim);letter-spacing:.08em}
+.sheet .sw i{display:block;width:14px;height:14px;border-radius:2px;outline:1px solid var(--line)}
+.sheet .grow{flex:1}
+.sizes2{display:flex;flex-wrap:wrap;gap:32px 40px;align-items:flex-end;justify-content:center;padding:28px 24px 24px;background:var(--ink-1);outline:1px solid var(--line)}
+.sizes2 figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+.sizes2 figcaption{font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint)}
+.sizes2 figcaption b{color:var(--brass);font-weight:600}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:28px 16px;justify-items:center}
+@media (min-width:1360px){.cgrid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.cbtn{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:10px;align-items:stretch;border-radius:6px;transition:transform var(--t-fast) var(--ease-out)}
+.cbtn:hover{transform:translateY(-3px)}
+.cbtn:hover .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.cbtn:focus-visible{outline:1px solid var(--brass);outline-offset:6px}
+.cbtn .cap{display:flex;align-items:center;gap:6px;font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint)}
+.cbtn .cap .dia{--ui:.8;color:transparent}
+.cbtn .cap .sel{visibility:hidden}
+.cbtn[aria-current="true"] .cap{color:var(--brass)} .cbtn[aria-current="true"] .cap .sel{visibility:visible}
+.cbtn[aria-current="true"] .cap .dia{color:var(--brass)}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,112px);gap:12px 10px;justify-content:center;padding:24px 20px;background:var(--ink-1);outline:1px solid var(--line)}
+@media (min-width:1300px){.strip{grid-template-columns:repeat(10,112px)}}
+.strip .cbtn{gap:0}
+.strip .cbtn[aria-current="true"]{outline:1px solid var(--brass);outline-offset:4px}
+.rset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;background:var(--ink-1);outline:1px solid var(--line);padding:22px}
+@media (max-width:900px){.rset{grid-template-columns:minmax(0,1fr)}}
+.rset .ctls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px 28px;align-content:start}
+.rset .ctls h3{display:none}
+.rset .ctl{font-size:13px}
+.rset .art{display:flex;flex-direction:column;gap:12px}
+.rset .art p{margin:0;color:var(--bone-dim);font-size:13px;line-height:19px}
+.rset .art .grp{display:flex;gap:8px;flex-wrap:wrap}
+.icsheet{display:flex;flex-wrap:wrap;gap:6px;padding:16px;background:var(--ink-1);outline:1px solid var(--line)}
+.icsheet div{display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;padding:10px 0;color:var(--bone)}
+.icsheet .pair{display:flex;gap:10px;align-items:center}
+.icsheet .s16{width:16px;height:16px}
+.icsheet .s12{width:12px;height:12px;stroke-width:1.67}
+.icsheet .s32{width:32px;height:32px;stroke-width:1.2}
+.icsheet span{font-size:9px;${LABEL};color:var(--bone-faint);letter-spacing:.08em}
+.turn .nav .mci{width:14px;height:14px}
+.turn .nav [data-n="-1"] .mci{transform:scaleX(-1)}
+.rset .ctl{color:var(--bone)}
+.rset .ctl input[type=range]{accent-color:var(--brass);margin:8px 0 0}
+.rset .ctl input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--brass)}
+.rset .ctl select{background:#0f1115;color:var(--bone);border:1px solid var(--line-strong);font:500 12px/1 var(--font-body);padding:6px 8px}
+@media (prefers-reduced-motion:reduce){.cbtn,.cbtn:hover{transition:none;transform:none}}
+`;
+
+let done = false;
+// `faceOnly`: the card face without the lab's HUD mock and page chrome (the room). The sandbox takes it all.
+function injectStyles({ faceOnly = false } = {}) {
+  if (done) return;
+  done = true;
+  const s = document.createElement('style');
+  s.id = 'mcui-css';
+  s.textContent = faceOnly ? CARD_FACE_CSS : CARD_TEMPLATE_CSS;
+  document.head.appendChild(s);
+  // the 3% grain tile, made once
+  const c = document.createElement('canvas'); c.width = c.height = 96;
+  const x = c.getContext('2d'), im = x.createImageData(96, 96);
+  let seed = 7; const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < im.data.length; i += 4) { const v = (r() * 255) | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  x.putImageData(im, 0, 0);
+  document.documentElement.style.setProperty('--mc-grain', `url(${c.toDataURL()})`);
+}
+
+// src/ui/card/hud.js
+// The template, as the room's HUD wears it (ui/cardHud.js, ui/cardView.js): a drawn card (or the body's own) to
+// the template's face, in the look tuned in `?mode=cards` (CFG.cards.style), and the deck's back.
+//
+// Each face is wrapped in its own `.mcui` box so the template's tokens and fonts reach it without restyling the
+// rest of the HUD. `k` scales a layout: the hand slot is the mini face at 126 x 176, the size the old frame was.
+
+let readied = false;
+function readyTemplate() {
+  if (readied) return;
+  readied = true;
+  ensureSprite();
+  injectStyles({ faceOnly: true });
+}
+
+const DEFAULT_STYLE = { celArt: true, levels: 4, ink: 0.55, border: 0, fade: 'smooth', statIcons: true };
+function currentStyle() {
+  const style = { ...DEFAULT_STYLE, ...(CFG.cards?.style ?? {}) };
+  setOpts({ fade: style.fade, celArt: style.celArt, levels: style.levels, ink: style.ink, statIcons: style.statIcons });
+  return style;
+}
+
+// A card's number is its place on the run's shelf; a card off the shelf (the body's own) prints 00.
+function hudRecord(card, line = null) {
+  const no = poolCards().findIndex((entry) => entry.id === card.id) + 1;
+  return cardRecord(card, no, line);
+}
+
+function wrap(inner, style, k) {
+  const bw = Number(style.border) || 0;
+  return `<div class="mcui hud-face${bw > 0 ? '' : ' mc-nobw'}" style="--k:${k};--bw:${bw}px">${inner}</div>`;
+}
+
+/** One hand or held-up card as the template's face. `layout`: 'mini' | 'full' | 'inspect'. `line` is the body's
+ * live stat line, which the inspect face uses to say where each mod leaves it. */
+function hudFaceHtml(card, layout = 'mini', k = 1, line = null) {
+  readyTemplate();
+  const style = currentStyle();
+  return wrap(cardHtml(hudRecord(card, line), layout), style, k);
+}
+
+/** The deck: the template's neutral back. */
+function hudBackHtml(layout = 'mini', k = 1) {
+  readyTemplate();
+  return wrap(backHtml(null, layout), currentStyle(), k);
+}
+
 // src/ui/icons.js
 // The base stats as small line icons, drawn in the overlay's one hand: thin strokes in currentColor on a 24 px
 // grid, so a stat reads the same on a card's face, in the stat column and on the held-up card. Only the stats
@@ -28096,67 +29322,6 @@ function cardSign(mods = {}) {
     stat: lead ? statKey(lead[0]) : null,
     kind: ups.length && downs.length ? 'mixed' : downs.length ? 'deduct' : 'augment',
   };
-}
-
-// src/ui/cardFace.js
-// One card face, drawn the same in the hand and held up big (ui/cardView.js): a trading-card frame in the
-// overlay's look.
-//
-//   ┌──────────────────────────┐
-//   │ NAME                  ±  │  title bar, and the gem: + augment, − deduct, ± both
-//   │ ┌──────────────────────┐ │
-//   │ │        (icon)        │ │  art: the stat the card does most to, over the card's own colour
-//   │ └──────────────────────┘ │
-//   │ AUGMENT · BLADE        ◇ │  type line
-//   │ ┌──────────────────────┐ │
-//   │ │ ⚔ +50% ATK      → 15 │ │  text box: each mod, green for a gain and red for a cost
-//   │ │ ↻ −20% AS      → 80% │ │
-//   │ │ flavour, when big    │ │
-//   │ └──────────────────────┘ │
-//   └──────────────────────────┘
-//
-// Only the base stats have art (ui/icons.js); a card is drawn with its main stat's icon until it has its own.
-
-const SIGNS = { augment: '+', deduct: '−', mixed: '±' };
-const KINDS = { augment: 'augment', deduct: 'deduct', mixed: 'augment · deduct' };
-// A row's printed name back to its stat, so a row carries its stat's icon.
-const KEY_BY_NAME = Object.fromEntries([...STAT_ROWS.map((row) => [row.name, row.key]), ['SPD', 'speed']]);
-
-const escape = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-
-// `lines` are the rows to print: a drawn card's mods (cards/labels.js modRows) or the body's line (appliedLines).
-// `big` adds the flavour text and the landed values.
-function cardFace(card, { lines = [], big = false } = {}) {
-  const sign = card.base ? { kind: 'augment', stat: 'body' } : cardSign(card.mods);
-  const suit = SUITS[card.suit]?.name ?? '';
-  const kind = card.base ? 'body' : KINDS[sign.kind];
-  const art = card.base ? STAT_ICONS.body : STAT_ICONS[sign.stat] ?? STAT_ICONS.crit;
-  const rows = (card.base && !big ? lines.filter((line) => line.delta != null) : lines)
-    .slice(0, big ? 12 : 3)
-    .map((line) => {
-      const key = KEY_BY_NAME[line.name] ?? statKey(line.name.toLowerCase());
-      const tone = line.delta != null ? (line.delta === 0 ? '' : line.good ? 'up' : 'down') : line.good ? 'up' : 'down';
-      const value = line.delta != null
-        ? `<b>${escape(line.shown)}</b>${line.delta ? `<em>${line.delta > 0 ? '+' : '−'}${Math.abs(line.delta)}</em>` : ''}`
-        : `<b>${escape(line.shown)}</b>${big && line.after ? `<em>→ ${escape(line.after)}</em>` : ''}`;
-      return `<li class="${tone}">${STAT_ICONS[key] ?? ''}<span>${escape(line.name)}</span>${value}</li>`;
-    })
-    .join('');
-  return (
-    `<div class="tcg-frame">` +
-    `<div class="tcg-title"><span>${escape(card.name)}</span><i class="gem ${sign.kind}">${card.base ? '◆' : SIGNS[sign.kind]}</i></div>` +
-    `<div class="tcg-art">${art}</div>` +
-    `<div class="tcg-type"><span>${escape(kind)}${suit ? ` · ${escape(suit)}` : ''}</span><i></i></div>` +
-    `<div class="tcg-text"><ul>${rows || '<li class="none"><span>no change yet</span></li>'}</ul>` +
-    (big && card.text ? `<p>${escape(card.text)}</p>` : '') +
-    `</div>` +
-    `</div>`
-  );
-}
-
-// The classes a card element wears: its kind (for the gem and the frame) and whether it is the body's own.
-function cardClasses(card) {
-  return `tcg ${card.base ? 'base augment' : cardSign(card.mods).kind}`;
 }
 
 // src/ui/statColumn.js
@@ -28223,12 +29388,15 @@ function createStatColumn({ onOpen = null } = {}) {
 // src/ui/cardView.js
 // The card, looked at: one card, big, in the middle of the screen, while the game stands still.
 //
-// Clicking a card in the hand (or the stat column, for the body's own card) opens this: the hand's own
-// trading-card face (ui/cardFace.js) three times larger, with every row, where each lands the body, and the
-// flavour, leaning a few degrees with the cursor.
+// Clicking a card in the hand (or the stat column, for the body's own card) opens this: the card template's
+// inspect face (ui/card/hud.js) — every mod, the full rule and the flavour — sized to the window and leaning a
+// few degrees with the cursor. Where the card leaves the body is the line under it.
 //
 // While it is open the fight is held (main.js stops stepping the simulation), so reading a card costs no time
 // on the draw clock. A drawn card can be put back under the deck from here at any time.
+
+// The inspect face is 360 x 504; it takes the window's height less the buttons under it, within reason.
+const inspectScale = () => Math.max(0.56, Math.min(1.12, (window.innerHeight - 230) / 504));
 
 function createCardView({ onDiscard = null, onClose = null } = {}) {
   const root = document.createElement('div');
@@ -28270,14 +29438,14 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
   let current = null;
   let index = -1;
 
-  // The hand's own face (ui/cardFace.js), big: every row, where each lands the body, and the flavour.
+  // The template's inspect face, big: every mod, the full rule and the flavour.
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
-    card.className = `${cardClasses(next.card)} big`;
+    card.className = 'hcard big';
     card.dataset.suit = next.card.suit ?? 'ash';
     card.style.setProperty('--tint', next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8');
-    card.innerHTML = cardFace(next.card, { lines: next.lines ?? [], big: true }) + '<span class="sheen"></span>';
+    card.innerHTML = hudFaceHtml(next.card, 'inspect', inspectScale(), next.line ?? null) + '<span class="sheen"></span>';
     foot.textContent = [next.foot, next.after ? `the body now — ${next.after}` : ''].filter(Boolean).join(' · ');
     // The put-back is the deck's question, and only for a card that is not the body's own floor.
     put.hidden = !next.canDiscard;
@@ -28352,23 +29520,17 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
 //   [stat column] ── rule ── [the drawn cards, then an outline per empty slot] ── rule ── [the deck]
 //
 // The stat column (ui/statColumn.js) is the body's own card: each stat with what the hand has done to it, and a
-// click on it holds that card up. A drawn card is a trading-card frame (ui/cardFace.js): its name and a gem saying
-// what it is — + an augment, − a deduct, ± both — the icon of the stat it does most to, and its mods, green for
-// what it gives and red for what it costs. Clicking one opens ui/cardView.js, where it can be put back under the
-// deck at any time. The deck is the same card face down, its count and wait to its left. The wait only gates:
+// click on it holds that card up. A drawn card is the card template's mini face (ui/card/hud.js):
+// its art, its name and its first gain and deduct, in the look tuned in `?mode=cards`. Clicking one opens
+// ui/cardView.js, where it can be put back under the deck at any time. The deck is the template's back, its count
+// and wait to its left. The wait only gates:
 // once it has passed the deck lights up and the player draws (a click on it, or R — game/battle.js drawCard).
 //
 // It is DOM, rewritten only when something it shows changes; the wait and the count are touched every frame.
 // Nothing here knows what a card does; it reads game/battle.js and nothing else.
 
-// The rows a card is read by. A pool card is its mods, landed on the body's line as it stands ("+12 HP → 100");
-// a base card is the line itself — what the body is now, with what the hand has done to it beside each stat.
-// That is the whole point of the hand: a card drawn is not a number in a list, it is a change to the base.
-function linesOf(card, line) {
-  if (!card) return [];
-  if (card.base) return appliedLines(line);
-  return modRows(card.mods, line);
-}
+// The template's mini face (112 x 156) scaled to the hand slot the band was laid out for (126 x 176).
+const HAND_K = 126 / 112;
 
 function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
   const root = document.createElement('div');
@@ -28397,7 +29559,7 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
     '<span class="count"></span>' +
     '<span class="under"></span>' +
     '</div>' +
-    '<div class="tcg back"><span class="fill"></span><span class="tcg-frame"></span><span class="emblem"></span><span class="call">DRAW · R</span></div>';
+    `<div class="tcg back">${hudBackHtml('mini', HAND_K)}<span class="fill"></span><span class="call">DRAW · R</span></div>`;
   const pileFill = pile.querySelector('.fill');
   const pileCount = pile.querySelector('.count');
   const pileUnder = pile.querySelector('.under');
@@ -28448,7 +29610,7 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
       card,
       index,
       canDiscard: Boolean(deck && !card.base && index > 0),
-      lines: linesOf(card, live),
+      line: live,
       after: appliedSummary(battle?.stats),
       foot: card.base
         ? `the body's floor · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim()
@@ -28465,10 +29627,10 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
   function cardNode(card, index) {
     const node = document.createElement('button');
     node.type = 'button';
-    node.className = cardClasses(card);
+    node.className = 'hcard';
     node.dataset.suit = card.suit ?? 'ash';
     node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
-    node.innerHTML = cardFace(card, { lines: linesOf(card, battle?.line ?? null) });
+    node.innerHTML = hudFaceHtml(card, 'mini', HAND_K);
     node.title = `${card.name} — open the card`;
     node.addEventListener('click', (event) => {
       event.stopPropagation();
@@ -28987,6 +30149,30 @@ const CARD_CSS = `
 @keyframes deck-ready {
   0%, 100% { box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.45), 0 0 0.6em rgba(244, 241, 234, 0.15); }
   50% { box-shadow: 0 0.6em 1.6em rgba(0, 0, 0, 0.45), 0 0 1.6em rgba(244, 241, 234, 0.45); }
+}
+
+/* ---- the template's face in the hand, the deck and held up (ui/card/hud.js) -------------------- */
+.hcard { all: unset; position: relative; display: block; box-sizing: border-box; flex: none; border-radius: 6px; }
+.hcard .hud-face, #cards .pile .back .hud-face { display: block; line-height: 0; }
+#cards .hand .hcard { cursor: pointer; transition: transform 0.16s ease-out, box-shadow 0.16s; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
+#cards .hand .hcard:hover, #cards .hand .hcard:focus-visible {
+  transform: translateY(-12px) scale(1.06);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55), 0 0 14px color-mix(in srgb, var(--tint, #8a6fa8) 35%, transparent);
+  outline: none;
+  z-index: 2;
+}
+#cards .hand.cutting .hcard { box-shadow: 0 0 0 1px rgba(255, 217, 168, 0.65), 0 6px 16px rgba(0, 0, 0, 0.45); }
+#cards .pile .tcg.back { padding: 0; border: 0; background: none; }
+#cards .pile .back .hud-face { position: absolute; inset: 0; }
+#cards .pile .back .fill { z-index: 1; border-radius: 0 0 4px 4px; }
+#cards .pile .back .call { z-index: 2; }
+#cardview .hcard.big { border-radius: 8px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7); overflow: hidden; }
+#cardview .hcard.big .sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(38% 30% at var(--sheenX, 50%) var(--sheenY, 50%), rgba(255, 255, 255, 0.12), transparent 70%);
+  pointer-events: none;
 }
 
 /* ---- held up (ui/cardView.js) ------------------------------------------------------------------ */
@@ -29949,1150 +31135,6 @@ function present(dt, flyDt) {
 
 }
 
-// src/ui/card/colour.js
-// OKLab / OKLCH helpers for card colours (same maths as the VFX colour-blend code).
-// Ported from the Style Lab's `src/card-ui/color.js`, kept as it was apart from its name: the card template's
-// role colours (core, main, deep) and the UI lift are this file's only users.
-const s2l = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
-const l2s = (c) => { c = Math.max(0, Math.min(1, c)); return Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055) * 255); };
-
-function parseHex(h) {
-  h = String(h || '').trim().replace('#', '');
-  if (h.length === 3) h = h.split('').map((x) => x + x).join('');
-  if (!/^[0-9a-f]{6}$/i.test(h)) h = 'B8925A';
-  const v = parseInt(h, 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-}
-function toOklab(hex) {
-  const [r, g, b] = parseHex(hex).map(s2l);
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return {
-    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  };
-}
-function toOklch(hex) {
-  const { L, a, b } = toOklab(hex);
-  return { L, C: Math.hypot(a, b), h: Math.atan2(b, a) };
-}
-function labToLinear(L, A, B) {
-  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
-  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
-  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
-  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
-}
-/** OKLCH -> hex, reducing chroma until it fits sRGB. */
-function fromOklch(L, C, h) {
-  let rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)), i = 0;
-  while (i++ < 40 && rgb.some((v) => v < -0.0005 || v > 1.0005)) { C *= 0.93; rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)); }
-  return '#' + rgb.map((v) => l2s(v).toString(16).padStart(2, '0')).join('').toUpperCase();
-}
-/** Linear-light rgb 0..1 (for canvas painting). */
-function oklchRgb(L, C, h) {
-  let rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)), i = 0;
-  while (i++ < 40 && rgb.some((v) => v < -0.0005 || v > 1.0005)) { C *= 0.93; rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)); }
-  return rgb.map(l2s);
-}
-/** Card hex lifted for UI use: L >= 0.72, C <= 0.17 (the spec's --card-ui). */
-function cardUi(hex) {
-  const c = toOklch(hex);
-  return fromOklch(Math.max(c.L, 0.72), Math.min(c.C, 0.17), c.h);
-}
-/** The card's three VFX roles: core (near white), main, deep. Used for the outline bands. */
-function roles(hex) {
-  const c = toOklch(hex), C = Math.max(c.C, 0.03);
-  return {
-    core: fromOklch(0.95, Math.min(C * 0.35, 0.05), c.h),
-    main: fromOklch(Math.max(c.L, 0.72), Math.min(C, 0.17), c.h),
-    deep: fromOklch(0.42, Math.min(C * 1.05, 0.16), c.h + 0.15),
-  };
-}
-/** Average of several hexes in OKLab (the player colour blend). */
-function blend(hexes, fallback = '#A39A88') {
-  if (!hexes.length) return fallback;
-  let L = 0, a = 0, b = 0;
-  for (const h of hexes) { const o = toOklab(h); L += o.L; a += o.a; b += o.b; }
-  L /= hexes.length; a /= hexes.length; b /= hexes.length;
-  return fromOklch(L, Math.hypot(a, b), Math.atan2(b, a));
-}
-/** Mix two hexes in OKLab, t in 0..1. */
-function mix(h1, h2, t) {
-  const x = toOklab(h1), y = toOklab(h2);
-  const L = x.L + (y.L - x.L) * t, a = x.a + (y.a - x.a) * t, b = x.b + (y.b - x.b) * t;
-  return fromOklch(L, Math.hypot(a, b), Math.atan2(b, a));
-}
-
-// src/ui/card/data.js
-// The card record the template draws, built from this game's own card shelf (cards/shelf.js, seeded by
-// cards/starter.js) instead of the Style Lab's hand-written starter table.
-//
-// One record drives every layout: `gains` and `deducts` are the card's mods split by whether they help, `hex` is
-// the colour the art and the outline are painted in, `passiveShort` is the one line a full card carries and
-// `passiveFull` the rule the inspect card prints. Nothing here touches the scene.
-//
-// Ported from the Style Lab's `src/card-ui/data.js`. The stat table keeps the game's keys (`critDmg`, `def`,
-// `armor`) and the game's units, so a card prints the same figures the shrine screen does.
-
-/** Every stat a card can move. `better` decides gain vs deduct; `points` prints a figure without a %. */
-const STATS = {
-  hp: { name: 'Max HP', abbr: 'HP', icon: 'stat-hp', better: 'higher', points: false },
-  atk: { name: 'Attack', abbr: 'ATK', icon: 'stat-atk', better: 'higher', points: false },
-  as: { name: 'Attack speed', abbr: 'AS', icon: 'stat-as', better: 'higher', points: false },
-  spd: { name: 'Move speed', abbr: 'SPD', icon: 'stat-spd', better: 'higher', points: false },
-  dr: { name: 'Damage reduction', abbr: 'DR', icon: 'stat-dr', better: 'higher', points: true },
-  crit: { name: 'Crit chance', abbr: 'CRIT', icon: 'stat-crit', better: 'higher', points: true },
-  critDmg: { name: 'Crit damage', abbr: 'CDMG', icon: 'stat-cdmg', better: 'higher', points: true },
-  // The roll's cooldown: a minus is a gain.
-  dodge: { name: 'Dodge cooldown', abbr: 'DODGE', icon: 'stat-dodge', better: 'lower', points: false },
-  stam: { name: 'Stamina', abbr: 'STAM', icon: 'stat-stam', better: 'higher', points: false },
-  def: { name: 'Defence', abbr: 'DEF', icon: 'stat-dr', better: 'higher', points: true },
-  armor: { name: 'Armour', abbr: 'ARM', icon: 'stat-dr', better: 'higher', points: true },
-};
-
-/** Does this mod help the holder? */
-const isGain = (m) => (STATS[m.stat]?.better === 'lower' ? m.value < 0 : m.value > 0);
-
-/** A signed mod as written on a card: "+50%", "−15" (true minus sign). */
-const fmtMod = (stat, v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}${STATS[stat]?.points ? '' : '%'}`;
-
-/** The card's family as the face prints it: "Stat", "Effect", "Element · Burn". */
-function typeLabel(card) {
-  const suit = SUITS[card.suit]?.name ?? 'Stat';
-  if (card.category !== 'element') return suit;
-  return `${suit} · ${STATUSES[card.status]?.name ?? card.status ?? '—'}`;
-}
-
-// The rule a card carries, out of the element and passive tables the fight itself reads.
-function ruleOf(card) {
-  const parts = [];
-  const status = card.status ? STATUSES[card.status] : null;
-  if (status) parts.push(`${status.name} — ${status.text}`);
-  for (const id of card.passives ?? []) {
-    const passive = PASSIVES[id];
-    if (passive) parts.push(`${passive.name} — ${passive.text}`);
-  }
-  return parts.join(' ');
-}
-
-// One line for the full card: the first clause of the rule, which is what the card is about.
-function shortOf(rule) {
-  if (!rule) return '';
-  const first = rule.split(';')[0].trim();
-  return first.length > 118 ? `${first.slice(0, 115).trimEnd()}…` : first;
-}
-
-/** A shelf card (cards/shelf.js) as the template's record. `no` is its place in the shelf. */
-function cardRecord(card, no = 1) {
-  const mods = Object.entries(card.mods ?? {})
-    .filter(([stat, value]) => STATS[stat] && Number(value))
-    .map(([stat, value]) => ({ stat, value: Number(value) }));
-  const rule = ruleOf(card);
-  const summary = card.kind === 'stat' || card.kind === 'base';
-  const hex = card.hex ?? '#B8925A';
-  return {
-    id: card.id,
-    no,
-    name: card.name,
-    hex,
-    ui: cardUi(hex),
-    category: card.kind ?? card.suit ?? 'stat',
-    suit: card.suit ?? card.kind ?? 'stat',
-    status: card.status ?? null,
-    art: card.art ?? null,
-    gains: mods.filter(isGain),
-    deducts: mods.filter((m) => !isGain(m)),
-    summary,
-    passiveShort: summary ? '' : shortOf(rule),
-    passiveFull: summary ? rule || 'No rule beyond its numbers.' : rule || card.text || '',
-    flavor: card.text ?? '',
-  };
-}
-
-/** Every card of the run's pool, in shelf order, as records. */
-function cardRecords() {
-  return poolCards().map((card, index) => cardRecord(card, index + 1));
-}
-
-// src/ui/card/icons.js
-// One line-icon family for the HUD: 16 x 16 grid, 2 px padding, outline only, butt caps, miter joins,
-// stroke = currentColor. The only filled shape is the diamond (active / selected) and the frozen snowflake.
-// Injected once as an inline <symbol> sprite; used with <use href="#mci-name">.
-
-const P = {
-  // stats
-  'stat-hp': '<path d="M8 13.2 3.1 8.3C1.9 7.1 1.9 5.1 3.1 3.9 4.3 2.7 6.3 2.8 7.4 4.1L8 4.8 8.6 4.1C9.7 2.8 11.7 2.7 12.9 3.9 14.1 5.1 14.1 7.1 12.9 8.3Z"/>',
-  'stat-atk': '<path d="M13 3V5.6L7.3 11.3 4.7 8.7 10.4 3Z"/><path d="M3.4 8.2 7.8 12.6"/><path d="M5.2 10.8 2.6 13.4"/>',
-  'stat-as': '<path d="M13.5 2.5V4.8L8.8 9.5 6.5 7.2 11.2 2.5Z"/><path d="M5.6 6.6 9.4 10.4"/><path d="M7 9 4.8 11.2"/><path d="M2.5 11H5M2.5 13.5H7"/>',
-  'stat-spd': '<path d="M3 3.5 7.5 8 3 12.5"/><path d="M8.5 3.5 13 8 8.5 12.5"/>',
-  'stat-dr': '<path d="M8 2.2 13 4V8C13 10.9 10.9 12.9 8 13.8 5.1 12.9 3 10.9 3 8V4Z"/>',
-  'stat-crit': '<path d="M8 2 9.3 6.7 14 8 9.3 9.3 8 14 6.7 9.3 2 8 6.7 6.7Z"/>',
-  'stat-cdmg': '<path d="M6.8 4.2 7.9 8.1 11.8 9.2 7.9 10.3 6.8 14.2 5.7 10.3 1.8 9.2 5.7 8.1Z"/><path d="M12 2V6M10 4H14"/>',
-  'stat-dodge': '<path d="M3 12.5A6 6 0 0 1 11.6 4.4" stroke-dasharray="2.1 1.5"/><path d="M8.6 3.3 12 4.1 11.2 7.5"/>',
-  'stat-stam': '<path d="M3.5 13.5V10.5M8 13.5V7.5M12.5 13.5V4.5"/>',
-  // statuses
-  'st-burn': '<path d="M8 13.8C5.6 13.8 4 12.2 4 10.2 4 7.6 6.4 6.6 6.6 3 8.7 4.3 9.6 6.2 9.4 8 10.3 7.6 10.9 6.8 11 5.8 11.9 6.9 12 8.6 12 10.2 12 12.2 10.4 13.8 8 13.8Z"/>',
-  'st-chill': '<path d="M8 2.5V13.5M3.2 5.2 12.8 10.8M3.2 10.8 12.8 5.2"/><path d="M6.6 3.4 8 4.8 9.4 3.4M6.6 12.6 8 11.2 9.4 12.6"/>',
-  'st-frozen': '<path d="M8 2 13.2 5V11L8 14 2.8 11V5Z" fill="currentColor" fill-opacity=".35"/><path d="M8 2.5V13.5M3.2 5.2 12.8 10.8M3.2 10.8 12.8 5.2"/>',
-  'st-shock': '<path d="M9.6 2 4.6 9H8L6.4 14 11.4 7H8Z"/>',
-  'st-toxin': '<path d="M8 2.5C8 2.5 12.3 7 12.3 9.8A4.3 4.3 0 0 1 3.7 9.8C3.7 7 8 2.5 8 2.5Z"/><circle cx="9.6" cy="10" r="1"/>',
-  'st-radiant': '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.8V3.8M8 12.2V14.2M1.8 8H3.8M12.2 8H14.2M3.6 3.6 5 5M11 11 12.4 12.4M3.6 12.4 5 11M11 5 12.4 3.6"/>',
-  'st-sunder': '<path d="M8 2.2 13 4V6.6L10.6 8 13 9.4C12.4 11.5 10.6 13.1 8 13.8 5.1 12.9 3 10.9 3 8V4Z"/>',
-  // ui
-  'lock': '<path d="M3.8 7.5H12.2V13.5H3.8Z"/><path d="M5.6 7.5V5.4A2.4 2.4 0 0 1 10.4 5.4V7.5"/><path d="M8 9.8V11.4"/>',
-  'dia': '<path d="M8 2 14 8 8 14 2 8Z" fill="currentColor" stroke="none"/>',
-  'dia-o': '<path d="M8 2.6 13.4 8 8 13.4 2.6 8Z"/>',
-  'arrow-r': '<path d="M2.5 8H13M9.5 4.5 13 8 9.5 11.5"/>',
-};
-
-const ICON_NAMES = Object.keys(P);
-
-let injected = false;
-function ensureSprite() {
-  if (injected || typeof document === 'undefined') return;
-  injected = true;
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden');
-  svg.innerHTML = Object.entries(P)
-    .map(([k, d]) => `<symbol id="mci-${k}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="8">${d}</symbol>`)
-    .join('');
-  document.body.prepend(svg);
-}
-/** Inline icon. size class sets the stroke: 12 -> 1.25 px (in a 16 grid that is 1.67), 16 -> 1.5 px. */
-const icon = (name, cls = '') => `<svg class="mci ${cls}" aria-hidden="true" focusable="false"><use href="#mci-${name}"/></svg>`;
-
-// src/ui/card/art.js
-// Card art. Either the player's own image (through the anime filter), or a procedurally painted placeholder:
-// a dark, smoky backdrop in the card's hue, a vague silhouette lit from behind by the card's light, motes,
-// painterly brush texture and grain. Generated once per card into a data URL and cached.
-
-const ART_W = 480, ART_H = 672; // 5:7, covers the inspect card at 1.33x
-
-const artCache = new Map();
-const userArt = new Map(); // id -> HTMLImageElement
-const userArtCache = new Map();
-
-function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
-function rng(seed) { let s = seed || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
-
-// value noise + fbm
-function makeNoise(seed) {
-  const N = 256, perm = new Uint8Array(N * 2), r = rng(seed), val = new Float32Array(N);
-  for (let i = 0; i < N; i++) { perm[i] = i; val[i] = r(); }
-  for (let i = N - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [perm[i], perm[j]] = [perm[j], perm[i]]; }
-  for (let i = 0; i < N; i++) perm[i + N] = perm[i];
-  const sm = (t) => t * t * (3 - 2 * t);
-  const at = (x, y) => val[perm[(perm[x & 255] + y) & 511]];
-  const n2 = (x, y) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = sm(xf), v = sm(yf);
-    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-  };
-  return (x, y, oct = 5) => { let s = 0, a = 0.5, f = 1, t = 0; for (let i = 0; i < oct; i++) { s += a * n2(x * f, y * f); t += a; a *= 0.5; f *= 2.03; } return s / t; };
-}
-
-const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const rgba = (rgb, a = 1) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
-
-/** The silhouette each card is painted around. All in unit coords (x 0..1 of width, y 0..1 of height). */
-const SUBJECT = {
-  heavyedge: 'cleaver', quickhand: 'knife', ironhide: 'pauldron', vigor: 'pod', fleetfoot: 'wisp',
-  keeneye: 'lens', glassblade: 'blade', momentum: 'wheel', secondwind: 'feather', thorns: 'bramble',
-  laststand: 'shield', riposte: 'crossed', ember: 'blade', frost: 'shards', storm: 'rod', venom: 'vial',
-  umbra: 'crescent', radiance: 'altar', dune: 'hourglass', gale: 'spiral',
-};
-
-function drawSubject(kind, m, d, R, W, H) {
-  // m: mask ctx (silhouette, filled black). d: detail ctx (light strokes in the card's light).
-  const X = (x) => x * W, Y = (y) => y * H, j = (a) => (R() - 0.5) * a;
-  const poly = (pts) => { m.beginPath(); pts.forEach(([x, y], i) => (i ? m.lineTo(X(x), Y(y)) : m.moveTo(X(x), Y(y)))); m.closePath(); m.fill(); };
-  const circ = (c, x, y, r) => { c.beginPath(); c.arc(X(x), Y(y), r * W, 0, Math.PI * 2); c.fill(); };
-  const tilt = j(0.18);
-  m.save(); d.save();
-  const cx = X(0.5 + j(0.04)), cy = Y(0.32);
-  m.translate(cx, cy); m.rotate(tilt); m.translate(-cx, -cy);
-  d.translate(cx, cy); d.rotate(tilt); d.translate(-cx, -cy);
-  switch (kind) {
-    case 'cleaver': poly([[0.36, 0.13], [0.62, 0.1], [0.66, 0.46], [0.6, 0.44], [0.57, 0.47], [0.52, 0.45], [0.4, 0.47]]); poly([[0.46, 0.13], [0.53, 0.12], [0.52, 0.03], [0.47, 0.03]]); break;
-    case 'blade': poly([[0.475, 0.2], [0.525, 0.2], [0.52, 0.5], [0.5, 0.56], [0.48, 0.5]]); poly([[0.37, 0.19], [0.63, 0.19], [0.63, 0.215], [0.37, 0.215]]); poly([[0.488, 0.08], [0.512, 0.08], [0.512, 0.19], [0.488, 0.19]]); circ(m, 0.5, 0.075, 0.025); break;
-    case 'knife':
-      for (let k = 2; k >= 0; k--) { m.globalAlpha = k ? 0.28 / k : 1; m.save(); m.translate(-k * W * 0.07, k * H * 0.012); m.beginPath(); m.moveTo(X(0.42), Y(0.44)); m.quadraticCurveTo(X(0.66), Y(0.36), X(0.62), Y(0.14)); m.quadraticCurveTo(X(0.58), Y(0.3), X(0.46), Y(0.38)); m.closePath(); m.fill(); poly([[0.38, 0.44], [0.46, 0.38], [0.48, 0.41], [0.41, 0.48]]); m.restore(); }
-      m.globalAlpha = 1; break;
-    case 'pauldron': m.beginPath(); m.ellipse(X(0.5), Y(0.34), W * 0.24, H * 0.13, 0, Math.PI, 0); m.lineTo(X(0.72), Y(0.4)); m.quadraticCurveTo(X(0.5), Y(0.46), X(0.28), Y(0.4)); m.closePath(); m.fill(); m.beginPath(); m.ellipse(X(0.5), Y(0.29), W * 0.15, H * 0.09, 0, Math.PI, 0); m.fill(); break;
-    case 'pod': circ(m, 0.5, 0.3, 0.12); d.lineWidth = W * 0.012; d.beginPath(); for (let i = 0; i < 5; i++) { const a = -0.4 + i * 0.2; d.moveTo(X(0.5 + a * 0.6), Y(0.52)); d.quadraticCurveTo(X(0.5 + a * 1.4), Y(0.3), X(0.5 + a * 0.3), Y(0.12)); } d.stroke(); poly([[0.4, 0.5], [0.6, 0.5], [0.56, 0.44], [0.44, 0.44]]); break;
-    case 'wisp': m.beginPath(); m.moveTo(X(0.4), Y(0.46)); m.bezierCurveTo(X(0.36), Y(0.3), X(0.5), Y(0.2), X(0.64), Y(0.12)); m.bezierCurveTo(X(0.6), Y(0.26), X(0.56), Y(0.36), X(0.48), Y(0.46)); m.closePath(); m.fill(); break;
-    case 'lens': m.beginPath(); m.arc(X(0.5), Y(0.3), W * 0.14, 0, Math.PI * 2); m.arc(X(0.5), Y(0.3), W * 0.1, 0, Math.PI * 2, true); m.fill(); poly([[0.6, 0.38], [0.63, 0.36], [0.7, 0.5], [0.67, 0.51]]); break;
-    case 'wheel': m.beginPath(); m.arc(X(0.5), Y(0.31), W * 0.19, 0, Math.PI * 2); m.arc(X(0.5), Y(0.31), W * 0.13, 0, Math.PI * 2, true); m.fill(); circ(m, 0.5, 0.31, 0.04); m.lineWidth = W * 0.022; m.strokeStyle = '#000'; m.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; m.moveTo(X(0.5), Y(0.31)); m.lineTo(X(0.5) + Math.cos(a) * W * 0.14, Y(0.31) + Math.sin(a) * W * 0.14); } m.stroke(); break;
-    case 'feather': m.beginPath(); m.moveTo(X(0.5), Y(0.5)); m.bezierCurveTo(X(0.4), Y(0.36), X(0.42), Y(0.2), X(0.52), Y(0.1)); m.bezierCurveTo(X(0.6), Y(0.22), X(0.6), Y(0.38), X(0.5), Y(0.5)); m.fill(); d.lineWidth = W * 0.006; d.beginPath(); d.arc(X(0.5), Y(0.3), W * 0.25, -0.9, 3.6); d.stroke(); break;
-    case 'bramble': m.beginPath(); m.ellipse(X(0.5), Y(0.32), W * 0.13, H * 0.13, 0, 0, Math.PI * 2); m.fill(); for (let i = 0; i < 11; i++) { const a = i * 0.58 + R() * 0.3, r1 = 0.11, r2 = 0.24 + R() * 0.07; poly([[0.5 + Math.cos(a - 0.2) * r1, 0.32 + Math.sin(a - 0.2) * r1 * 0.72], [0.5 + Math.cos(a) * r2, 0.32 + Math.sin(a) * r2 * 0.72], [0.5 + Math.cos(a + 0.2) * r1, 0.32 + Math.sin(a + 0.2) * r1 * 0.72]]); } break;
-    case 'shield': circ(m, 0.5, 0.32, 0.2); d.lineWidth = W * 0.008; d.beginPath(); d.moveTo(X(0.5), Y(0.18)); d.lineTo(X(0.53), Y(0.27)); d.lineTo(X(0.48), Y(0.33)); d.lineTo(X(0.52), Y(0.46)); d.stroke(); break;
-    case 'crossed': poly([[0.3, 0.12], [0.33, 0.1], [0.68, 0.5], [0.64, 0.51]]); m.globalAlpha = 0.45; poly([[0.7, 0.12], [0.67, 0.1], [0.32, 0.5], [0.36, 0.51]]); m.globalAlpha = 1; break;
-    case 'shards': poly([[0.475, 0.2], [0.525, 0.2], [0.52, 0.5], [0.5, 0.56], [0.48, 0.5]]); for (let i = 0; i < 6; i++) { const x = 0.5 + (i % 2 ? 1 : -1) * (0.05 + R() * 0.09), y = 0.22 + R() * 0.26, h = 0.05 + R() * 0.07; poly([[x - 0.02, y + h * 0.4], [x + j(0.03), y - h], [x + 0.02, y + h * 0.4]]); } break;
-    case 'rod': poly([[0.485, 0.18], [0.515, 0.18], [0.52, 0.56], [0.48, 0.56]]); circ(m, 0.5, 0.17, 0.03); d.lineWidth = W * 0.007; d.beginPath(); d.moveTo(X(0.5), Y(0.15)); d.lineTo(X(0.42), Y(0.1)); d.lineTo(X(0.45), Y(0.07)); d.lineTo(X(0.36), Y(0.02)); d.moveTo(X(0.5), Y(0.15)); d.lineTo(X(0.6), Y(0.09)); d.lineTo(X(0.57), Y(0.06)); d.lineTo(X(0.66), Y(0.0)); d.stroke(); break;
-    case 'vial': m.save(); m.translate(X(0.5), Y(0.36)); m.rotate(1.1); m.beginPath(); m.ellipse(0, 0, W * 0.11, W * 0.085, 0, 0, Math.PI * 2); m.fill(); m.fillRect(W * 0.08, -W * 0.03, W * 0.12, W * 0.06); m.restore(); break;
-    case 'crescent': m.beginPath(); m.arc(X(0.5), Y(0.3), W * 0.16, 0, Math.PI * 2); m.arc(X(0.56), Y(0.27), W * 0.13, 0, Math.PI * 2, true); m.fill('evenodd'); break;
-    case 'altar': poly([[0.36, 0.5], [0.64, 0.5], [0.6, 0.42], [0.58, 0.42], [0.58, 0.34], [0.42, 0.34], [0.42, 0.42], [0.4, 0.42]]); d.lineWidth = W * 0.012; d.beginPath(); d.ellipse(X(0.5), Y(0.2), W * 0.13, H * 0.025, 0, 0, Math.PI * 2); d.stroke(); break;
-    case 'hourglass': poly([[0.38, 0.12], [0.62, 0.12], [0.52, 0.3], [0.62, 0.48], [0.38, 0.48], [0.48, 0.3]]); m.fillRect(X(0.34), Y(0.1), W * 0.32, H * 0.02); m.fillRect(X(0.34), Y(0.48), W * 0.32, H * 0.02); break;
-    case 'spiral': d.lineWidth = W * 0.014; d.beginPath(); for (let t = 0; t < 14; t += 0.1) { const r = 0.012 * t, x = 0.5 + Math.cos(t) * r, y = 0.3 + Math.sin(t) * r * 0.8; t ? d.lineTo(X(x), Y(y)) : d.moveTo(X(x), Y(y)); } d.stroke(); m.beginPath(); m.moveTo(X(0.48), Y(0.36)); m.bezierCurveTo(X(0.44), Y(0.28), X(0.5), Y(0.2), X(0.58), Y(0.16)); m.bezierCurveTo(X(0.56), Y(0.26), X(0.53), Y(0.32), X(0.48), Y(0.36)); m.fill(); break;
-  }
-  m.restore(); d.restore();
-}
-
-/** Paint the placeholder for one card. Deterministic per id. */
-function paintPlaceholder(card) {
-  if (artCache.has(card.id)) return artCache.get(card.id);
-  const W = ART_W, H = ART_H, seed = hash(card.id), R = rng(seed), noise = makeNoise(seed);
-  const c = toOklch(card.hex), C = Math.max(c.C, 0.035), h = c.h;
-  const col = (L, cm, cap) => oklchRgb(L, Math.min(C * cm, cap), h);
-  const P = {
-    ground: col(0.105, 0.3, 0.025), shadow: col(0.16, 0.5, 0.05), mid: col(0.3, 0.75, 0.1),
-    light: col(0.56, 0.95, 0.15), main: col(Math.max(c.L, 0.74), 1, 0.17), core: col(0.95, 0.3, 0.05),
-    body: col(0.11, 0.35, 0.03), cool: oklchRgb(0.2, 0.03, h + 2.4),
-  };
-  const out = canvas(W, H), x = out.getContext('2d');
-  const lx = 0.5 + (R() - 0.5) * 0.08, ly = 0.3 + (R() - 0.5) * 0.04;
-
-  // 1. Smoke / nebula, domain-warped fbm at low resolution, then upscaled (the upscale is the softness).
-  const lw = 120, lh = 168, low = canvas(lw, lh), lc = low.getContext('2d'), img = lc.createImageData(lw, lh);
-  const ramp = [P.ground, P.shadow, P.mid, P.light, P.main];
-  const ox = R() * 50, oy = R() * 50, swirl = 2.2 + R() * 2;
-  for (let py = 0; py < lh; py++) for (let px = 0; px < lw; px++) {
-    const u = px / lw, v = py / lh;
-    const q = noise(u * 2.6 + ox, v * 2.6 + oy, 4);
-    const r2 = noise(u * 2.6 + swirl * q + 5.2 + ox, v * 2.6 + swirl * q + 1.3 + oy, 4);
-    const n = noise(u * 2 + 2.4 * r2 + ox, v * 2 + 2.4 * r2 + oy, 5);
-    const dx = u - lx, dy = (v - ly) * 0.78, d2 = dx * dx + dy * dy;
-    const glow = Math.exp(-d2 / 0.05), wide = Math.exp(-d2 / 0.22);
-    let t = Math.pow(n, 1.6) * 1.35 * wide + glow * (0.55 + 0.6 * n);
-    t *= 1 - Math.max(0, v - 0.55) * 0.9; // ground falls into darkness
-    t = Math.max(0, Math.min(0.999, t)) * (ramp.length - 1);
-    const i = Math.floor(t), f = t - i, a = ramp[i], b = ramp[Math.min(i + 1, ramp.length - 1)], o = (py * lw + px) * 4;
-    // cool shadow tint in the dark smoke for depth
-    const cool = (1 - wide) * 0.35 * n;
-    img.data[o] = a[0] + (b[0] - a[0]) * f + (P.cool[0] - a[0]) * cool;
-    img.data[o + 1] = a[1] + (b[1] - a[1]) * f + (P.cool[1] - a[1]) * cool;
-    img.data[o + 2] = a[2] + (b[2] - a[2]) * f + (P.cool[2] - a[2]) * cool;
-    img.data[o + 3] = 255;
-  }
-  lc.putImageData(img, 0, 0);
-  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-  x.drawImage(low, 0, 0, W, H);
-
-  // 2. Distant ruins in the haze: faint, soft, darker than the smoke behind them.
-  const far = canvas(W / 4, H / 4), fc = far.getContext('2d');
-  fc.fillStyle = rgba(P.ground, 1);
-  const hz = 0.5 + R() * 0.04, cols = 2 + ((R() * 3) | 0);
-  for (let i = 0; i < cols; i++) {
-    const side = i % 2 ? 1 : -1, px = 0.5 + side * (0.22 + R() * 0.2), pw = 0.04 + R() * 0.05, ph = 0.16 + R() * 0.2;
-    fc.fillRect((px - pw / 2) * far.width, (hz - ph) * far.height, pw * far.width, ph * far.height + 4);
-    if (R() > 0.5) fc.fillRect((px - pw) * far.width, (hz - ph - 0.015) * far.height, pw * 2 * far.width, 0.02 * far.height);
-  }
-  fc.fillRect(0, hz * far.height, far.width, far.height);
-  x.globalAlpha = 0.55; x.drawImage(far, 0, 0, W, H); x.globalAlpha = 1;
-
-  // 3. The light behind the subject.
-  x.globalCompositeOperation = 'screen';
-  let g = x.createRadialGradient(lx * W, ly * H, 0, lx * W, ly * H, W * 0.5);
-  g.addColorStop(0, rgba(P.main, 0.55)); g.addColorStop(0.35, rgba(P.light, 0.2)); g.addColorStop(1, rgba(P.light, 0));
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  g = x.createRadialGradient(lx * W, ly * H, 0, lx * W, ly * H, W * 0.16);
-  g.addColorStop(0, rgba(P.core, 0.75)); g.addColorStop(1, rgba(P.core, 0));
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.globalCompositeOperation = 'source-over';
-
-  // 4. Mist band where the ground meets the haze.
-  g = x.createLinearGradient(0, H * (hz - 0.08), 0, H * (hz + 0.08));
-  g.addColorStop(0, rgba(P.mid, 0)); g.addColorStop(0.5, rgba(P.mid, 0.35)); g.addColorStop(1, rgba(P.mid, 0));
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-
-  // 5. Motes drifting in the light, mostly behind the subject.
-  const mote = (n, alphaK) => {
-    x.globalCompositeOperation = 'screen';
-    for (let i = 0; i < n; i++) {
-      const a = R() * Math.PI * 2, rr = Math.pow(R(), 0.7) * 0.44, mx = (lx + Math.cos(a) * rr) * W, my = (ly + Math.sin(a) * rr * 1.1) * H;
-      const s = 0.7 + Math.pow(R(), 3) * 2.6, near = Math.exp(-rr * rr / 0.04);
-      x.fillStyle = rgba(R() > 0.6 ? P.core : P.main, (0.2 + near * 0.6) * alphaK);
-      x.shadowColor = rgba(P.main, 0.8); x.shadowBlur = s > 1.8 ? 10 : 0;
-      x.beginPath(); x.arc(mx, my, s, 0, Math.PI * 2); x.fill();
-    }
-    x.shadowBlur = 0; x.globalCompositeOperation = 'source-over';
-  };
-  mote(50 + ((R() * 40) | 0), 1);
-
-  // 6. Subject + ground ledge, lit from behind: halo, soft rim, a dark but not black body, the card's light in a few lines.
-  const mask = canvas(W, H), mc = mask.getContext('2d'), det = canvas(W, H), dc = det.getContext('2d');
-  mc.fillStyle = '#000'; dc.strokeStyle = rgba(P.core, 0.75); dc.lineCap = 'round';
-  const sub = canvas(W, H), sc = sub.getContext('2d');
-  sc.fillStyle = '#000'; sc.strokeStyle = '#000'; dc.lineJoin = 'round';
-  // subject drawn a touch smaller and off-centre so it reads as a scene, not an emblem
-  sc.save(); const off = (R() - 0.5) * 0.08 * W; sc.translate(W * 0.5 + off, H * 0.33); sc.scale(0.92, 0.92); sc.translate(-W * 0.5, -H * 0.33);
-  dc.save(); dc.translate(W * 0.5 + off, H * 0.33); dc.scale(0.92, 0.92); dc.translate(-W * 0.5, -H * 0.33);
-  drawSubject(SUBJECT[card.id] || 'blade', sc, dc, R, W, H);
-  sc.restore(); dc.restore();
-  mc.drawImage(sub, 0, 0);
-  // ledge
-  mc.beginPath(); mc.moveTo(0, H * (0.6 + R() * 0.04));
-  mc.bezierCurveTo(W * 0.25, H * (0.53 + R() * 0.03), W * 0.7, H * (0.52 + R() * 0.03), W, H * (0.58 + R() * 0.05));
-  mc.lineTo(W, H); mc.lineTo(0, H); mc.closePath(); mc.fill();
-  const tint = (src, color, a = 1, blur = 0) => { const t = canvas(W, H), tc = t.getContext('2d'); if (blur && 'filter' in tc) tc.filter = `blur(${blur}px)`; tc.drawImage(src, 0, 0); tc.filter = 'none'; tc.globalCompositeOperation = 'source-in'; tc.fillStyle = rgba(color, a); tc.fillRect(0, 0, W, H); return t; };
-  // halo bleeding around the edges
-  x.save(); x.globalCompositeOperation = 'screen'; x.shadowColor = rgba(P.main, 0.85); x.shadowBlur = 60; x.globalAlpha = 0.6; x.drawImage(tint(mask, P.light, 1, 6), 0, 0); x.restore();
-  // rim: the softened mask minus itself shifted down, so the top and side edges catch the light
-  const rim = tint(mask, P.core, 1, 1.5), rc = rim.getContext('2d');
-  rc.globalCompositeOperation = 'destination-out';
-  if ('filter' in rc) rc.filter = 'blur(2px)';
-  rc.drawImage(mask, 0, 6); rc.drawImage(mask, 3.5, 4.5); rc.drawImage(mask, -3.5, 4.5);
-  rc.filter = 'none';
-  // body: dark slate in the card's hue, lighter toward the light, falling off downward
-  const body = tint(mask, P.body, 1, 3), bc = body.getContext('2d');
-  bc.globalCompositeOperation = 'source-atop';
-  g = bc.createRadialGradient(lx * W, ly * H - H * 0.06, 0, lx * W, ly * H, W * 0.42);
-  g.addColorStop(0, rgba(P.shadow, 0.95)); g.addColorStop(0.6, rgba(P.shadow, 0.35)); g.addColorStop(1, rgba(P.body, 0));
-  bc.fillStyle = g; bc.fillRect(0, 0, W, H);
-  // a little texture inside the dark so it reads as a painted object, not a hole
-  for (let i = 0; i < 900; i++) {
-    const px = R() * W, py = R() * H * 0.7, l = 6 + R() * 18, an = noise(px / 90, py / 90, 2) * 6.3;
-    bc.strokeStyle = rgba(R() > 0.5 ? P.shadow : P.ground, 0.25); bc.lineWidth = 1 + R() * 2.5;
-    bc.beginPath(); bc.moveTo(px, py); bc.lineTo(px + Math.cos(an) * l, py + Math.sin(an) * l); bc.stroke();
-  }
-  // light wrapping in from the edges, so the form has volume
-  const inv = canvas(W, H), ic = inv.getContext('2d');
-  ic.fillStyle = rgba(P.light, 1); ic.fillRect(0, 0, W, H); ic.globalCompositeOperation = 'destination-out'; ic.drawImage(mask, 0, 0);
-  bc.globalCompositeOperation = 'source-atop';
-  if ('filter' in bc) bc.filter = 'blur(12px)';
-  bc.globalAlpha = 0.5; bc.drawImage(inv, 0, -4); bc.globalAlpha = 1; bc.filter = 'none';
-  x.drawImage(body, 0, 0);
-  x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.8; x.drawImage(rim, 0, 0); x.globalAlpha = 1;
-  if ('filter' in x) x.filter = 'blur(2.4px)';
-  x.globalAlpha = 0.55; x.shadowColor = rgba(P.main, 0.9); x.shadowBlur = 16; x.drawImage(det, 0, 0); x.shadowBlur = 0; x.globalAlpha = 1;
-  x.globalCompositeOperation = 'source-over';
-  if ('filter' in x) x.filter = 'none';
-  mote(10, 0.45);
-
-  // 7. Mist over the ledge and the foot of the subject, so it sits in the scene, not on it.
-  g = x.createLinearGradient(0, H * (hz - 0.12), 0, H * (hz + 0.06));
-  g.addColorStop(0, rgba(P.mid, 0)); g.addColorStop(0.7, rgba(P.mid, 0.22)); g.addColorStop(1, rgba(P.mid, 0));
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  const mist = canvas(W / 8, H / 8), mic = mist.getContext('2d'), mimg = mic.createImageData(mist.width, mist.height);
-  for (let py = 0; py < mist.height; py++) for (let px = 0; px < mist.width; px++) {
-    const v = py / mist.height, n = noise(px / 9 + 30, py / 5 + 7, 4), band = Math.exp(-Math.pow((v - hz) / 0.08, 2));
-    const o = (py * mist.width + px) * 4; mimg.data[o] = P.mid[0]; mimg.data[o + 1] = P.mid[1]; mimg.data[o + 2] = P.mid[2]; mimg.data[o + 3] = Math.min(255, band * n * n * 420);
-  }
-  mic.putImageData(mimg, 0, 0); x.drawImage(mist, 0, 0, W, H);
-
-  // 7b. An out-of-focus foreground rock on one side, for depth.
-  const fg = canvas(W / 6, H / 6), fgc = fg.getContext('2d'), side = R() > 0.5 ? 1 : -1;
-  fgc.fillStyle = rgba(P.ground, 1); fgc.beginPath();
-  const fx0 = side > 0 ? fg.width : 0, fw = fg.width * (0.22 + R() * 0.12);
-  fgc.moveTo(fx0, fg.height * (0.28 + R() * 0.12));
-  fgc.quadraticCurveTo(fx0 - side * fw * 1.2, fg.height * 0.45, fx0 - side * fw, fg.height);
-  fgc.lineTo(fx0, fg.height); fgc.closePath(); fgc.fill();
-  x.globalAlpha = 0.9; x.drawImage(fg, 0, 0, W, H); x.globalAlpha = 1;
-
-  // 8. Painterly strokes: short dabs along a flow field, coloured from what is under them.
-  const src = x.getImageData(0, 0, W, H).data;
-  x.lineCap = 'round';
-  for (let i = 0; i < 4200; i++) {
-    const px = R() * W, py = R() * H * 0.8, o = ((py | 0) * W + (px | 0)) * 4;
-    const ang = noise(px / 140 + 11, py / 140 + 3, 3) * Math.PI * 4, len = 5 + R() * 16, wdt = 1.2 + R() * 3.4, sh = 0.9 + R() * 0.25;
-    const ex = Math.min(W - 1, Math.max(0, px + Math.cos(ang) * len)) | 0, ey = Math.min(H - 1, Math.max(0, py + Math.sin(ang) * len)) | 0, o2 = (ey * W + ex) * 4;
-    if (Math.abs(src[o] + src[o + 1] + src[o + 2] - src[o2] - src[o2 + 1] - src[o2 + 2]) > 60) continue; // don't drag paint across an edge
-    x.strokeStyle = `rgba(${Math.min(255, src[o] * sh) | 0},${Math.min(255, src[o + 1] * sh) | 0},${Math.min(255, src[o + 2] * sh) | 0},${0.08 + R() * 0.16})`;
-    x.lineWidth = wdt; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len); x.stroke();
-  }
-
-  // 9. Vignette and the ground falling into dark (the card body fades in over this).
-  g = x.createRadialGradient(W * 0.5, H * 0.32, W * 0.25, W * 0.5, H * 0.4, W * 0.95);
-  g.addColorStop(0, 'rgba(6,7,9,0)'); g.addColorStop(1, 'rgba(6,7,9,.7)');
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-
-  // 10. Fine grain.
-  const fin = x.getImageData(0, 0, W, H), fd = fin.data, gr = rng(seed ^ 0x9e3779b9);
-  for (let i = 0; i < fd.length; i += 4) { const n = (gr() - 0.5) * 10; fd[i] += n; fd[i + 1] += n; fd[i + 2] += n; }
-  x.putImageData(fin, 0, 0);
-
-  const url = out.toDataURL('image/jpeg', 0.9);
-  artCache.set(card.id, url);
-  return url;
-}
-
-/* ---------- the player's own art, through the anime filter ---------- */
-function setUserArt(id, img) { if (img) userArt.set(id, img); else userArt.delete(id); for (const k of [...userArtCache.keys()]) if (k.startsWith(id + '|')) userArtCache.delete(k); }
-const hasUserArt = (id) => userArt.has(id);
-
-/** Posterize each channel into N flat levels, then ink where the bands meet (same rules as the SVG filter it replaces). */
-function celProcess(img, { celArt = true, levels = 4, ink = 0.55 } = {}) {
-  const W = ART_W, H = ART_H, cv = canvas(W, H), x = cv.getContext('2d');
-  const s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
-  x.imageSmoothingQuality = 'high';
-  x.drawImage(img, (W - w) / 2, (H - h) * 0.4, w, h);
-  if (!celArt) return cv.toDataURL('image/jpeg', 0.92);
-  const im = x.getImageData(0, 0, W, H), d = im.data, N = Math.max(2, Math.min(8, Math.round(levels)));
-  // soften (3x3 box) so posterize doesn't speckle
-  const b = new Uint8ClampedArray(d.length);
-  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) for (let ch = 0; ch < 3; ch++) {
-    let sum = 0, cnt = 0;
-    for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xq = xx + dx; if (xq < 0 || xq >= W) continue; sum += d[(yy * W + xq) * 4 + ch]; cnt++; } }
-    b[(y * W + xx) * 4 + ch] = sum / cnt;
-  }
-  const lum = new Float32Array(W * H);
-  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
-    for (let ch = 0; ch < 3; ch++) d[i + ch] = ((Math.min(N - 1, Math.floor((b[i + ch] / 256) * N)) + 0.5) / N) * 255;
-    lum[p] = (0.2125 * d[i] + 0.7154 * d[i + 1] + 0.0721 * d[i + 2]) / 255;
-  }
-  if (ink > 0) for (let y = 1; y < H - 1; y++) for (let xx = 1; xx < W - 1; xx++) {
-    const p = y * W + xx;
-    const lap = 8 * lum[p] - lum[p - 1] - lum[p + 1] - lum[p - W] - lum[p + W] - lum[p - W - 1] - lum[p - W + 1] - lum[p + W - 1] - lum[p + W + 1];
-    if (lap >= 0.2) { const i = p * 4; d[i] += (7 - d[i]) * ink; d[i + 1] += (8 - d[i + 1]) * ink; d[i + 2] += (11 - d[i + 2]) * ink; }
-  }
-  x.putImageData(im, 0, 0);
-  return cv.toDataURL('image/jpeg', 0.92);
-}
-
-/* ---------- painting off the critical path ----------
-   A painted placeholder takes a moment, so the first request gets a cheap soft wash in the card's
-   colour and the real painting is queued, one card per idle slice. When it's done, every face of that
-   card on the page swaps to it. */
-const quick = new Map(), queue = [];
-let pumping = false;
-function quickWash(card) {
-  if (quick.has(card.id)) return quick.get(card.id);
-  const c = toOklch(card.hex), C = Math.max(c.C, 0.035);
-  const mid = oklchRgb(0.3, Math.min(C * 0.75, 0.1), c.h), dark = oklchRgb(0.1, Math.min(C * 0.3, 0.025), c.h);
-  const cv = canvas(60, 84), x = cv.getContext('2d'), g = x.createRadialGradient(30, 26, 2, 30, 34, 52);
-  g.addColorStop(0, rgba(mid)); g.addColorStop(1, rgba(dark));
-  x.fillStyle = g; x.fillRect(0, 0, 60, 84);
-  const url = cv.toDataURL();
-  quick.set(card.id, url);
-  return url;
-}
-const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 120 }) : setTimeout(fn, 16));
-function pump() {
-  if (pumping) return;
-  pumping = true;
-  const step = () => {
-    const card = queue.shift();
-    if (!card) { pumping = false; return; }
-    if (!artCache.has(card.id)) {
-      const url = paintPlaceholder(card);
-      if (!userArt.has(card.id)) document.querySelectorAll(`.mc-card[data-id="${card.id}"] .mc-art`).forEach((el) => (el.style.backgroundImage = `url('${url}')`));
-    }
-    idle(step);
-  };
-  idle(step);
-}
-function requestPainting(card) {
-  if (!queue.some((q) => q.id === card.id)) queue.push(card);
-  pump();
-}
-
-/** The art URL for a card under the current style. */
-function artUrl(card, style) {
-  const img = userArt.get(card.id);
-  if (!img) {
-    if (artCache.has(card.id)) return artCache.get(card.id);
-    requestPainting(card);
-    return quickWash(card);
-  }
-  const key = `${card.id}|${style.celArt}|${style.levels}|${style.ink}`;
-  if (!userArtCache.has(key)) userArtCache.set(key, celProcess(img, style));
-  return userArtCache.get(key);
-}
-
-// src/ui/card/card.js
-// Card(card, layout): one record, three layouts (full 240x336, inspect 360x504, mini 112x156), plus the blank back.
-// Matte, full-bleed art, the card's dark body fading up over the lower art, a thin static outline in the card's
-// own three colour bands. Every size is written in calc(var(--k) * Npx) so the HUD can scale it with --ui.
-//
-// Ported from the Style Lab's `src/card-ui/card.js`; the only change is where the record comes from — this
-// game's own card shelf (ui/card/data.js) instead of the lab's starter table — and how a mod's unit prints.
-
-const LAYOUT = {
-  full: { W: 240, H: 336 },
-  inspect: { W: 360, H: 504 },
-  mini: { W: 112, H: 156 },
-};
-
-/** Shared render options (set by the lab from settings). */
-const OPTS = { fade: 'smooth', celArt: true, levels: 4, ink: 0.55, statIcons: true };
-const setOpts = (o) => Object.assign(OPTS, o);
-
-/* ---------- text measuring (canvas, real fonts) ---------- */
-const mctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-const FONT_DISPLAY = '"Chakra Petch"';
-const FONT_BODY = 'Archivo';
-function tw(text, font, ls = 0) {
-  if (!mctx) return text.length * 7;
-  mctx.font = font;
-  return mctx.measureText(text).width + ls * Math.max(0, [...text].length - 1);
-}
-const fName = (px) => `italic 700 ${px}px ${FONT_DISPLAY}, sans-serif`;
-const fLabel = (px) => `600 ${px}px ${FONT_BODY}, sans-serif`;
-/** Largest size <= max at which the name fits on one line. */
-function fitName(name, maxW, max, min) {
-  let f = max;
-  while (f > min && tw(name, fName(f), f * 0.01) > maxW) f -= 0.5;
-  return f;
-}
-/** Word wrap with **bold** runs; returns line count at this size. */
-function lineCount(text, maxW, px, italic = false) {
-  const plain = text.replace(/\*\*/g, '');
-  const font = italic ? `italic 400 ${px}px ${FONT_DISPLAY}, sans-serif` : `400 ${px}px ${FONT_BODY}, sans-serif`;
-  const words = plain.split(/\s+/).filter(Boolean), sp = tw(' ', font);
-  let lines = 1, w = 0;
-  for (const wd of words) {
-    const x = tw(wd, font) * 1.03; // bold runs are a touch wider
-    if (w && w + sp + x > maxW) { lines++; w = x; } else w += (w ? sp : 0) + x;
-  }
-  return lines;
-}
-
-const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const rich = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
-const tri = (up) => `<i class="mc-tri ${up ? 'up' : 'dn'}" aria-hidden="true"></i>`;
-
-/** CSS custom properties that carry the card's identity. */
-function cardVars(card) {
-  const R = roles(card.hex);
-  return `--card:${card.hex};--card-ui:${card.ui};--r-core:${R.core};--r-main:${R.main};--r-deep:${R.deep}`;
-}
-
-function rowsHtml(card, layout) {
-  const mods = [...card.gains.map((m) => ({ ...m, g: true })), ...card.deducts.map((m) => ({ ...m, g: false }))];
-  const W = layout === 'inspect' ? 360 - 44 : 240 - 32;
-  const lfs = layout === 'inspect' ? 11 : 10;
-  return mods.map((m) => {
-    const s = STATS[m.stat];
-    let label = s.name.toUpperCase(), ls = 0.14;
-    // the label gets what's left after the icon and the value; tighten the tracking before anything else
-    const room = W - (OPTS.statIcons ? 22 : 0) - 64;
-    if (tw(label, fLabel(lfs), lfs * ls) > room) ls = 0.06;
-    if (tw(label, fLabel(lfs), lfs * ls) > room) label = s.abbr;
-    return `<div class="mc-row ${m.g ? 'gain' : 'deduct'}">${OPTS.statIcons ? icon(s.icon, 'mc-ic') : ''}<span class="mc-lbl" style="letter-spacing:${ls}em">${esc(label)}</span><span class="mc-val">${tri(m.g)}${fmtMod(m.stat, m.value)}</span></div>`;
-  }).join('');
-}
-
-function miniRows(card) {
-  const out = [];
-  const g = card.gains[0], d = card.deducts[0];
-  const row = (m, good) => { const s = STATS[m.stat]; return `<div class="mc-row ${good ? 'gain' : 'deduct'}">${icon(s.icon, 'mc-ic')}<span class="mc-lbl${s.abbr.length > 4 ? ' long' : ''}">${s.abbr}</span><span class="mc-val">${tri(good)}${fmtMod(m.stat, m.value)}</span></div>`; };
-  if (g) out.push(row(g, true));
-  else out.push(`<div class="mc-row passive"><i class="mc-dia" aria-hidden="true"></i><span class="mc-lbl">Passive</span></div>`);
-  if (d) out.push(row(d, false));
-  else if (card.gains[1]) out.push(row(card.gains[1], true));
-  return out.join('');
-}
-
-/** HTML string for one card face. */
-function cardHtml(card, layout = 'full', extra = '') {
-  const art = artUrl(card, OPTS);
-  const fade = OPTS.fade === 'stepped' ? 'stepped' : 'smooth';
-  const head = `<div class="mc-card mc-${layout} fade-${fade} ${extra}" data-id="${card.id}" style="${cardVars(card)}" role="img" aria-label="${esc(card.name)} card">`
-    + `<div class="mc-face"><div class="mc-art" style="background-image:url('${art}')"></div><div class="mc-fade"></div><div class="mc-grain"></div>`;
-  const no = String(card.no).padStart(2, '0');
-  if (layout === 'mini') {
-    const fs = fitName(card.name, 96, 14, 10);
-    return head + `<div class="mc-txt"><div class="mc-name" style="font-size:calc(var(--k) * ${fs}px)">${esc(card.name)}</div><div class="mc-rows">${miniRows(card)}</div></div></div></div>`;
-  }
-  const insp = layout === 'inspect';
-  const cw = insp ? 360 - 44 : 240 - 32;
-  const fs = insp ? fitName(card.name, cw, 34, 22) : fitName(card.name, cw, 24, 17);
-  const nrows = card.gains.length + card.deducts.length;
-  let body = '', foot = '';
-  if (insp) {
-    // inspect: the full rule and the flavour line, sized to fit the space under the rows
-    const top = 312 + nrows * 28 + 10 + 10, bottom = 504 - 20;
-    let pfs = 14, plh = 20, lines = lineCount(card.passiveFull, cw, pfs);
-    const flLines = card.flavor ? lineCount(card.flavor, cw, 13, true) : 0;
-    const need = () => lines * plh + (flLines ? 10 + flLines * 18 : 0);
-    while (top + need() > bottom && pfs > 12) { pfs -= 0.5; plh = Math.round(pfs * 1.42); lines = lineCount(card.passiveFull, cw, pfs); }
-    const showFlavor = flLines && top + need() <= bottom;
-    body = `<div class="mc-rule"></div><p class="mc-passive" style="font-size:calc(var(--k) * ${pfs}px);line-height:calc(var(--k) * ${plh}px)">${rich(card.passiveFull)}</p>`
-      + (showFlavor ? `<p class="mc-flavor">${esc(card.flavor)}</p>` : '');
-  } else if (!card.summary && card.passiveShort) {
-    body = `<div class="mc-rule"></div><p class="mc-passive">${rich(card.passiveShort)}</p>`;
-  } else if (card.flavor) {
-    foot = `<p class="mc-flavor bottom">${esc(card.flavor)}</p>`;
-  }
-  return head
-    + `<div class="mc-txt"><div class="mc-name" style="font-size:calc(var(--k) * ${fs}px)">${esc(card.name)}</div>`
-    + `<div class="mc-type"><span>${esc(typeLabel(card))}</span><span class="mc-no">${no}</span></div>`
-    + `<div class="mc-rows">${rowsHtml(card, layout)}</div>${body}</div>${foot}</div></div>`;
-}
-
-/** The back: blank for now, the body colour and the outline. `card` null = a neutral (deck) back. */
-function backHtml(card, layout = 'full', extra = '') {
-  const vars = card ? cardVars(card) : '--r-core:#E8DCC4;--r-main:#B8925A;--r-deep:#5A452A';
-  const id = card ? ` data-id="${esc(card.id)}"` : '';
-  return `<div class="mc-card mc-${layout} mc-back ${extra}"${id} style="${vars}" role="img" aria-label="Card back"><div class="mc-face"><div class="mc-grain"></div></div></div>`;
-}
-
-function el(html) {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild;
-}
-
-// src/ui/card/styles.js
-// All Card UI / HUD styles. Tokens live on .mcui so a game can lift this block as-is.
-// Sizes: cards use calc(var(--k) * N), the HUD uses calc(var(--ui) * N). Design px are at 1920 x 1080.
-const k = (n) => `calc(var(--k) * ${n}px)`;
-const u = (n) => `calc(var(--ui) * ${n}px)`;
-const LABEL = `font-family:var(--font-body);font-weight:600;font-stretch:87%;letter-spacing:.14em;text-transform:uppercase`;
-
-const CARD_TEMPLATE_CSS = `
-.mcui{
-  --ink-0:#0B0C0E; --ink-1:#121417; --ink-2:#1A1D21;
-  --line:rgba(232,220,196,.14); --line-strong:rgba(232,220,196,.28);
-  --bone:#E8DCC4; --bone-dim:#A39A88; --bone-faint:#6E685E;
-  --brass:#B8925A; --brass-hi:#D9B57A;
-  --gain:#9FD3A6; --deduct:#E2735C;
-  --p1:#FF9A3C; --p2:#3CD6FF; --enemy:#E83A8C;
-  --player:#A39A88; --player-ui:#C9BFAE;
-  --font-display:'Chakra Petch','Segoe UI',system-ui,sans-serif;
-  --font-body:Archivo,'Helvetica Neue',Arial,sans-serif;
-  --t-fast:120ms; --t-mid:220ms; --t-slow:360ms;
-  --ease-out:cubic-bezier(.2,.8,.2,1); --ease-in:cubic-bezier(.5,0,.8,.4);
-  --bw:2px; --ui:1; --k:1;
-  font-family:var(--font-body); font-variant-numeric:tabular-nums; color:var(--bone);
-}
-.mcui .mci{display:block;flex:none;stroke-width:1.5;overflow:visible}
-
-/* ───────────── the card ───────────── */
-.mc-card{position:relative;flex:none;width:${k(240)};height:${k(336)};border-radius:${k(6)};color:var(--bone);font-variant-numeric:tabular-nums;
-  text-align:left;user-select:none;-webkit-user-select:none}
-.mc-mini{width:${k(112)};height:${k(156)};border-radius:${k(4)}}
-.mc-inspect{width:${k(360)};height:${k(504)};border-radius:${k(8)}}
-/* the outline: three hard bands of the card's own colours, lit from the top left. Static. */
-.mc-card::before{content:"";position:absolute;inset:0;border-radius:inherit;
-  background:conic-gradient(from 0deg, var(--r-main) 0deg 134deg, var(--r-deep) 134deg 155deg, var(--r-main) 155deg 314deg, var(--r-core) 314deg 335deg, var(--r-main) 335deg 360deg)}
-.mc-card.mc-plain::before{background:var(--line-strong)}
-.mc-face{position:absolute;inset:var(--bw);border-radius:max(1px, calc(${k(6)} - var(--bw)));overflow:hidden;background:var(--ink-1);isolation:isolate}
-.mc-mini .mc-face{border-radius:max(1px, calc(${k(4)} - var(--bw)))}
-.mc-inspect .mc-face{border-radius:max(1px, calc(${k(8)} - var(--bw)))}
-.mc-art{position:absolute;inset:0;background-size:cover;background-position:50% 40%;background-color:var(--ink-1)}
-/* the body comes up from below over the art: smooth taper, or hard cel steps */
-.mc-fade{position:absolute;inset:0;--a:28%;--b:44%;--c:52%;--d:60%;
-  background:linear-gradient(to bottom, rgba(18,20,23,0) var(--a), rgba(18,20,23,.55) var(--b), rgba(18,20,23,.9) var(--c), #121417 var(--d))}
-.fade-stepped .mc-fade{background:linear-gradient(to bottom, rgba(18,20,23,0) 0 var(--a), rgba(18,20,23,.42) var(--a) var(--b), rgba(18,20,23,.74) var(--b) var(--c), rgba(18,20,23,.92) var(--c) var(--d), #121417 var(--d))}
-.mc-inspect .mc-fade{--a:26%;--b:39%;--c:48%;--d:56%}
-.mc-mini .mc-fade{--a:28%;--b:44%;--c:55%;--d:64%}
-.mc-grain{position:absolute;inset:0;background-image:var(--mc-grain);background-size:96px 96px;opacity:.05;mix-blend-mode:overlay;pointer-events:none}
-.mc-txt{position:absolute;left:${k(16)};right:${k(16)};top:${k(164)};display:flex;flex-direction:column}
-.mc-name{height:${k(28)};line-height:${k(28)};font-family:var(--font-display);font-style:italic;font-weight:700;white-space:nowrap;letter-spacing:.01em;color:var(--bone);
-  text-shadow:0 1px 0 rgba(11,12,14,.55),0 0 ${k(10)} rgba(11,12,14,.5)}
-.mc-type{display:flex;justify-content:space-between;align-items:baseline;margin-top:${k(4)};height:${k(12)};line-height:${k(12)};font-size:${k(10)};${LABEL};color:var(--bone-dim)}
-.mc-no{color:var(--bone-faint);letter-spacing:.06em}
-.mc-rows{display:flex;flex-direction:column;margin-top:${k(8)}}
-.mc-row{display:flex;align-items:center;height:${k(22)};min-width:0}
-.mc-ic{width:${k(14)};height:${k(14)};color:var(--bone-dim);margin-right:${k(8)};stroke-width:1.6}
-.mc-lbl{font-size:${k(10)};line-height:${k(12)};${LABEL};color:var(--bone-dim);white-space:nowrap;overflow:hidden;min-width:0}
-.mc-val{margin-left:auto;padding-left:${k(8)};display:flex;align-items:center;gap:${k(5)};font:600 ${k(15)}/${k(18)} var(--font-body);white-space:nowrap}
-.gain .mc-val{color:var(--gain)} .deduct .mc-val{color:var(--deduct)}
-.mc-tri{display:block;width:${k(7)};height:${k(6)};background:currentColor}
-.mc-tri.up{clip-path:polygon(50% 0,100% 100%,0 100%)}
-.mc-tri.dn{clip-path:polygon(0 0,100% 0,50% 100%)}
-.mc-rule{height:1px;background:var(--line);margin-top:${k(8)}}
-.mc-passive{margin:${k(9)} 0 0;font:400 ${k(13)}/${k(18)} var(--font-body);color:var(--bone);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.mc-passive b{font-weight:600}
-.mc-flavor{margin:0;font:italic 400 ${k(12)}/${k(16)} var(--font-display);color:var(--bone-dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.mc-flavor.bottom{position:absolute;left:${k(16)};right:${k(16)};bottom:${k(14)}}
-/* inspect */
-.mc-inspect .mc-txt{left:${k(22)};right:${k(22)};top:${k(244)}}
-.mc-inspect .mc-name{height:${k(40)};line-height:${k(40)}}
-.mc-inspect .mc-type{margin-top:${k(6)};font-size:${k(11)};height:${k(13)};line-height:${k(13)}}
-.mc-inspect .mc-rows{margin-top:${k(10)}}
-.mc-inspect .mc-row{height:${k(28)}}
-.mc-inspect .mc-ic{width:${k(16)};height:${k(16)};margin-right:${k(10)}}
-.mc-inspect .mc-lbl{font-size:${k(11)}}
-.mc-inspect .mc-val{font-size:${k(17)};gap:${k(6)}}
-.mc-inspect .mc-tri{width:${k(8)};height:${k(7)}}
-.mc-inspect .mc-rule{margin-top:${k(10)}}
-.mc-inspect .mc-passive{margin-top:${k(10)};-webkit-line-clamp:6}
-.mc-inspect .mc-flavor{margin-top:${k(10)};font-size:${k(13)};line-height:${k(18)}}
-/* mini */
-.mc-mini .mc-txt{left:${k(8)};right:${k(8)};top:${k(84)}}
-.mc-mini .mc-name{height:${k(18)};line-height:${k(18)}}
-.mc-mini .mc-rows{margin-top:${k(4)}}
-.mc-mini .mc-row{height:${k(17)}}
-.mc-mini .mc-ic{width:${k(12)};height:${k(12)};margin-right:${k(4)};stroke-width:1.67}
-.mc-mini .mc-lbl{font-size:${k(10)};letter-spacing:.06em}
-.mc-mini .mc-lbl.long{letter-spacing:0}
-.mc-mini .mc-val{font-size:${k(11)};line-height:${k(14)};gap:${k(3)};padding-left:${k(3)};letter-spacing:-.01em}
-.mc-mini .mc-tri{width:${k(6)};height:${k(5)}}
-.mc-mini .passive .mc-lbl{color:var(--bone-dim)}
-.mc-dia{display:block;width:${k(7)};height:${k(7)};background:var(--bone-dim);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);margin:0 ${k(9)} 0 ${k(2)}}
-/* a card that's lifted, dragged or inspected casts the one shadow */
-.mc-lifted{box-shadow:0 12px 32px rgba(0,0,0,.55)}
-
-/* ───────────── HUD ───────────── */
-.hud-wrap{display:flex;flex-direction:column;gap:12px;align-items:center}
-.hud-stage{position:relative;width:var(--stage-w,100%);aspect-ratio:16/9;overflow:hidden;background:#07080a;outline:1px solid var(--line);
-  user-select:none;-webkit-user-select:none;touch-action:manipulation;contain:layout paint}
-.hud-stage:focus-visible{outline:1px solid var(--line-strong)}
-.hud-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;transition:filter var(--t-mid) var(--ease-out)}
-.hud-shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 46%, rgba(7,8,10,0) 55%, rgba(7,8,10,.55) 100%)}
-.hud-lowhp{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 400ms var(--ease-out);
-  background:radial-gradient(90% 80% at 50% 50%, rgba(11,12,14,0) 40%, rgba(11,12,14,1) 100%)}
-.hud{position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;color:var(--bone)}
-.mcui .lbl{font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);white-space:nowrap}
-.hud-fade{transition:opacity var(--t-mid) var(--ease-out)}
-.hud-stage.inspecting .hud-fade{opacity:0}
-.hud-stage.inspecting .hud-canvas{filter:blur(8px)}
-.hud-stage.inspecting .hud-bc{z-index:8}
-.dia{display:inline-block;flex:none;width:${u(10)};height:${u(10)};background:currentColor;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
-.kc{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:${u(16)};height:${u(16)};padding:0 ${u(4)};border:1px solid var(--line-strong);
-  border-radius:2px;background:var(--ink-1);font:600 ${u(10)}/1 var(--font-body);color:var(--bone);letter-spacing:.04em;text-transform:uppercase}
-
-/* bars (shared by the top-left panel, the boss bar and overhead) */
-.plate{position:relative;padding:2px;background:rgba(11,12,14,.75);border-radius:1px}
-.track{position:relative;overflow:hidden;background:rgba(232,220,196,.1);border-radius:1px}
-.track > i{position:absolute;inset:0;transform-origin:0 50%;will-change:transform}
-.track .ghost{background:rgba(232,220,196,.7)}
-.track .fill{background:var(--enemy)}
-.track .notch{position:absolute;top:0;bottom:0;left:auto;width:1px;background:rgba(11,12,14,.9);transform:none;inset:auto;height:100%}
-.track .heal{background:#fff;opacity:0}
-
-/* top left: you */
-.hud-tl{position:absolute;left:${u(32)};top:${u(32)};display:flex;flex-direction:column;gap:${u(6)}}
-.hud-tl .who{display:flex;align-items:center;gap:${u(8)};color:var(--player)}
-.hud-tl .hp{display:flex;align-items:center;gap:${u(12)}}
-.hud-tl .hp .track{width:${u(320)};height:${u(10)}}
-.hud-tl .hp .fill{background:var(--p1)}
-.hud-tl .num{display:flex;align-items:baseline;gap:${u(4)};white-space:nowrap}
-.hud-tl .num b{font:600 ${u(18)}/${u(20)} var(--font-body);color:var(--bone);transition:color var(--t-mid)}
-.hud-tl .num span{font:400 ${u(13)}/${u(16)} var(--font-body);color:var(--bone-dim)}
-.hud-tl .st{margin-top:${u(-2)};transition:opacity 300ms;align-self:flex-start}
-.hud-tl .st .track{width:${u(320)};height:${u(3)}}
-.hud-tl .st .fill{background:rgba(232,220,196,.6)}
-.hud-tl.low .hp .fill{animation:hpPulse 1.2s ease-in-out infinite}
-.hud-tl.crit .num b{color:var(--deduct)}
-@keyframes hpPulse{50%{opacity:.55}}
-
-/* top center: boss / elite */
-.hud-tc{position:absolute;left:50%;top:${u(32)};display:flex;flex-direction:column;align-items:center;gap:${u(8)};transform:translateX(-50%);transition:opacity var(--t-mid) var(--ease-out)}
-.hud-tc.off{opacity:0}
-.hud-tc .bname{font:600 ${u(20)}/${u(24)} var(--font-display);letter-spacing:.01em;color:var(--bone);white-space:nowrap}
-.hud-tc .bname small{display:block;text-align:center;font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);margin-bottom:${u(2)}}
-.hud-tc .bbar{position:relative}
-.hud-tc .track{height:${u(10)};width:var(--bw-boss)}
-.hud-tc .tick{position:absolute;top:${u(-4)};bottom:${u(-4)};width:2px;margin-left:-1px;background:var(--brass)}
-.hud-tc .chips{display:flex;gap:${u(6)};margin-top:${u(2)}}
-.chip{display:flex;align-items:center;gap:${u(6)};height:${u(20)};padding:0 ${u(8)} 0 0;background:rgba(11,12,14,.75);border-radius:2px;overflow:hidden}
-.chip::before{content:"";align-self:stretch;width:2px;background:var(--card-ui)}
-.chip .lbl{color:var(--bone)}
-.chip.pop{animation:pop 200ms var(--ease-out)}
-@keyframes pop{from{transform:scale(1.6)}to{transform:scale(1)}}
-
-/* room title */
-.hud-room{position:absolute;left:50%;top:${u(40)};transform:translateX(-50%);text-align:center;opacity:0;transition:opacity 500ms var(--ease-out)}
-.hud-room.on{opacity:1;transition-duration:var(--t-mid)}
-.hud-room b{display:block;font:600 ${u(32)}/${u(38)} var(--font-display);letter-spacing:.01em;white-space:nowrap}
-.hud-room .lbl{display:block;color:var(--brass)}
-
-/* top right: the room */
-.hud-tr{position:absolute;right:${u(32)};top:${u(32)};text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:${u(2)}}
-.hud-tr .foes{display:flex;align-items:baseline;gap:${u(6)}}
-.hud-tr .foes b{font:600 ${u(24)}/${u(28)} var(--font-body)}
-.hud-tr .clear{font:600 ${u(24)}/${u(28)} var(--font-body);color:var(--brass);letter-spacing:.08em}
-
-/* bottom left: live stats */
-.hud-bl{position:absolute;left:${u(32)};bottom:${u(40)};display:grid;grid-template-columns:repeat(2, ${u(116)});column-gap:${u(20)};pointer-events:auto}
-.srow{position:relative;display:flex;align-items:center;height:${u(24)};gap:${u(8)};border-bottom:1px solid var(--line)}
-.srow .mci{width:${u(14)};height:${u(14)};color:var(--bone-dim)}
-.srow .lbl{flex:1}
-.srow .v{display:flex;align-items:center;gap:${u(4)};font:600 ${u(15)}/${u(18)} var(--font-body);color:var(--bone)}
-.srow .v .mc-tri,.srow .v .nt{width:${u(7)};height:${u(6)};flex:none}
-.srow .v .mc-tri.up{background:var(--gain)} .srow .v .mc-tri.dn{background:var(--deduct)}
-.srow .base{display:none;font:400 ${u(11)}/1 var(--font-body);color:var(--bone-faint)}
-.hud-bl:hover .srow .base,.hud.alt .srow .base{display:inline}
-.srow .flash{position:absolute;inset:0 ${u(-6)};opacity:0;pointer-events:none}
-.srow .flash.g{background:var(--gain)} .srow .flash.d{background:var(--deduct)}
-.srow .flash.go{animation:rowFlash 220ms var(--ease-in) forwards}
-@keyframes rowFlash{0%{opacity:.28}100%{opacity:0}}
-
-/* bottom center: slots */
-.hud-bc{position:absolute;left:50%;bottom:${u(40)};transform:translateX(-50%);display:flex;gap:${u(12)}}
-.slot{position:relative;width:${u(112)};height:${u(156)};border-radius:${u(4)};pointer-events:auto;cursor:pointer;--k:var(--ui)}
-.slot::before{content:"";position:absolute;inset:0;border:1px solid rgba(232,220,196,.085);border-radius:inherit;background:rgba(11,12,14,.35)}
-.slot .empty{position:absolute;left:50%;top:50%;width:${u(10)};height:${u(10)};margin:${u(-5)};color:var(--bone-faint);stroke-width:1.6}
-.slot .holder{position:absolute;inset:0;transition:transform var(--t-fast) var(--ease-out)}
-.slot .holder .mc-card{transition:box-shadow var(--t-fast)}
-.slot:hover .holder,.slot.hover .holder{transform:translateY(${u(-4)})}
-.slot:hover .holder .mc-card,.slot.hover .holder .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
-.slot:active .holder{transform:translateY(${u(-4)}) scale(.97)}
-.slot .kc{position:absolute;left:50%;bottom:${u(-8)};transform:translateX(-50%);z-index:2}
-.slot .flashring{position:absolute;inset:-2px;border:2px solid var(--card-ui);border-radius:${u(5)};opacity:0;pointer-events:none;z-index:1}
-.slot .flashring.go{animation:ringFlash 220ms var(--ease-in) forwards}
-@keyframes ringFlash{0%{opacity:1}100%{opacity:0}}
-.slot .lockov{position:absolute;inset:0;border:1px solid var(--enemy);background:rgba(11,12,14,.55);border-radius:inherit;display:none;flex-direction:column;align-items:center;justify-content:center;gap:${u(6)};z-index:1}
-.slot.locked .lockov{display:flex}
-.slot.locked .holder{opacity:.4}
-.slot.locked{cursor:not-allowed}
-.slot.locked:hover .holder{transform:none}
-.slot .lockov .mci{width:${u(16)};height:${u(16)};color:var(--enemy)}
-.slot .lockov .lbl{color:var(--bone)}
-.slot.out .holder{opacity:0}
-.slot.nudge{animation:nudge 240ms var(--ease-out)}
-@keyframes nudge{25%{transform:translateX(${u(-3)})}75%{transform:translateX(${u(3)})}}
-.slot:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
-
-/* feed + hint above the rail */
-.hud-feed{position:absolute;left:50%;bottom:${u(40 + 156 + 12)};transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:${u(4)}}
-.hud-feed .msg{display:flex;align-items:center;gap:${u(8)};color:var(--bone);transition:opacity var(--t-mid) var(--ease-out),transform var(--t-mid) var(--ease-out)}
-.hud-feed .msg .lbl{color:var(--bone)}
-.hud-feed .msg .dia{width:${u(8)};height:${u(8)}}
-.hud-feed .msg.in{opacity:0;transform:translateY(${u(4)})}
-.hud-feed .msg.out{opacity:0}
-.hud-feed .hint{color:var(--bone-dim)}
-
-/* bottom right: deck */
-.hud-br{position:absolute;right:${u(32)};bottom:${u(40)};display:flex;align-items:center;gap:${u(16)}}
-.hud-br.raise{z-index:6}
-.deck-info{display:flex;flex-direction:column;align-items:flex-end;gap:${u(3)};text-align:right}
-.deck-info .cnt{display:flex;align-items:baseline;gap:${u(4)}}
-.deck-info .cnt b{font:600 ${u(18)}/${u(20)} var(--font-body)}
-.deck-info .cnt span{font:400 ${u(13)}/${u(16)} var(--font-body);color:var(--bone-dim)}
-.deck-info .next{display:flex;align-items:center;gap:${u(6)};height:${u(16)}}
-.deck-info .next.ready .lbl{color:var(--bone)}
-.deck-info .next.full .lbl{color:var(--bone)}
-.deck{position:relative;width:${u(104)};height:${u(146)};pointer-events:auto;cursor:pointer;--k:calc(var(--ui) * 104 / 112);--bw:1px}
-.deck .layer{position:absolute;left:0;top:0}
-.deck .mc-face{background:#16181c}
-.deck .layer:nth-child(1){transform:translate(${u(4)},${u(4)})}
-.deck .layer:nth-child(2){transform:translate(${u(2)},${u(2)})}
-.deck .top{position:absolute;left:0;top:0;transition:transform var(--t-fast) var(--ease-out)}
-.deck:hover .top{transform:translateY(${u(-2)})}
-.deck .timer{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.deck .timer path{fill:none;stroke:var(--brass);stroke-width:2;transition:stroke var(--t-mid)}
-.deck.soon .timer path{stroke:var(--brass-hi)}
-.deck.soon{animation:deckPulse 1s ease-in-out infinite}
-@keyframes deckPulse{0%,100%{transform:scale(1)}15%{transform:scale(1.02)}}
-.deck.ready .timer path{stroke:var(--brass-hi)}
-.deck.empty .top,.deck.empty .layer{opacity:0}
-.deck:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
-.deck.nudge{animation:nudge 240ms var(--ease-out)}
-
-/* paths: the slot rail and the flight arc */
-.hud-paths{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-.hud-paths .rl{fill:none;stroke:rgba(232,220,196,.12);stroke-width:1}
-.hud-paths .tick{fill:var(--bone-faint)}
-.hud-paths .arc{fill:none;stroke:var(--brass);stroke-width:1;opacity:0}
-
-/* overhead: bars, card marks, status pips */
-.ov-layer{position:absolute;inset:0;transition:opacity var(--t-mid)}
-.ov{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity;transition:opacity 300ms}
-.ov .name{margin-bottom:${u(4)};color:var(--bone)}
-.ov .marks{display:flex;gap:${u(3)};margin-bottom:${u(4)};height:${u(8)}}
-.ov .marks i{display:block;width:${u(8)};height:${u(8)};clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
-.ov .marks i.on{background:var(--card-ui)}
-.ov .marks i.off{background:var(--bone-faint);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 22%,22% 50%,50% 78%,78% 50%,50% 22%)}
-.ov .marks i.pop{animation:pop 200ms var(--ease-out)}
-.ov .cardnames{margin-bottom:${u(4)};color:var(--bone);opacity:0;transition:opacity var(--t-fast)}
-.ov.hover .cardnames{opacity:1}
-.ov .plate{position:relative}
-.ov.hero .track{width:${u(88)};height:${u(8)}}
-.ov.hero .fill{background:var(--p1)}
-.ov.creep .track{width:${u(64)};height:${u(6)}}
-.ov.elite .track{width:${u(96)};height:${u(8)}}
-.ov .stam{margin-top:2px;width:${u(88)};height:${u(2)};background:rgba(232,220,196,.1);position:relative;overflow:hidden;transition:opacity 300ms}
-.ov .stam i{position:absolute;inset:0;background:rgba(232,220,196,.6);transform-origin:0 50%}
-.ov .sw{position:absolute;left:${u(-12)};top:50%;width:${u(6)};height:${u(6)};margin-top:${u(-3)};background:var(--sw);
-  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 25%,25% 50%,50% 75%,75% 50%,50% 25%)}
-.ov .pips{display:flex;gap:${u(3)};margin-top:${u(4)};align-self:flex-start;min-height:${u(16)}}
-.pip{position:relative;width:${u(16)};height:${u(16)};color:var(--sc)}
-.pip svg.ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
-.pip svg.ring circle{fill:rgba(11,12,14,.8);stroke-width:1.25}
-.pip svg.ring circle.bg{stroke:rgba(232,220,196,.12)}
-.pip svg.ring circle.fg{fill:none;stroke:var(--sc)}
-.pip .mci{position:absolute;left:${u(2.5)};top:${u(2.5)};width:${u(11)};height:${u(11)};stroke-width:1.7}
-.pip b{position:absolute;right:${u(-4)};bottom:${u(-4)};font:600 ${u(10)}/1 var(--font-body);color:var(--bone);text-shadow:1px 0 var(--ink-0),-1px 0 var(--ink-0),0 1px var(--ink-0),0 -1px var(--ink-0)}
-.pips .more{align-self:center}
-
-/* damage numbers */
-.dmg{position:absolute;left:0;top:0;white-space:nowrap;display:flex;align-items:center;gap:${u(3)};will-change:transform,opacity;
-  font:700 ${u(18)}/1 var(--font-body);color:var(--bone);text-shadow:1px 0 var(--ink-0),-1px 0 var(--ink-0),0 1px var(--ink-0),0 -1px var(--ink-0),1px 1px var(--ink-0),-1px -1px var(--ink-0)}
-.dmg.crit{font-size:${u(26)};color:var(--player-ui)}
-.dmg.crit .mci{width:${u(16)};height:${u(16)};fill:currentColor;stroke:var(--ink-0);stroke-width:1}
-.dmg.dot{font-size:${u(13)};font-weight:600}
-.dmg.taken{font-size:${u(20)};color:var(--enemy)}
-.dmg.heal{font-size:${u(15)};font-weight:600;color:var(--gain)}
-.dmg.reflect{font-size:${u(15)};font-weight:600;color:var(--bone-dim)}
-
-/* the flight layer */
-.hud-fly{position:absolute;inset:0;pointer-events:none;perspective:${u(1400)};z-index:5}
-.fly{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform;--k:var(--ui)}
-.fly > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.fly > .mc-back{transform:rotateY(180deg)}
-.fly.lift > .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
-
-/* hover preview */
-.hud-prev{position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity var(--t-fast) var(--ease-out);z-index:4;--k:var(--ui)}
-.hud-prev.on{opacity:1}
-.hud-prev .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
-
-/* inspect */
-.insp{position:absolute;inset:0;pointer-events:none;z-index:7}
-.insp-dim{position:absolute;inset:0;background:var(--ink-0);opacity:0;transition:opacity var(--t-mid) var(--ease-out)}
-.insp.open{pointer-events:auto}
-.insp.open .insp-dim{opacity:.6}
-.insp-group{position:absolute;left:0;top:0;display:flex;align-items:center;gap:${u(48)}}
-.insp-card{position:relative;width:${u(360)};height:${u(504)};perspective:${u(1200)};--k:var(--ui)}
-.insp-card .tilt{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
-.insp-card .tilt > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55)}
-.insp-card .tilt > .mc-back{transform:rotateY(180deg)}
-.insp-panel{width:${u(400)};display:flex;flex-direction:column;opacity:0;transform:translateX(${u(12)});transition:opacity var(--t-mid) var(--ease-out),transform var(--t-mid) var(--ease-out)}
-.insp.open .insp-panel.on{opacity:1;transform:none}
-.insp-panel .lbl{font-size:${u(10)};line-height:${u(12)}}
-.insp-panel .slotlbl{display:flex;align-items:center;gap:${u(8)};color:var(--brass)}
-.insp-panel .slotlbl .dia{width:${u(8)};height:${u(8)};background:var(--brass)}
-.insp-panel .slotlbl .lbl{color:var(--brass)}
-.insp-panel .pfull{margin:${u(12)} 0 0;font:400 ${u(15)}/${u(22)} var(--font-body);color:var(--bone)}
-.insp-panel .pfull b{font-weight:600}
-.insp-panel .flav{margin:${u(8)} 0 0;font:italic 400 ${u(13)}/${u(18)} var(--font-display);color:var(--bone-dim)}
-.insp-panel h4{margin:${u(24)} 0 ${u(4)};font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);font-weight:600}
-.wt{display:grid;grid-template-columns:${u(14)} minmax(0,1fr) auto ${u(14)} auto ${u(76)};column-gap:${u(10)};align-items:center}
-.wt > *{height:${u(28)};display:flex;align-items:center;border-bottom:1px solid var(--line)}
-.wt .mci{width:${u(14)};height:${u(14)};color:var(--bone-dim);height:${u(28)};border:0;box-sizing:content-box;border-bottom:1px solid var(--line)}
-.wt .n{font:600 ${u(15)}/1 var(--font-body);color:var(--bone);justify-content:flex-end}
-.wt .n.after{color:var(--bone-dim)}
-.wt .arr{color:var(--bone-faint)} .wt .arr .mci{border:0;width:${u(14)};height:${u(14)}}
-.wt .d{justify-content:flex-end;gap:${u(5)};font:600 ${u(15)}/1 var(--font-body)}
-.wt .d.gain{color:var(--gain)} .wt .d.deduct{color:var(--deduct)}
-.wt .d .mc-tri{width:${u(7)};height:${u(6)}}
-.wt .none{grid-column:1 / -1;color:var(--bone-faint);font:400 ${u(13)}/1 var(--font-body)}
-.ys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:${u(16)}}
-.ys > div{display:flex;align-items:center;gap:${u(6)};height:${u(26)};font:400 ${u(13)}/1 var(--font-body);color:var(--bone-dim);border-bottom:1px solid var(--line)}
-.ys > div .mci{width:${u(12)};height:${u(12)};stroke-width:1.67}
-.ys > div .a{font-size:${u(10)};${LABEL};flex:1}
-.ys > div .v{color:inherit}
-.ys > div.touched{color:var(--bone)}
-.ys > div.touched::after{content:"";width:${u(5)};height:${u(5)};background:var(--card-ui);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);order:-1;margin-right:${u(-2)}}
-.ys > div:not(.touched)::after{content:"";width:${u(5)};order:-1;margin-right:${u(-2)}}
-.ibtns{display:flex;flex-direction:column;gap:${u(12)};margin-top:${u(24)}}
-.ibtn{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:${u(12)};height:${u(40)};padding:0 ${u(14)} 0 ${u(16)};border-radius:2px;cursor:pointer;
-  font-size:${u(11)};line-height:1;${LABEL};letter-spacing:.16em;transition:background var(--t-fast)}
-.ibtn.primary{background:var(--bone);color:var(--ink-0)}
-.ibtn.primary .kc{background:transparent;border-color:rgba(11,12,14,.35);color:var(--ink-0)}
-.ibtn.primary:hover{background:#F3EAD6}
-.ibtn.secondary{border:1px solid var(--line-strong);color:var(--deduct)}
-.ibtn.secondary:hover{background:var(--ink-2)}
-.ibtn:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
-.insp-panel .hint2{margin-top:${u(12)};color:var(--bone-faint);white-space:normal}
-
-/* ───────────── lab chrome around the scene ───────────── */
-#cards.mcui{max-width:1600px}
-.mcui .sec{display:flex;flex-direction:column;gap:16px}
-.mcui .sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px;width:100%}
-.mcui .sec-head h2{margin:0;font:italic 700 20px/1.1 var(--font-display);letter-spacing:.03em;text-transform:uppercase;color:var(--bone)}
-.mcui .sec-head p{margin:0;color:var(--bone-dim);font-size:13px;max-width:72ch}
-.mcui .eyebrow{font-size:10px;line-height:12px;${LABEL};color:var(--brass)}
-.mcui .lb{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:2px;
-  font-size:11px;line-height:1;${LABEL};letter-spacing:.16em;color:var(--bone);background:transparent;transition:background var(--t-fast)}
-.mcui .lb:hover{background:var(--ink-2)}
-.mcui .lb[aria-pressed="true"]{background:var(--bone);color:var(--ink-0);border-color:var(--bone)}
-.mcui .lb:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
-.mcui .lb .kc{--ui:1;background:transparent}
-.mcui .lb[aria-pressed="true"] .kc{color:var(--ink-0);border-color:rgba(11,12,14,.35)}
-.mcui .lbseg{display:inline-flex;align-items:center;gap:0}
-.mcui .lbseg .lb{border-radius:0;margin-left:-1px}
-.mcui .lbseg .lb:first-of-type{border-radius:2px 0 0 2px;margin-left:0}
-.mcui .lbseg .lb:last-of-type{border-radius:0 2px 2px 0}
-.mcui .lbseg > span{font-size:10px;${LABEL};color:var(--bone-dim);margin-right:10px}
-.hud-ctl{display:flex;flex-wrap:wrap;gap:8px 8px;align-items:center;justify-content:center;width:var(--stage-w,100%)}
-.hud-ctl .sep{width:1px;height:20px;background:var(--line);margin:0 6px}
-.hud-note{width:var(--stage-w,100%);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10px;line-height:14px;${LABEL};color:var(--bone-faint)}
-.hud-note b{color:var(--bone-dim);font-weight:600}
-
-/* showcase */
-.show2{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:stretch}
-@media (max-width:980px){.show2{grid-template-columns:minmax(0,1fr)}}
-.turn{position:relative;height:640px;overflow:hidden;outline:1px solid var(--line);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
-  background:radial-gradient(70% 60% at 50% 45%, #16181c 0%, #0c0d10 100%)}
-.turn.dragging{cursor:grabbing}
-.turn:focus-visible{outline:1px solid var(--brass)}
-.turn .pivot{position:absolute;inset:0;display:grid;place-items:center;perspective:1600px}
-.turn .spin{position:relative;width:360px;height:504px;transform-style:preserve-3d;will-change:transform}
-.turn .spin > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55)}
-.turn .spin > .mc-back{transform:rotateY(180deg)}
-.turn .floorline{position:absolute;left:24px;right:24px;bottom:56px;height:1px;background:var(--line)}
-.turn .cap{position:absolute;left:24px;right:24px;bottom:22px;display:flex;justify-content:space-between;font-size:10px;${LABEL};color:var(--bone-faint);pointer-events:none}
-.turn .nav{position:absolute;left:20px;top:20px;display:flex;gap:6px}
-.turn .nav2{position:absolute;right:20px;top:20px;display:flex;gap:6px}
-.sheet{display:flex;flex-direction:column;gap:0;background:var(--ink-1);outline:1px solid var(--line);padding:22px 22px 20px;min-width:0}
-.sheet .t{font:italic 700 28px/1.1 var(--font-display);margin:6px 0 2px}
-.sheet .sub{display:flex;justify-content:space-between;font-size:10px;${LABEL};color:var(--bone-dim)}
-.sheet h4{margin:20px 0 6px;font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint);font-weight:600}
-.sheet .r{display:flex;align-items:center;gap:8px;height:28px;border-bottom:1px solid var(--line);font-size:13px}
-.sheet .r .mci{width:14px;height:14px;color:var(--bone-dim)}
-.sheet .r .l{flex:1;font-size:10px;${LABEL};color:var(--bone-dim)}
-.sheet .r .x{display:flex;align-items:center;gap:5px;font-weight:600;font-size:15px}
-.sheet .r.gain .x{color:var(--gain)} .sheet .r.deduct .x{color:var(--deduct)}
-.sheet .r .mc-tri{--k:1}
-.sheet p{margin:0;font-size:13px;line-height:19px;color:var(--bone)}
-.sheet p b{font-weight:600}
-.sheet p.fl{font:italic 400 13px/18px var(--font-display);color:var(--bone-dim)}
-.sheet .sw{display:flex;gap:6px;flex-wrap:wrap}
-.sheet .sw span{display:flex;align-items:center;gap:6px;font-size:10px;${LABEL};color:var(--bone-dim);letter-spacing:.08em}
-.sheet .sw i{display:block;width:14px;height:14px;border-radius:2px;outline:1px solid var(--line)}
-.sheet .grow{flex:1}
-.sizes2{display:flex;flex-wrap:wrap;gap:32px 40px;align-items:flex-end;justify-content:center;padding:28px 24px 24px;background:var(--ink-1);outline:1px solid var(--line)}
-.sizes2 figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:12px}
-.sizes2 figcaption{font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint)}
-.sizes2 figcaption b{color:var(--brass);font-weight:600}
-.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:28px 16px;justify-items:center}
-@media (min-width:1360px){.cgrid{grid-template-columns:repeat(5,minmax(0,1fr))}}
-.cbtn{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:10px;align-items:stretch;border-radius:6px;transition:transform var(--t-fast) var(--ease-out)}
-.cbtn:hover{transform:translateY(-3px)}
-.cbtn:hover .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
-.cbtn:focus-visible{outline:1px solid var(--brass);outline-offset:6px}
-.cbtn .cap{display:flex;align-items:center;gap:6px;font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint)}
-.cbtn .cap .dia{--ui:.8;color:transparent}
-.cbtn .cap .sel{visibility:hidden}
-.cbtn[aria-current="true"] .cap{color:var(--brass)} .cbtn[aria-current="true"] .cap .sel{visibility:visible}
-.cbtn[aria-current="true"] .cap .dia{color:var(--brass)}
-.strip{display:grid;grid-template-columns:repeat(auto-fill,112px);gap:12px 10px;justify-content:center;padding:24px 20px;background:var(--ink-1);outline:1px solid var(--line)}
-@media (min-width:1300px){.strip{grid-template-columns:repeat(10,112px)}}
-.strip .cbtn{gap:0}
-.strip .cbtn[aria-current="true"]{outline:1px solid var(--brass);outline-offset:4px}
-.rset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;background:var(--ink-1);outline:1px solid var(--line);padding:22px}
-@media (max-width:900px){.rset{grid-template-columns:minmax(0,1fr)}}
-.rset .ctls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px 28px;align-content:start}
-.rset .ctls h3{display:none}
-.rset .ctl{font-size:13px}
-.rset .art{display:flex;flex-direction:column;gap:12px}
-.rset .art p{margin:0;color:var(--bone-dim);font-size:13px;line-height:19px}
-.rset .art .grp{display:flex;gap:8px;flex-wrap:wrap}
-.icsheet{display:flex;flex-wrap:wrap;gap:6px;padding:16px;background:var(--ink-1);outline:1px solid var(--line)}
-.icsheet div{display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;padding:10px 0;color:var(--bone)}
-.icsheet .pair{display:flex;gap:10px;align-items:center}
-.icsheet .s16{width:16px;height:16px}
-.icsheet .s12{width:12px;height:12px;stroke-width:1.67}
-.icsheet .s32{width:32px;height:32px;stroke-width:1.2}
-.icsheet span{font-size:9px;${LABEL};color:var(--bone-faint);letter-spacing:.08em}
-@media (prefers-reduced-motion:reduce){.cbtn,.cbtn:hover{transition:none;transform:none}}
-`;
-
-let done = false;
-function injectStyles() {
-  if (done) return;
-  done = true;
-  const s = document.createElement('style');
-  s.id = 'mcui-css';
-  s.textContent = CARD_TEMPLATE_CSS;
-  document.head.appendChild(s);
-  // the 3% grain tile, made once
-  const c = document.createElement('canvas'); c.width = c.height = 96;
-  const x = c.getContext('2d'), im = x.createImageData(96, 96);
-  let seed = 7; const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-  for (let i = 0; i < im.data.length; i += 4) { const v = (r() * 255) | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
-  x.putImageData(im, 0, 0);
-  document.documentElement.style.setProperty('--mc-grain', `url(${c.toDataURL()})`);
-}
-
 // src/sandbox/turntable.js
 // The card turntable: drag it to turn, arrow keys to nudge, space or a double-click to turn it over, and a slow
 // sway at rest so the card's two faces read as one object. Ported from the Style Lab's `src/cards.js` (the
@@ -31279,13 +31321,14 @@ function startCardSandbox() {
   const records = cardRecords();
   const state = { sel: records[0]?.id ?? null };
   const current = () => records.find((card) => card.id === state.sel) ?? records[0];
-  const style = CFG.cards.style ?? (CFG.cards.style = { celArt: true, levels: 4, ink: 0.55, border: 2, fade: 'smooth', statIcons: true });
+  const style = CFG.cards.style ?? (CFG.cards.style = { celArt: true, levels: 4, ink: 0.55, border: 0, fade: 'smooth', statIcons: true });
   let turn = null;
 
   // The template's shared options: what the sandbox tunes is what every face is drawn with.
   const applyStyle = () => {
     setOpts({ fade: style.fade, celArt: style.celArt, levels: style.levels, ink: style.ink, statIcons: style.statIcons });
     page.style.setProperty('--bw', `${style.border}px`);
+    page.classList.toggle('mc-nobw', !(style.border > 0));
   };
 
   /* ───────── the selected card: turntable, sheet, every size ───────── */
@@ -31305,7 +31348,6 @@ function startCardSandbox() {
       <div class="sizes2" aria-label="Every size"></div>`;
 
     const nav = $('#show-sec .nav');
-    nav.querySelector('[data-n="-1"] .mci').style.transform = 'scaleX(-1)';
     nav.addEventListener('click', (event) => {
       const button = event.target.closest('[data-n]');
       if (button) step(Number(button.dataset.n));
