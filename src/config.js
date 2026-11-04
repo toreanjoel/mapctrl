@@ -737,6 +737,11 @@ export const CFG = {
     draw: 'manual',
     deckSize: 20,
     seed: 7,
+    // The card template's own look (ui/card/*), read by every face it draws and tuned live in the sandbox at
+    // `?mode=cards`: the anime filter over the art, how many tone levels it keeps, how hard its ink edges are,
+    // the width of the card's outline, how the body fades up under the art, and whether a row carries its
+    // stat's icon.
+    style: { celArt: true, levels: 4, ink: 0.55, border: 2, fade: 'smooth', statIcons: true },
     suits: DEFAULT_SUITS,
     bases: DEFAULT_BASES,
     pool: DEFAULT_POOL,

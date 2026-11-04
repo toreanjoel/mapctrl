@@ -116,12 +116,12 @@
     "decelTime": 0.11,
     "sprintAccelTime": 0.07,
     "turnRate": 14,
-    "turnEase": 0.09,
-    "strafeSpeed": 0.54,
-    "backSpeed": 0.96,
+    "turnEase": 0.19,
+    "strafeSpeed": 0.48,
+    "backSpeed": 0.67,
     "sprintFacing": "move",
     "twist": {
-      "ticks": 1,
+      "ticks": 1.5,
       "backAt": 110,
       "forwardAt": 70
     },
@@ -210,7 +210,7 @@
       "runRate": 1.55,
       "swing": 1.05,
       "kneeSwing": 1.1,
-      "legsIn": 0.05,
+      "legsIn": 0,
       "step": {
         "radius": 0.75,
         "strength": 0
@@ -238,7 +238,7 @@
     "sprintStick": 0.85
   },
   "aim": {
-    "assist": 0,
+    "assist": 1,
     "faceCursor": true,
     "dashTowardCursor": false,
     "turn": {
@@ -349,22 +349,22 @@
     "smear": {
       "enabled": true,
       "tip": false,
-      "swingMs": 170,
-      "trail": 1.2,
+      "swingMs": 160,
+      "trail": 1.05,
       "ease": "out",
-      "width": 0.45,
+      "width": 0.7,
       "height": 1.05,
       "drop": 0.45,
       "spacing": 0.04,
       "tipStep": 0.02,
       "tipJump": 0.9,
       "tipFill": 0.12,
-      "lifeMs": 100,
+      "lifeMs": 150,
       "maxMs": 700,
-      "maxLength": 7.6,
-      "leadMs": 70,
-      "followMs": 400,
-      "blend": "additive",
+      "maxLength": 7.5,
+      "leadMs": 300,
+      "followMs": 200,
+      "blend": "opaque",
       "arcDir": -1,
       "opacity": 1,
       "edgeLift": 0.12,
@@ -373,7 +373,7 @@
       "smoke": {
         "enabled": true,
         "every": 0.09,
-        "share": 1,
+        "share": 0.6,
         "size": 0.55,
         "speed": 0.6,
         "inset": 0.3
@@ -387,12 +387,12 @@
         "decay": 2
       },
       "colours": {
-        "mode": "layer",
+        "mode": "blend",
         "deepFrom": "blend",
-        "maxChroma": 0.13,
-        "stackBoost": 0.26,
-        "hueShift": 5,
-        "fadeSeconds": 0.1
+        "maxChroma": 0.35,
+        "stackBoost": 0.5,
+        "hueShift": 40,
+        "fadeSeconds": 0.48
       }
     },
     "dust": {
@@ -427,8 +427,8 @@
     "vagrant": {
       "light1": {
         "frames": {
-          "startup": 13,
-          "active": 2,
+          "startup": 10,
+          "active": 3,
           "recovery": 13,
           "follow": 4
         },
@@ -518,8 +518,8 @@
       },
       "light3": {
         "frames": {
-          "startup": 12,
-          "active": 6,
+          "startup": 11,
+          "active": 12,
           "recovery": 7,
           "follow": 7
         },
@@ -802,7 +802,7 @@
           "stepRecovery": 3,
           "cut": 1,
           "blendIn": 9,
-          "blendOut": 6
+          "blendOut": 9
         },
         "cooldown": 2.5,
         "next": null
@@ -889,7 +889,7 @@
     "aggro": 7,
     "leash": 16,
     "reach": 3,
-    "cooldown": 0.6,
+    "cooldown": 0,
     "stagger": 1.4,
     "react": {
       "poise": 83,
@@ -957,6 +957,7 @@
   "cards": {
     "handSize": 3,
     "drawSeconds": 30,
+    "draw": "manual",
     "deckSize": 20,
     "seed": 7,
     "suits": {

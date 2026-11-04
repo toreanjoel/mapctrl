@@ -1506,6 +1506,11 @@ const CFG = {
     draw: 'manual',
     deckSize: 20,
     seed: 7,
+    // The card template's own look (ui/card/*), read by every face it draws and tuned live in the sandbox at
+    // `?mode=cards`: the anime filter over the art, how many tone levels it keeps, how hard its ink edges are,
+    // the width of the card's outline, how the body fades up under the art, and whether a row carries its
+    // stat's icon.
+    style: { celArt: true, levels: 4, ink: 0.55, border: 2, fade: 'smooth', statIcons: true },
     suits: DEFAULT_SUITS,
     bases: DEFAULT_BASES,
     pool: DEFAULT_POOL,
@@ -2475,6 +2480,1104 @@ function lookPresetNames() {
   return Object.keys(LOOK_PRESETS);
 }
 
+// src/core/settings.js
+// Boot settings: every panel change is stashed in the browser and restored before the scene is built.
+
+const STORE_KEY = 'mapctrl.presets.v1';
+
+// Playback values that would make a reload look broken (slow motion) start at spec. `gust.max` sizes a
+// shader array that is fixed when the grass module loads, before this runs, so it is never restored.
+// The model's clip slots, which clip each role plays and the portal's measured shape are the code's, not
+// tuning: they change with the files, so a save never carries an old copy over a new model.
+const SKIP = new Set([
+  'time.scale', 'gust.max', 'gust.held', 'vagrant.model.clipSlots',
+  'portal.model', 'portal.frameModel', 'portal.scale',
+]);
+
+// Values whose meaning changed in a later version: a store saved before that version drops them, so the
+// new default is what loads. After the first save the store carries the new version and they restore as
+// normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
+const SETTINGS_VERSION = 29;
+const MIGRATIONS = [
+  {
+    version: 2,
+    reset: ['smoke.drift', 'smoke.height', 'bolt.size', 'bolt.speed', 'bolt.life', 'bolt.radius'],
+  },
+  // The dash became a roll, and the smoke now stays cleared far longer.
+  { version: 3, reset: ['vagrant.dash', 'smoke.stir.refill'] },
+  // The gun's bullets became visible pulses: shots a second became an interval between them, and a round's
+  // radius and life became a size, a hit radius and a range.
+  { version: 4, reset: ['gun.rate', 'gun.radius', 'gun.life', 'gun.tracer', 'gun.speed', 'gun.mag', 'gun.damage'] },
+  // The smoke became a volume that moves as a fluid: the layer's height and thickness mean a different
+  // thing now, the old blur-only stirring no longer exists, and two of its numbers have changed job.
+  {
+    version: 5,
+    reset: ['smoke.height', 'smoke.density', 'smoke.scale', 'smoke.steps', 'smoke.stir.settle', 'smoke.stir.refill', 'smoke.stir.blur'],
+  },
+  // The gun lost its magazine and reload: the interval is now the only thing between shots.
+  { version: 6, reset: ['gun.mag', 'gun.reload'] },
+  // The hub was laid out again on the reference image: the portal moved to the back rim, the braziers and
+  // pillars moved with it, the round court became a forecourt, and the overlook and the tower came out.
+  {
+    version: 7,
+    reset: [
+      'portal.z', 'room.braziers', 'room.pillars', 'post.shafts.brazierPosition', 'post.shafts.brazierAim',
+      'hub.shrine', 'hub.overlook', 'hub.landmark', 'hub.ruins', 'hub.trees.count',
+    ],
+  },
+  // The portal turned blue, and the flowers and the path's stones were resized, to the same reference.
+  {
+    version: 8,
+    reset: ['colors.portal.water', 'colors.portal.light', 'hub.flowers.size', 'hub.flowers.count', 'hub.path.stone', 'hub.path.gap'],
+  },
+  // The shipped look became the hub reference's dusk. The look as it was tuned is kept as a named preset
+  // first, so it can be loaded back from the panel.
+  {
+    version: 9,
+    keep: 'My look before Shrine Dusk',
+    reset: ['colors.portal', 'portal.brightness', 'hub.flowers', 'hub.bushes.count', 'hub.bushes.size', 'hub.rocks', 'hub.ruins', 'hub.markers', 'hub.distance', 'hub.colors.fog', 'hub.trees.colors', 'hub.colors.turf', 'hub.colors.turfWarm', 'hub.path', 'hub.shrine', 'lights', 'post', 'room.fogColor', 'room.fogDensity', 'daynight', 'smoke.density', 'grass.root', 'grass.mid', 'grass.tip', 'grass.accent', 'grass.accentRatio', 'toon', 'outline'],
+  },
+  // The boulders and the statue were made the reference's size, and the tree crowns as dense as its.
+  { version: 10, reset: ['hub.rocks.size', 'hub.rocks.sink', 'hub.statue.scale', 'hub.trees.spread', 'hub.trees.clump', 'hub.trees.leaves', 'room.fogDensity', 'hub.ground.lip', 'hub.ground.lipStart'] },
+  // The Vagrant put the gun down for a blade: the moves are the light chain, the heavy lunge and the spin.
+  // Only the moves are reset — a saved gun, bolt or charge has no key left in CFG, so adopt() drops it
+  // anyway, and the combat feel the panel tuned is kept.
+  { version: 11, reset: ['moves'] },
+  // The Vagrant became the rigged model: taller, paced to its clips, and facing where it runs (an attack
+  // still turns to the click).
+  { version: 12, reset: ['vagrant.height', 'vagrant.radius', 'vagrant.walkSpeed', 'vagrant.runSpeed', 'vagrant.turnRate', 'aim.faceCursor'] },
+  // The combo grew a fourth cut and the kick; the model's clips got rates, a narrower stride and footsteps.
+  { version: 13, reset: ['vagrant.model', 'moves.vagrant.light3', 'moves.vagrant.light4', 'moves.vagrant.kick', 'vagrant.roll'] },
+  // A breath between cuts, and the cuts themselves a little slower.
+  { version: 14, reset: ['combat.chainDelay', 'vagrant.model.attackRate'] },
+  // The feel pass: frame data, hit events, cancels and retimes per move, a fixed tick, mouse facing, the
+  // directional roll and per-body hitstop. Every timing a save carries meant something else before it.
+  {
+    version: 15,
+    reset: [
+      'moves', 'combat.chainDelay', 'combat.playerHit', 'input', 'aim.faceCursor', 'vagrant.roll', 'vagrant.turnRate',
+      'vagrant.accelTime', 'vagrant.decelTime', 'creep.react', 'feel',
+    ],
+  },
+  // The kick became a straight front push on one body, not an arc.
+  { version: 16, reset: ['moves.vagrant.kick'] },
+  // The sword trail is the swipe now (the flat streak is off for sword cuts), held a little longer.
+  { version: 17, reset: ['vfx.bladeTrail.life', 'vfx.bladeTrail.follow'] },
+  // The lunge ships switched off, with the kick.
+  { version: 18, reset: ['combat.allow.heavy', 'combat.allow.kick'] },
+  // The backhand, the kick and the lunge are gone: the combo is three cuts, each flowing out of the last.
+  { version: 19, reset: ['moves.vagrant.light1', 'combat.openers', 'combat.allow', 'input.bufferTicks', 'vfx.bladeTrail.skip'] },
+  // The body no longer snaps to the cursor: it turns to it, after a delay and inside a cone it needs its
+  // feet to leave. `vagrant.aimTurn` is gone (adopt() drops it) and `aim.turn` holds the whole turn.
+  { version: 20, reset: ['aim.turn'] },
+  // The guard's hand came down from the chin to the chest: a save that carries the old clip time would hold
+  // it up, so the pose is the code's again.
+  { version: 21, reset: ['vagrant.model.guard.from', 'vagrant.model.guard.at'] },
+  // The feet turn gradually now: a run's 45° is a swing over a few frames. A save that carries the old top
+  // speed would still snap it round, so both numbers are the code's again.
+  { version: 22, reset: ['vagrant.turnRate', 'vagrant.turnEase'] },
+  // The Creep's swing lands on a frame of its clip rather than a share of the clip's length: the share is
+  // gone (adopt() drops it) and the swing is the code's own.
+  { version: 23, reset: ['creep.swing'] },
+  // The blow left the wind-up's pass for the swinging hand's pass through the front (frame 20 -> 39), so a
+  // store saved with the old frame drops the swing and takes the code's.
+  { version: 24, reset: ['creep.swing'] },
+  // A blow that lands now takes a third of the breath and holds the refill, and the body shows the blow (the
+  // react block). Both are the code's own from here, so a store saved with the old price and no react drops
+  // them and takes the code's.
+  { version: 25, reset: ['vagrant.stamina', 'vagrant.react'] },
+  // A spot now says what stands on it (a type from CFG.enemies and a level) and the body's worth moved out of
+  // the creep block into the enemy line, so a store saved with bare spots takes the code's own again.
+  { version: 26, reset: ['creep.spots'] },
+  // The guard could never actually run out: the breath came back faster than the Creep swung, so holding block
+  // was free. The refill now waits longer than one swing, a block costs a fifth of the pool, and the Creep
+  // swings twice as often. A store saved with the old numbers drops them and takes the code's.
+  { version: 27, reset: ['vagrant.stamina', 'creep.cooldown'] },
+  // The balance pass after it: the wait before the refill comes down to 2 s and the refill slows to 14/s (the
+  // bar trickles back instead of pausing for four seconds and then rushing), a landing blow holds it a little
+  // shorter, and the roll is paid for out of the same pool (`rollCost`). A store saved with the 27 numbers
+  // drops them and takes the code's.
+  { version: 28, reset: ['vagrant.stamina'] },
+  // The card set is the twenty-card pool on one body, with a colour per card, three kinds instead of four suits
+  // and no classes. A store saved with the old four bodies and thirty cards drops the whole set and takes the
+  // code's, so a reload cannot play yesterday's cards against today's colours.
+  { version: 29, reset: ['cards.suits', 'cards.bases', 'cards.pool', 'cards.start'] },
+];
+
+function forget(saved, path) {
+  const keys = path.split('.');
+  let node = saved;
+  for (const key of keys.slice(0, -1)) {
+    node = node?.[key];
+    if (!node || typeof node !== 'object') return;
+  }
+  delete node[keys[keys.length - 1]];
+}
+const DELAY = 300;
+
+let timer = 0;
+let restored = false;
+// The named config this run started from and the exact data it carried. The browser's store is layered on top
+// of the file only while the file has not changed since that store was saved: a panel drag then survives a
+// refresh, and a hand-edited file still wins over whatever was dragged before it was edited.
+let named = null;
+
+// `?defaults` in the page's address loads the code's own values and leaves the browser's store alone — read
+// nothing, write nothing — so a look can be checked against the spec without touching anyone's tuning.
+const DEFAULTS_ONLY = typeof location !== 'undefined' && new URLSearchParams(location.search).has('defaults');
+
+function snapshot(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function readStore() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+// Copies saved values onto live config, keeping only keys the spec still defines and matching their types.
+function adopt(target, saved, prefix = '') {
+  if (!saved || typeof saved !== 'object') return;
+  for (const [key, value] of Object.entries(saved)) {
+    if (!(key in target)) continue;
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (SKIP.has(path)) continue;
+    const current = target[key];
+    if (value && typeof value === 'object' && !Array.isArray(value) && current && typeof current === 'object' && !Array.isArray(current)) {
+      adopt(current, value, path);
+    } else if (value !== null && typeof value === typeof current) {
+      target[key] = value;
+    }
+  }
+}
+
+// Puts the last stashed settings in CFG; call before anything reads config.
+function restore() {
+  // No file this time, so nothing for the store to be layered on.
+  named = null;
+  if (DEFAULTS_ONLY) return false;
+  const store = readStore();
+  const saved = store.current;
+  const from = Number(store.version) || 1;
+  if (saved) {
+    for (const step of MIGRATIONS) {
+      if (step.version <= from) continue;
+      if (step.keep) {
+        store.named = store.named ?? {};
+        if (!store.named[step.keep]) store.named[step.keep] = snapshot(saved);
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify(store));
+        } catch {
+          // Storage blocked: the old look is only lost if it could not have been kept anyway.
+        }
+      }
+      for (const path of step.reset) forget(saved, path);
+    }
+  }
+  adopt(CFG, saved);
+  restored = Boolean(saved);
+  return restored;
+}
+
+function wasRestored() {
+  return restored;
+}
+
+// The paths a named config actually changed, so the boot can say what it started from.
+function changed(before, after, prefix = '', into = []) {
+  for (const [key, value] of Object.entries(after)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    const was = before?.[key];
+    if (value && typeof value === 'object' && !Array.isArray(value)) changed(was, value, path, into);
+    else if ((Array.isArray(value) || Array.isArray(was))
+      ? JSON.stringify(was) !== JSON.stringify(value)
+      : was !== value) into.push(path);
+  }
+  return into;
+}
+
+// A named config file (`?config=<file>`) is applied the way the store is — only keys the spec still
+// defines, matched types, never a value the code owns — and before the scene is built, so it is the run's
+// start. Returns what it set and which top-level keys it carried that CFG has no place for.
+function applyNamed(data, name = null) {
+  const before = snapshot(CFG);
+  adopt(CFG, data);
+  named = name ? { name, base: snapshot(data) } : null;
+  const unknown = Object.keys(data).filter((key) => !(key in CFG));
+  return { applied: changed(before, CFG), unknown };
+}
+
+// The same object with its keys in one order, so two copies of one settings file compare equal however
+// their editors ordered them.
+function sorted(value) {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (!value || typeof value !== 'object') return value;
+  const out = {};
+  for (const key of Object.keys(value).sort()) out[key] = sorted(value[key]);
+  return out;
+}
+
+const sameJson = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+
+// The values a panel drag left behind, when this run started from the same file and that file has not been
+// edited since. Layered on the file after applyNamed, so the run starts from what was dragged last time.
+function layerStore() {
+  if (DEFAULTS_ONLY || !named) return false;
+  const store = readStore();
+  if (store.from !== named.name) return false;
+  if (!store.current || !store.base || !sameJson(store.base, named.base)) return false;
+  adopt(CFG, store.current);
+  restored = true;
+  return true;
+}
+
+// Saves CFG to the browser, delayed so a slider drag writes once.
+function stash() {
+  clearTimeout(timer);
+  timer = setTimeout(flush, DELAY);
+}
+
+function flush() {
+  clearTimeout(timer);
+  if (DEFAULTS_ONLY) return;
+  const store = readStore();
+  store.current = snapshot(CFG);
+  store.version = SETTINGS_VERSION;
+  // What the store was dragged on top of, so the next boot can tell a file that was edited since from one
+  // that was not.
+  if (named) {
+    store.from = named.name;
+    store.base = named.base;
+  } else {
+    delete store.from;
+    delete store.base;
+  }
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+  } catch {
+    // Storage blocked: tuning survives only this session.
+  }
+}
+
+// Returns every value to the spec defaults; named presets and slots stay.
+function resetDefaults() {
+  adopt(CFG, DEFAULTS);
+  CFG.time.scale = DEFAULTS.time.scale;
+  flush();
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flush);
+
+// src/core/configName.js
+// The settings file a page address asks to boot from: `?config=<file>`.
+
+// A bare file name at the project root — no folder, no `..`, no scheme: nothing a browser would resolve
+// somewhere other than next to index.html.
+const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
+
+// Reads `config` out of a search string.
+//   { name }  a settings file is asked for
+//   { error } the address asks for something we will not fetch, and why
+//   {}        no config in the address at all
+function configName(search) {
+  let raw;
+  try {
+    raw = new URLSearchParams(search ?? '').get('config');
+  } catch {
+    return { error: 'the address could not be read' };
+  }
+  if (raw === null) return {};
+  const name = raw.trim();
+  if (!name) return { error: 'it names no file' };
+  if (!FILE_NAME.test(name)) return { error: `“${name}” is not a settings file name` };
+  return { name };
+}
+
+// src/core/bootNotice.js
+// The boot's own line on screen, before there is a HUD to say anything: which config the run started from,
+// or why the named one did not load. It sits above the loader and takes itself away.
+
+const NOTE_LIFE = 9000;
+
+const NOTE_COLORS = { ok: '#9ad0a0', warn: '#e8c07a', info: '#d8d8d8' };
+
+let noteTimer = 0;
+
+// `tone` is ok, warn or info. Safe to call where there is no document (the checks run the boot in node).
+function showBootNote(text, tone = 'info') {
+  if (typeof document === 'undefined' || !document.body) return;
+  let line = document.getElementById('boot-note');
+  if (!line) {
+    line = document.createElement('div');
+    line.id = 'boot-note';
+    line.style.cssText = [
+      'position: fixed', 'left: 14px', 'bottom: 14px', 'max-width: min(560px, 80vw)',
+      'padding: 6px 10px', 'border-radius: 4px', 'z-index: 6',
+      'font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace',
+      'background: rgba(14, 15, 20, 0.86)', 'transition: opacity 0.6s ease-out',
+    ].join('; ');
+    document.body.appendChild(line);
+  }
+  line.textContent = text;
+  line.style.color = NOTE_COLORS[tone] ?? NOTE_COLORS.info;
+  line.style.opacity = '1';
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => {
+    if (!line.isConnected) return;
+    line.style.opacity = '0';
+    setTimeout(() => line.remove(), 700);
+  }, NOTE_LIFE);
+}
+
+// src/core/boot.js
+// Boot: the config a run starts from, read before the first frame.
+//
+// `?config=mapctrl-settings.json` starts the run from that file at the project root, laid onto the
+// code's defaults before anything is built. With no `config` in the address the browser's store is used, as
+// it always was. A file that is missing, unreadable or not a settings object falls back to the store, and the
+// answer says so, so the boot can tell the player why the room is not the one they asked for.
+
+const TIMEOUT = 8000;
+
+async function fetchText(name) {
+  const control = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = control ? setTimeout(() => control.abort(), TIMEOUT) : 0;
+  try {
+    const response = await fetch(name, { cache: 'no-cache', signal: control?.signal });
+    if (!response.ok) return { error: response.status === 404 ? 'is not there' : `came back ${response.status}` };
+    return { text: await response.text() };
+  } catch (error) {
+    return { error: error?.name === 'AbortError' ? 'took too long' : 'could not be reached' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// JSON in, settings object out, or the reason it is not one.
+function readConfig(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return { error: 'is not valid JSON' };
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: 'is not a settings object' };
+  return { data };
+}
+
+function say(text, tone) {
+  if (typeof console !== 'undefined') (tone === 'warn' ? console.warn : console.info)(`[boot] ${text}`);
+  showBootNote(text, tone);
+}
+
+function fromStore() {
+  const kept = restore();
+  return { source: kept ? 'store' : 'defaults', name: null, applied: [], unknown: [], restored: kept, note: null };
+}
+
+// The named file did not load: the store still does, and the note says what went wrong.
+function fallBack(why) {
+  const kept = restore();
+  const note = `${why} — started from ${kept ? 'the settings saved in this browser' : 'the code defaults'}`;
+  say(note, 'warn');
+  return { source: kept ? 'store' : 'defaults', name: null, applied: [], unknown: [], restored: kept, note, fallback: why };
+}
+
+// Resolves once CFG is the run's start values; never throws, since a bad address must still open the room.
+async function bootConfig({ search, read = fetchText } = {}) {
+  const where = search ?? (typeof location === 'undefined' ? '' : location.search);
+  const address = configName(where);
+  if (address.error) return fallBack(`?config= — ${address.error}`);
+  if (!address.name) return fromStore();
+
+  const fetched = await read(address.name);
+  if (fetched.error) return fallBack(`${address.name} ${fetched.error}`);
+  const config = readConfig(fetched.text);
+  if (config.error) return fallBack(`${address.name} ${config.error}`);
+
+  const { applied, unknown } = applyNamed(config.data, address.name);
+  // Dragged values survive a refresh: they are layered on the file while that file is the same one they were
+  // dragged on and has not been edited since. An edited file wins over them.
+  const layered = layerStore();
+  const note = `started from ${address.name} — ${applied.length} values`
+    + `${layered ? ' with this browser\'s changes since' : ''}`
+    + `${unknown.length ? `, ${unknown.length} this version has no place for` : ''}`;
+  say(note, 'ok');
+  return { source: 'config', name: address.name, applied, unknown, restored: layered, layered, note };
+}
+
+// src/core/mode.js
+// Which page the address asks for: the room, or one of the sandboxes.
+//
+// `?mode=cards` is the card sandbox and `?mode=vfx` the effects sandbox. No `mode`, an empty one, or one this
+// version does not know boots the room; the caller is told which value was not understood so it can say so on
+// screen, the way `core/configName.js` reports a bad `?config=`.
+
+const MODES = ['room', 'cards', 'vfx'];
+
+// search string -> { mode: 'room' | 'cards' | 'vfx', error? }
+function readMode(search) {
+  let raw;
+  try {
+    raw = new URLSearchParams(search ?? '').get('mode');
+  } catch {
+    return { mode: 'room', error: 'the address could not be read' };
+  }
+  if (raw === null) return { mode: 'room' };
+  const name = raw.trim().toLowerCase();
+  if (!name) return { mode: 'room' };
+  if (MODES.includes(name)) return { mode: name };
+  return { mode: 'room', error: `“${raw.trim()}” is not a mode — the room is opening` };
+}
+
+// src/cards/authoring.js
+// Authoring: what a card set written into the settings is allowed to be, checked before a run starts.
+//
+// The shelf is data now (CFG.cards, carried in the exported settings file), and anything a person types into
+// a JSON file is going to be wrong somewhere: an id that names no card, a stat called `armour`, a base with no
+// health. So nothing downstream ever reads the file directly — cards/shelf.js runs it through here first, and
+// what comes out is a shelf the rest of the game can trust: ids unique across bases and pool, every mod a
+// number on a stat the game actually reads, every base with six stats inside their floors, and a starting deck
+// that only names cards that exist.
+//
+// Nothing is thrown away silently. Every entry that was dropped, clamped or filled in leaves a `problem`
+// behind, and the shelf logs it once (console) — the run carries on with what is valid, because a card set is
+// something to experiment with, and one typo must not stop the room from opening.
+
+// The code's own shelf: the fallback for anything the settings do not say, and the seed of an export.
+
+// The stats a body is written in (cards/stats.js reads exactly these) and the mods a card may add. A card's mods
+// are percent points except `dr`, `crit`, `critDmg` and the two flat ones, `def` and `armor`.
+const BASE_STATS = ['hp', 'atk', 'as', 'speed', 'dr', 'crit', 'critDmg', 'dodge', 'stam', 'def', 'armor'];
+const MOD_STATS = ['hp', 'atk', 'as', 'spd', 'dr', 'crit', 'critDmg', 'dodge', 'def', 'armor', 'stam'];
+
+// Below these a body cannot be played: no health, no cut, no pace, a roll with no cooldown left, a guard that
+// breaks on its first block. The same floors cards/stats.js clamps the totals to.
+const FLOOR = { hp: 1, atk: 1, as: 0.1, speed: 0.1, dr: 0, crit: 0, critDmg: 100, dodge: 0.05, stam: 25, def: 0, armor: 0 };
+
+// How many decimals each stat is kept to, so a file written with 10.329999 does not read back that way.
+// Every key a card or a body can be written in must be here: a missing one used to make `10 ** undefined` NaN,
+// and one `spd` card then turned the whole body's speed into NaN (the character and the grass disappeared).
+// A key with no entry is kept as it is rather than rounded into a number that is not one.
+const ROUND = {
+  hp: 0, atk: 2, as: 3, spd: 4, speed: 4, dr: 1, crit: 1, critDmg: 1, dodge: 3, def: 2, armor: 0, stam: 0,
+};
+const round = (key, value) => {
+  const places = ROUND[key];
+  if (!Number.isFinite(places) || !Number.isFinite(value)) return value;
+  return Math.round(value * 10 ** places) / 10 ** places;
+};
+
+const textOf = (value, fallback = '') => (typeof value === 'string' ? value.trim() : fallback);
+const idOf = (value) => {
+  const id = textOf(value).toLowerCase();
+  return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : '';
+};
+const numberOr = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
+// One line for the console, the panel and a check: "start deck emberfang is not in the pool".
+function problemText(problem) {
+  return `${problem.where} ${problem.why}`;
+}
+
+// The raw `cards` block of the settings in, a shelf out. `problems` is every entry that was skipped, clamped
+// or filled in, in the order they were read.
+function readShelf(raw = {}) {
+  const problems = [];
+  const skip = (where, why) => problems.push({ level: 'skip', where, why });
+  const fix = (where, why) => problems.push({ level: 'fix', where, why });
+  const block = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+
+  // ---- the suits ---------------------------------------------------------------------------------
+  const suits = {};
+  for (const [key, suit] of Object.entries(DEFAULT_SUITS)) suits[key] = { ...suit };
+  const rawSuits = block.suits;
+  if (rawSuits !== undefined && (!rawSuits || typeof rawSuits !== 'object' || Array.isArray(rawSuits))) {
+    fix('suits', 'is not a table of suits, the code\'s four are used');
+  } else if (rawSuits) {
+    for (const [key, value] of Object.entries(rawSuits)) {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        skip(`suit ${key}`, 'is not an object with a name and a colour');
+        continue;
+      }
+      const name = textOf(value.name, suits[key]?.name ?? key);
+      const colour = textOf(value.colour);
+      if (!colour) fix(`suit ${key}`, `has no colour, took ${suits[key]?.colour ?? DEFAULT_SUITS.ash.colour}`);
+      suits[key] = { name, colour: colour || suits[key]?.colour || DEFAULT_SUITS.ash.colour };
+    }
+  }
+  const suitOf = (id, value, kind) => {
+    const suit = textOf(value);
+    // A card written with only a `kind` is in that family; one with neither falls to the plain stat cards.
+    const fallback = suits[kind] ? kind : 'stat';
+    if (!suit) return fallback;
+    if (suits[suit]) return suit;
+    fix(`card ${id}`, `suit ${suit} is not a suit, took ${fallback}`);
+    return fallback;
+  };
+
+  // ---- the base cards ----------------------------------------------------------------------------
+  const bases = [];
+  const baseIds = new Set();
+  let rawBases = block.bases;
+  if (rawBases !== undefined && !Array.isArray(rawBases)) {
+    fix('bases', 'is not a list, the code\'s four are used');
+    rawBases = undefined;
+  }
+  const baseList = rawBases ?? DEFAULT_BASES;
+  const fallbackStats = DEFAULT_BASES[0].stats;
+  baseList.forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      skip(`base #${index + 1}`, 'is not a card');
+      return;
+    }
+    const id = idOf(entry.id);
+    if (!id) {
+      skip(`base #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
+      return;
+    }
+    if (baseIds.has(id)) {
+      skip(`base ${id}`, 'the id is used twice');
+      return;
+    }
+    const source = entry.stats && typeof entry.stats === 'object' && !Array.isArray(entry.stats) ? entry.stats : null;
+    if (!source) fix(`base ${id}`, `has no stats, the ${DEFAULT_BASES[0].id}'s are used`);
+    const stats = {};
+    for (const key of BASE_STATS) {
+      const given = numberOr(source?.[key]);
+      if (given === null) {
+        if (source) fix(`base ${id}`, `${key} is missing, took ${fallbackStats[key]}`);
+        stats[key] = fallbackStats[key];
+        continue;
+      }
+      const held = Math.max(FLOOR[key], given);
+      if (held !== given) fix(`base ${id}`, `${key} ${given} is under the floor, held at ${FLOOR[key]}`);
+      stats[key] = round(key, held);
+    }
+    for (const key of Object.keys(source ?? {})) {
+      if (!BASE_STATS.includes(key)) fix(`base ${id}`, `dropped stat ${key} (the stats are ${BASE_STATS.join(', ')})`);
+    }
+    baseIds.add(id);
+    bases.push({
+      id,
+      name: textOf(entry.name, id),
+      suit: suitOf(id, entry.suit, 'stat'),
+      text: textOf(entry.text),
+      stats,
+    });
+  });
+  if (!bases.length) {
+    fix('bases', 'none of them could be read, the code\'s four are used');
+    for (const base of DEFAULT_BASES) bases.push({ ...base, stats: { ...base.stats } });
+    for (const base of bases) baseIds.add(base.id);
+  }
+
+  // ---- the pool ----------------------------------------------------------------------------------
+  const pool = [];
+  const poolIds = new Set();
+  let rawPool = block.pool;
+  if (rawPool !== undefined && !Array.isArray(rawPool)) {
+    fix('pool', 'is not a list, the code\'s thirty are used');
+    rawPool = undefined;
+  }
+  (rawPool ?? DEFAULT_POOL).forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      skip(`card #${index + 1}`, 'is not a card');
+      return;
+    }
+    const id = idOf(entry.id);
+    if (!id) {
+      skip(`card #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
+      return;
+    }
+    if (poolIds.has(id) || baseIds.has(id)) {
+      skip(`card ${id}`, baseIds.has(id) ? 'is also a base card, the pool one is dropped' : 'the id is used twice');
+      return;
+    }
+    const source = entry.mods && typeof entry.mods === 'object' && !Array.isArray(entry.mods) ? entry.mods : null;
+    if (!source) fix(`card ${id}`, 'has no mods, so it changes nothing yet');
+    const mods = {};
+    for (const [key, value] of Object.entries(source ?? {})) {
+      if (!MOD_STATS.includes(key)) {
+        fix(`card ${id}`, `dropped mod ${key} (the mods are ${MOD_STATS.join(', ')})`);
+        continue;
+      }
+      const given = numberOr(value);
+      if (given === null) {
+        fix(`card ${id}`, `mod ${key} is not a number, dropped`);
+        continue;
+      }
+      const kept = round(key, given);
+      if (!Number.isFinite(kept)) {
+        fix(`card ${id}`, `mod ${key} could not be read as a number, dropped`);
+        continue;
+      }
+      if (kept) mods[key] = kept;
+    }
+    // Anything else on the entry rides along untouched: that is where a card's hooks live (`aura`, `passives`,
+    // `vfx`, `limits` and the like), which the VFX and particle systems will read, and an unknown one costs
+    // nothing. Three of them are checked, because the rest of the game reads them by name.
+    const extra = {};
+    for (const [key, value] of Object.entries(entry)) {
+      if (['id', 'name', 'suit', 'text', 'mods', 'kind', 'hex', 'status'].includes(key)) continue;
+      extra[key] = value;
+    }
+    const kindOf = (given) => {
+      const kind = textOf(given).toLowerCase();
+      if (['stat', 'effect', 'element'].includes(kind)) return kind;
+      if (kind) fix(`card ${id}`, `kind ${kind} is not stat, effect or element, took ${textOf(entry.suit) || 'stat'}`);
+      return suits[textOf(entry.suit)] ? textOf(entry.suit) : 'stat';
+    };
+    const kind = kindOf(entry.kind);
+    const suit = suitOf(id, entry.suit, kind);
+    const colour = textOf(entry.hex);
+    let hex = colour;
+    if (!colour) {
+      hex = suits[suit]?.colour ?? '#9aa3ad';
+      fix(`card ${id}`, `has no colour, took its family's ${hex}`);
+    } else if (!/^#?[0-9a-fA-F]{6}$/.test(colour)) {
+      hex = suits[suit]?.colour ?? '#9aa3ad';
+      fix(`card ${id}`, `colour ${colour} is not a hex colour, took its family's ${hex}`);
+    }
+    if (!hex.startsWith('#')) hex = `#${hex}`;
+    const statuses = Object.keys({ ...DEFAULT_STATUSES, ...(block.statuses ?? {}) });
+    let status = textOf(entry.status);
+    if (status && !statuses.includes(status)) {
+      fix(`card ${id}`, `status ${status} is not one of ${statuses.join(', ')}, dropped`);
+      status = '';
+    }
+    const passives = Array.isArray(entry.passives)
+      ? entry.passives.map((name) => textOf(name)).filter(Boolean)
+      : [];
+    poolIds.add(id);
+    pool.push({
+      id,
+      name: textOf(entry.name, id),
+      kind,
+      suit,
+      hex,
+      text: textOf(entry.text),
+      mods,
+      ...(status ? { status } : {}),
+      ...(passives.length ? { passives } : {}),
+      ...extra,
+    });
+  });
+
+  // ---- the deck a run starts with ----------------------------------------------------------------
+  const deckSize = Math.max(1, Math.round(numberOr(block.deckSize) ?? 20));
+  const rawStart = block.start && typeof block.start === 'object' && !Array.isArray(block.start) ? block.start : null;
+  const cards = [];
+  if (rawStart && Array.isArray(rawStart.cards)) {
+    for (const value of rawStart.cards) {
+      const id = idOf(value);
+      if (!id) {
+        skip('start deck', `"${value}" is not an id`);
+        continue;
+      }
+      if (!poolIds.has(id)) {
+        skip(`start deck ${id}`, baseIds.has(id) ? 'is a base card, not one of the pool' : 'is not in the pool');
+        continue;
+      }
+      if (cards.includes(id)) {
+        fix(`start deck ${id}`, 'is in it twice, the second is dropped');
+        continue;
+      }
+      if (cards.length >= deckSize) {
+        fix(`start deck ${id}`, `is past the ${deckSize} cards a deck holds, dropped`);
+        continue;
+      }
+      cards.push(id);
+    }
+  } else {
+    if (rawStart) fix('start deck', 'has no cards list');
+    for (const card of pool.slice(0, deckSize)) cards.push(card.id);
+  }
+  const wantedBase = idOf(rawStart?.base);
+  const base = baseIds.has(wantedBase) ? wantedBase : bases[0].id;
+  if (rawStart?.base !== undefined && !baseIds.has(wantedBase)) {
+    fix('start deck', `base "${rawStart.base}" is not a base card, took ${base}`);
+  }
+
+  return { suits, bases, pool, start: { base, cards }, deckSize, problems };
+}
+
+// src/cards/colour.js
+// The build's colour: what a body looks like because of the cards it is carrying.
+//
+// One colour per card, blended into one for the body. It is a readout, not decoration: two bodies with different
+// cards read differently at a glance, and an enemy's colour says what it is carrying before it swings.
+//
+// The blend is done in OKLab, not RGB, and the chroma is pushed back up to the average of the cards' own. Averaging
+// in RGB turns opposite colours to grey — Ember beside Frost comes out a washed-out #E0A69A — while a plain OKLab
+// average leaves a salmon that has lost the fire. Restoring the chroma is what keeps a fire card next to an ice
+// card reading as fire and ice rather than as dull brick.
+//
+// Weights are per kind: an element card weighs 3, an effect card 2, a stat card 1, so one Ember beside two stat
+// cards still reads as fire. The accent is the raw hex of the heaviest card (ties go to the most recently
+// attached), for trail tails, smoke edges and flame tips.
+//
+// The body fades from the old colour to the new over about 0.4 s, so a discard reads as a moment rather than a
+// jump. That fade is the only stateful thing here: everything else is a pure function of the cards.
+
+const KIND_WEIGHT = { element: 3, effect: 2, stat: 1 };
+const NO_CARD_COLOUR = '#d8dee6';
+const FADE_SECONDS = 0.4;
+
+// ---- colour space ---------------------------------------------------------------------------------
+
+const unit = (value) => Math.max(0, Math.min(1, value));
+
+function rgbOf(hex) {
+  const text = String(hex ?? '').trim().replace(/^#/, '');
+  const full = text.length === 3 ? text.split('').map((c) => c + c).join('') : text;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
+  const n = parseInt(full, 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function hexOf({ r, g, b }) {
+  const part = (value) => Math.round(unit(value / 255) * 255).toString(16).padStart(2, '0');
+  return `#${part(r)}${part(g)}${part(b)}`;
+}
+
+function isColour(value) {
+  return rgbOf(value) !== null;
+}
+
+// sRGB (0-255) → linear light → OKLab. The standard Björn Ottosson matrices.
+function toLinear(channel) {
+  const c = unit(channel / 255);
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function fromLinear(value) {
+  const c = unit(value);
+  return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+}
+
+function labOf({ r, g, b }) {
+  const lr = toLinear(r);
+  const lg = toLinear(g);
+  const lb = toLinear(b);
+  const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
+  const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
+  const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
+  const l_ = Math.cbrt(l);
+  const m_ = Math.cbrt(m);
+  const s_ = Math.cbrt(s);
+  return {
+    L: 0.2104542553 * l_ + 0.793617785 * m_ - 0.0040720468 * s_,
+    a: 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_,
+    b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_,
+  };
+}
+
+function rgbOfLab({ L, a, b }) {
+  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = l_ ** 3;
+  const m = m_ ** 3;
+  const s = s_ ** 3;
+  return {
+    r: fromLinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    g: fromLinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    b: fromLinear(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  };
+}
+
+const chromaOf = (lab) => Math.hypot(lab.a, lab.b);
+
+// ---- the blend ------------------------------------------------------------------------------------
+
+const kindOf = (card) => {
+  const kind = String(card?.kind ?? '').toLowerCase();
+  if (KIND_WEIGHT[kind]) return kind;
+  // A card written before `kind` existed is judged by what it carries: an element or a status makes it an
+  // element card, a named passive makes it an effect card, and a pure stat card is the rest.
+  if (card?.status || card?.element) return 'element';
+  if (card?.passives?.length || card?.passive) return 'effect';
+  return 'stat';
+};
+
+function blendWeight(card, weights = KIND_WEIGHT) {
+  return Number(weights?.[kindOf(card)] ?? KIND_WEIGHT[kindOf(card)]);
+}
+
+// "Blend in OKLab, then push the saturation back up to the cards' average."
+function blendPoints(entries) {
+  const total = entries.reduce((sum, entry) => sum + entry.weight, 0);
+  if (!total) return null;
+  let L = 0;
+  let a = 0;
+  let b = 0;
+  let chroma = 0;
+  for (const entry of entries) {
+    L += entry.lab.L * entry.weight;
+    a += entry.lab.a * entry.weight;
+    b += entry.lab.b * entry.weight;
+    chroma += chromaOf(entry.lab) * entry.weight;
+  }
+  const mixed = { L: L / total, a: a / total, b: b / total };
+  const average = chroma / total;
+  const own = chromaOf(mixed);
+  if (own > 1e-6 && own < average) {
+    const scale = average / own;
+    mixed.a *= scale;
+    mixed.b *= scale;
+  }
+  return mixed;
+}
+
+// A colour, and which card it leans on: `primary` tints the body and its effects, `accent` is the raw hex of the
+// heaviest card — the tail of a trail, the edge of smoke, the tip of a flame.
+function colourOf(cards = [], { weights = KIND_WEIGHT, none = NO_CARD_COLOUR } = {}) {
+  const entries = [];
+  let accent = null;
+  let accentWeight = -1;
+  let total = 0;
+  for (const card of cards) {
+    const rgb = rgbOf(card?.hex);
+    if (!rgb) continue;
+    const weight = blendWeight(card, weights);
+    const lab = labOf(rgb);
+    entries.push({ lab, weight, hex: hexOf(rgb) });
+    total += weight;
+    // Ties go to the most recently attached: the hand is in attach order, so the last one wins.
+    if (weight >= accentWeight) {
+      accent = entries[entries.length - 1].hex;
+      accentWeight = weight;
+    }
+  }
+  if (!entries.length) return { primary: none, accent: none, weight: 0, cards: 0 };
+  const mixed = blendPoints(entries);
+  return { primary: hexOf(rgbOfLab(mixed)), accent, weight: total, cards: entries.length };
+}
+
+// The card the body leans on hardest — ties go to the most recently attached. Its shape is the aura the body
+// wears (the VFX draws it) and its raw hex is the accent, so the two always agree about which card is loudest.
+function heaviestCard(cards = [], weights = KIND_WEIGHT) {
+  let best = null;
+  let weight = -1;
+  for (const card of cards ?? []) {
+    if (!card) continue;
+    const w = blendWeight(card, weights);
+    if (w >= weight) {
+      best = card;
+      weight = w;
+    }
+  }
+  return best;
+}
+
+// The aura's name for a hand of cards: '' for a body carrying nothing, so nothing is drawn.
+function auraNameOf(cards = [], weights = KIND_WEIGHT) {
+  const card = heaviestCard(cards, weights);
+  return String(card?.aura ?? '').trim();
+}
+
+// Straight from a hex to a slightly shifted one, for a body that has no cards yet.
+function primaryOf(cards, options) {
+  return colourOf(cards, options).primary;
+}
+
+// ---- the fade -------------------------------------------------------------------------------------
+
+// OKLab is also the space the 0.4 s fade runs in, so a discard does not flash through grey on the way.
+function mixColour(from, to, t) {
+  const a = rgbOf(from);
+  const b = rgbOf(to);
+  if (!a) return b ? hexOf(b) : NO_CARD_COLOUR;
+  if (!b) return hexOf(a);
+  const share = unit(Number(t) || 0);
+  if (share <= 0) return hexOf(a);
+  if (share >= 1) return hexOf(b);
+  const la = labOf(a);
+  const lb = labOf(b);
+  return hexOf(rgbOfLab({
+    L: la.L + (lb.L - la.L) * share,
+    a: la.a + (lb.a - la.a) * share,
+    b: la.b + (lb.b - la.b) * share,
+  }));
+}
+
+// The live colour a body wears: `set()` when a card is attached or put back, `tick(dt)` once a frame. Reads out as
+// `hex` (what to draw now), `target` (where it is going) and `accent` (the heaviest card's own colour).
+function createBuildColour({ fadeSeconds = FADE_SECONDS, weights = KIND_WEIGHT, none = NO_CARD_COLOUR } = {}) {
+  let target = none;
+  let accent = none;
+  let shown = none;
+  let since = 0;
+  let from = none;
+  let total = 0;
+  let count = 0;
+
+  function set(cards = []) {
+    const found = colourOf(cards, { weights, none });
+    if (found.primary === target) {
+      accent = found.accent;
+      total = found.weight;
+      count = found.cards;
+      return found;
+    }
+    from = shown;
+    target = found.primary;
+    accent = found.accent;
+    total = found.weight;
+    count = found.cards;
+    since = 0;
+    return found;
+  }
+
+  function tick(dt) {
+    const span = Math.max(0.001, Number(fadeSeconds) || FADE_SECONDS);
+    if (shown === target) return shown;
+    since += Math.max(0, Number(dt) || 0);
+    shown = since >= span ? target : mixColour(from, target, since / span);
+    return shown;
+  }
+
+  // The colour as it stands, with no time passed: the target once the fade is over, the blend part way through.
+  function current() {
+    return shown;
+  }
+
+  return {
+    set,
+    tick,
+    get hex() {
+      return shown;
+    },
+    get target() {
+      return target;
+    },
+    get accent() {
+      return accent;
+    },
+    get weight() {
+      return total;
+    },
+    get cards() {
+      return count;
+    },
+    get fading() {
+      return shown !== target;
+    },
+    current,
+  };
+}
+
+// src/cards/shelf.js
+// The shelf the run plays from: the card set the settings name, read once at boot (after the config file or
+// the browser's store has landed) and handed out as copies from then on.
+//
+// Everything that shows or plays a card reads it from here — the shrine screen, the hand on the HUD, the deck
+// game/battle.js arms — so a card set authored in `mapctrl-settings.json` (or in any `?config=` file) is what
+// the run is built from, and a change to it is a change to the game, not a code edit. Before the settings are
+// read the exports below are the code's own shelf (cards/starter.js), so a tool that never boots a run still
+// sees the shipped cards.
+
+// Live, so a reader that imported them sees a reloaded shelf. `baseCards()` and the like copy what they hand
+// out, but the lists themselves are the shelf's own: do not push to them.
+let SUITS = DEFAULT_SUITS;
+let BASE_CARDS = DEFAULT_BASES;
+let POOL = DEFAULT_POOL;
+let START = DEFAULT_START;
+// The element effects, the effect cards' named passives, and which tier may carry which card: data the VFX and
+// particle systems and the enemy tiers read.
+let STATUSES = DEFAULT_STATUSES;
+let PASSIVES = DEFAULT_PASSIVES;
+let LIMITS = DEFAULT_LIMITS;
+
+let problems = [];
+let loaded = null;
+let byId = index(DEFAULT_POOL, DEFAULT_BASES);
+
+function index(pool, bases) {
+  return new Map([...pool, ...bases].map((card) => [card.id, card]));
+}
+
+// Reads a `cards` block (CFG.cards by default) into the shelf. Returns what was read and what was wrong with
+// it; the problems are logged once, here, so a typo in a settings file says so in the console and the room
+// still opens. Safe to call again: the last read wins.
+function loadShelf(raw = CFG.cards, { log = true } = {}) {
+  const shelf = readShelf(raw);
+  SUITS = shelf.suits;
+  BASE_CARDS = shelf.bases;
+  POOL = shelf.pool;
+  START = shelf.start;
+  STATUSES = { ...DEFAULT_STATUSES, ...(raw?.statuses ?? {}) };
+  PASSIVES = { ...DEFAULT_PASSIVES, ...(raw?.passives ?? {}) };
+  LIMITS = { ...DEFAULT_LIMITS, ...(raw?.limits ?? {}) };
+  problems = shelf.problems;
+  byId = index(shelf.pool, shelf.bases);
+  loaded = { bases: shelf.bases.length, pool: shelf.pool.length, start: shelf.start.cards.length, problems: problems.length };
+  if (log && problems.length && typeof console !== 'undefined') {
+    console.warn(`[cards] ${problems.length} problem${problems.length === 1 ? '' : 's'} in the card set — playing what is valid`);
+    for (const problem of problems) console.warn(`[cards] ${problemText(problem)}`);
+  }
+  return shelf;
+}
+
+// What loadShelf made of the last read: null until it has been called.
+function shelfLoaded() {
+  return loaded;
+}
+
+// Every entry of the settings' card set that was skipped, clamped or filled in, in reading order.
+function shelfProblems() {
+  return problems.map((problem) => ({ ...problem }));
+}
+
+// A card by id, or null. Copies are handed out, so a card that is modified in play cannot rewrite the shelf.
+function cardById(id) {
+  const card = byId.get(id);
+  return card ? { ...card, mods: { ...(card.mods ?? {}) }, stats: card.stats ? { ...card.stats } : undefined } : null;
+}
+
+function baseCards() {
+  return BASE_CARDS.map((card) => cardById(card.id));
+}
+
+// The pool as the shrine screen shows it: copies, in shelf order.
+function poolCards() {
+  return POOL.map((card) => cardById(card.id));
+}
+
+// The deck a run starts with, shaped for the shrine screen's `open(prefill)`: the body's own card and the ids of
+// the cards picked. A card the shelf no longer has is left out, so a settings file that renamed a card starts on
+// the ones it still has.
+function startDeck() {
+  return {
+    base: cardById(START.base) ?? BASE_CARDS[0] ?? null,
+    cardIds: START.cards.filter((id) => byId.has(id)),
+  };
+}
+
+// The colour the build's blend weighs each card family by (cards/colour.js), and the colour of a body carrying
+// nothing: read live so a settings file can retune how strongly an element card reads.
+function colourRules() {
+  const colour = CFG.cards?.colour ?? {};
+  return {
+    weights: colour.weights,
+    none: colour.none,
+    fadeSeconds: colour.fadeSeconds,
+  };
+}
+
+// The colour of a set of cards, as the body would wear it: { primary, accent, weight, cards }.
+function colourOfCards(cards = []) {
+  return colourOf(cards, colourRules());
+}
+
 // src/render/outline.js
 // Inverted-hull outlines at a constant screen-space width in pixels.
 //
@@ -2599,42 +3702,6 @@ function addSkinnedOutline(mesh) {
   outlineHulls.add(hull);
   mesh.add(hull);
   return mesh;
-}
-
-// src/core/bootNotice.js
-// The boot's own line on screen, before there is a HUD to say anything: which config the run started from,
-// or why the named one did not load. It sits above the loader and takes itself away.
-
-const NOTE_LIFE = 9000;
-
-const NOTE_COLORS = { ok: '#9ad0a0', warn: '#e8c07a', info: '#d8d8d8' };
-
-let noteTimer = 0;
-
-// `tone` is ok, warn or info. Safe to call where there is no document (the checks run the boot in node).
-function showBootNote(text, tone = 'info') {
-  if (typeof document === 'undefined' || !document.body) return;
-  let line = document.getElementById('boot-note');
-  if (!line) {
-    line = document.createElement('div');
-    line.id = 'boot-note';
-    line.style.cssText = [
-      'position: fixed', 'left: 14px', 'bottom: 14px', 'max-width: min(560px, 80vw)',
-      'padding: 6px 10px', 'border-radius: 4px', 'z-index: 6',
-      'font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace',
-      'background: rgba(14, 15, 20, 0.86)', 'transition: opacity 0.6s ease-out',
-    ].join('; ');
-    document.body.appendChild(line);
-  }
-  line.textContent = text;
-  line.style.color = NOTE_COLORS[tone] ?? NOTE_COLORS.info;
-  line.style.opacity = '1';
-  clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => {
-    if (!line.isConnected) return;
-    line.style.opacity = '0';
-    setTimeout(() => line.remove(), 700);
-  }, NOTE_LIFE);
 }
 
 // src/core/stage.js
@@ -15581,650 +16648,6 @@ function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_
   };
 }
 
-// src/cards/authoring.js
-// Authoring: what a card set written into the settings is allowed to be, checked before a run starts.
-//
-// The shelf is data now (CFG.cards, carried in the exported settings file), and anything a person types into
-// a JSON file is going to be wrong somewhere: an id that names no card, a stat called `armour`, a base with no
-// health. So nothing downstream ever reads the file directly — cards/shelf.js runs it through here first, and
-// what comes out is a shelf the rest of the game can trust: ids unique across bases and pool, every mod a
-// number on a stat the game actually reads, every base with six stats inside their floors, and a starting deck
-// that only names cards that exist.
-//
-// Nothing is thrown away silently. Every entry that was dropped, clamped or filled in leaves a `problem`
-// behind, and the shelf logs it once (console) — the run carries on with what is valid, because a card set is
-// something to experiment with, and one typo must not stop the room from opening.
-
-// The code's own shelf: the fallback for anything the settings do not say, and the seed of an export.
-
-// The stats a body is written in (cards/stats.js reads exactly these) and the mods a card may add. A card's mods
-// are percent points except `dr`, `crit`, `critDmg` and the two flat ones, `def` and `armor`.
-const BASE_STATS = ['hp', 'atk', 'as', 'speed', 'dr', 'crit', 'critDmg', 'dodge', 'stam', 'def', 'armor'];
-const MOD_STATS = ['hp', 'atk', 'as', 'spd', 'dr', 'crit', 'critDmg', 'dodge', 'def', 'armor', 'stam'];
-
-// Below these a body cannot be played: no health, no cut, no pace, a roll with no cooldown left, a guard that
-// breaks on its first block. The same floors cards/stats.js clamps the totals to.
-const FLOOR = { hp: 1, atk: 1, as: 0.1, speed: 0.1, dr: 0, crit: 0, critDmg: 100, dodge: 0.05, stam: 25, def: 0, armor: 0 };
-
-// How many decimals each stat is kept to, so a file written with 10.329999 does not read back that way.
-// Every key a card or a body can be written in must be here: a missing one used to make `10 ** undefined` NaN,
-// and one `spd` card then turned the whole body's speed into NaN (the character and the grass disappeared).
-// A key with no entry is kept as it is rather than rounded into a number that is not one.
-const ROUND = {
-  hp: 0, atk: 2, as: 3, spd: 4, speed: 4, dr: 1, crit: 1, critDmg: 1, dodge: 3, def: 2, armor: 0, stam: 0,
-};
-const round = (key, value) => {
-  const places = ROUND[key];
-  if (!Number.isFinite(places) || !Number.isFinite(value)) return value;
-  return Math.round(value * 10 ** places) / 10 ** places;
-};
-
-const textOf = (value, fallback = '') => (typeof value === 'string' ? value.trim() : fallback);
-const idOf = (value) => {
-  const id = textOf(value).toLowerCase();
-  return /^[a-z0-9][a-z0-9_-]*$/.test(id) ? id : '';
-};
-const numberOr = (value) => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-};
-
-// One line for the console, the panel and a check: "start deck emberfang is not in the pool".
-function problemText(problem) {
-  return `${problem.where} ${problem.why}`;
-}
-
-// The raw `cards` block of the settings in, a shelf out. `problems` is every entry that was skipped, clamped
-// or filled in, in the order they were read.
-function readShelf(raw = {}) {
-  const problems = [];
-  const skip = (where, why) => problems.push({ level: 'skip', where, why });
-  const fix = (where, why) => problems.push({ level: 'fix', where, why });
-  const block = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-
-  // ---- the suits ---------------------------------------------------------------------------------
-  const suits = {};
-  for (const [key, suit] of Object.entries(DEFAULT_SUITS)) suits[key] = { ...suit };
-  const rawSuits = block.suits;
-  if (rawSuits !== undefined && (!rawSuits || typeof rawSuits !== 'object' || Array.isArray(rawSuits))) {
-    fix('suits', 'is not a table of suits, the code\'s four are used');
-  } else if (rawSuits) {
-    for (const [key, value] of Object.entries(rawSuits)) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        skip(`suit ${key}`, 'is not an object with a name and a colour');
-        continue;
-      }
-      const name = textOf(value.name, suits[key]?.name ?? key);
-      const colour = textOf(value.colour);
-      if (!colour) fix(`suit ${key}`, `has no colour, took ${suits[key]?.colour ?? DEFAULT_SUITS.ash.colour}`);
-      suits[key] = { name, colour: colour || suits[key]?.colour || DEFAULT_SUITS.ash.colour };
-    }
-  }
-  const suitOf = (id, value, kind) => {
-    const suit = textOf(value);
-    // A card written with only a `kind` is in that family; one with neither falls to the plain stat cards.
-    const fallback = suits[kind] ? kind : 'stat';
-    if (!suit) return fallback;
-    if (suits[suit]) return suit;
-    fix(`card ${id}`, `suit ${suit} is not a suit, took ${fallback}`);
-    return fallback;
-  };
-
-  // ---- the base cards ----------------------------------------------------------------------------
-  const bases = [];
-  const baseIds = new Set();
-  let rawBases = block.bases;
-  if (rawBases !== undefined && !Array.isArray(rawBases)) {
-    fix('bases', 'is not a list, the code\'s four are used');
-    rawBases = undefined;
-  }
-  const baseList = rawBases ?? DEFAULT_BASES;
-  const fallbackStats = DEFAULT_BASES[0].stats;
-  baseList.forEach((entry, index) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      skip(`base #${index + 1}`, 'is not a card');
-      return;
-    }
-    const id = idOf(entry.id);
-    if (!id) {
-      skip(`base #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
-      return;
-    }
-    if (baseIds.has(id)) {
-      skip(`base ${id}`, 'the id is used twice');
-      return;
-    }
-    const source = entry.stats && typeof entry.stats === 'object' && !Array.isArray(entry.stats) ? entry.stats : null;
-    if (!source) fix(`base ${id}`, `has no stats, the ${DEFAULT_BASES[0].id}'s are used`);
-    const stats = {};
-    for (const key of BASE_STATS) {
-      const given = numberOr(source?.[key]);
-      if (given === null) {
-        if (source) fix(`base ${id}`, `${key} is missing, took ${fallbackStats[key]}`);
-        stats[key] = fallbackStats[key];
-        continue;
-      }
-      const held = Math.max(FLOOR[key], given);
-      if (held !== given) fix(`base ${id}`, `${key} ${given} is under the floor, held at ${FLOOR[key]}`);
-      stats[key] = round(key, held);
-    }
-    for (const key of Object.keys(source ?? {})) {
-      if (!BASE_STATS.includes(key)) fix(`base ${id}`, `dropped stat ${key} (the stats are ${BASE_STATS.join(', ')})`);
-    }
-    baseIds.add(id);
-    bases.push({
-      id,
-      name: textOf(entry.name, id),
-      suit: suitOf(id, entry.suit, 'stat'),
-      text: textOf(entry.text),
-      stats,
-    });
-  });
-  if (!bases.length) {
-    fix('bases', 'none of them could be read, the code\'s four are used');
-    for (const base of DEFAULT_BASES) bases.push({ ...base, stats: { ...base.stats } });
-    for (const base of bases) baseIds.add(base.id);
-  }
-
-  // ---- the pool ----------------------------------------------------------------------------------
-  const pool = [];
-  const poolIds = new Set();
-  let rawPool = block.pool;
-  if (rawPool !== undefined && !Array.isArray(rawPool)) {
-    fix('pool', 'is not a list, the code\'s thirty are used');
-    rawPool = undefined;
-  }
-  (rawPool ?? DEFAULT_POOL).forEach((entry, index) => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      skip(`card #${index + 1}`, 'is not a card');
-      return;
-    }
-    const id = idOf(entry.id);
-    if (!id) {
-      skip(`card #${index + 1}`, 'has no id (lowercase letters, digits, - and _)');
-      return;
-    }
-    if (poolIds.has(id) || baseIds.has(id)) {
-      skip(`card ${id}`, baseIds.has(id) ? 'is also a base card, the pool one is dropped' : 'the id is used twice');
-      return;
-    }
-    const source = entry.mods && typeof entry.mods === 'object' && !Array.isArray(entry.mods) ? entry.mods : null;
-    if (!source) fix(`card ${id}`, 'has no mods, so it changes nothing yet');
-    const mods = {};
-    for (const [key, value] of Object.entries(source ?? {})) {
-      if (!MOD_STATS.includes(key)) {
-        fix(`card ${id}`, `dropped mod ${key} (the mods are ${MOD_STATS.join(', ')})`);
-        continue;
-      }
-      const given = numberOr(value);
-      if (given === null) {
-        fix(`card ${id}`, `mod ${key} is not a number, dropped`);
-        continue;
-      }
-      const kept = round(key, given);
-      if (!Number.isFinite(kept)) {
-        fix(`card ${id}`, `mod ${key} could not be read as a number, dropped`);
-        continue;
-      }
-      if (kept) mods[key] = kept;
-    }
-    // Anything else on the entry rides along untouched: that is where a card's hooks live (`aura`, `passives`,
-    // `vfx`, `limits` and the like), which the VFX and particle systems will read, and an unknown one costs
-    // nothing. Three of them are checked, because the rest of the game reads them by name.
-    const extra = {};
-    for (const [key, value] of Object.entries(entry)) {
-      if (['id', 'name', 'suit', 'text', 'mods', 'kind', 'hex', 'status'].includes(key)) continue;
-      extra[key] = value;
-    }
-    const kindOf = (given) => {
-      const kind = textOf(given).toLowerCase();
-      if (['stat', 'effect', 'element'].includes(kind)) return kind;
-      if (kind) fix(`card ${id}`, `kind ${kind} is not stat, effect or element, took ${textOf(entry.suit) || 'stat'}`);
-      return suits[textOf(entry.suit)] ? textOf(entry.suit) : 'stat';
-    };
-    const kind = kindOf(entry.kind);
-    const suit = suitOf(id, entry.suit, kind);
-    const colour = textOf(entry.hex);
-    let hex = colour;
-    if (!colour) {
-      hex = suits[suit]?.colour ?? '#9aa3ad';
-      fix(`card ${id}`, `has no colour, took its family's ${hex}`);
-    } else if (!/^#?[0-9a-fA-F]{6}$/.test(colour)) {
-      hex = suits[suit]?.colour ?? '#9aa3ad';
-      fix(`card ${id}`, `colour ${colour} is not a hex colour, took its family's ${hex}`);
-    }
-    if (!hex.startsWith('#')) hex = `#${hex}`;
-    const statuses = Object.keys({ ...DEFAULT_STATUSES, ...(block.statuses ?? {}) });
-    let status = textOf(entry.status);
-    if (status && !statuses.includes(status)) {
-      fix(`card ${id}`, `status ${status} is not one of ${statuses.join(', ')}, dropped`);
-      status = '';
-    }
-    const passives = Array.isArray(entry.passives)
-      ? entry.passives.map((name) => textOf(name)).filter(Boolean)
-      : [];
-    poolIds.add(id);
-    pool.push({
-      id,
-      name: textOf(entry.name, id),
-      kind,
-      suit,
-      hex,
-      text: textOf(entry.text),
-      mods,
-      ...(status ? { status } : {}),
-      ...(passives.length ? { passives } : {}),
-      ...extra,
-    });
-  });
-
-  // ---- the deck a run starts with ----------------------------------------------------------------
-  const deckSize = Math.max(1, Math.round(numberOr(block.deckSize) ?? 20));
-  const rawStart = block.start && typeof block.start === 'object' && !Array.isArray(block.start) ? block.start : null;
-  const cards = [];
-  if (rawStart && Array.isArray(rawStart.cards)) {
-    for (const value of rawStart.cards) {
-      const id = idOf(value);
-      if (!id) {
-        skip('start deck', `"${value}" is not an id`);
-        continue;
-      }
-      if (!poolIds.has(id)) {
-        skip(`start deck ${id}`, baseIds.has(id) ? 'is a base card, not one of the pool' : 'is not in the pool');
-        continue;
-      }
-      if (cards.includes(id)) {
-        fix(`start deck ${id}`, 'is in it twice, the second is dropped');
-        continue;
-      }
-      if (cards.length >= deckSize) {
-        fix(`start deck ${id}`, `is past the ${deckSize} cards a deck holds, dropped`);
-        continue;
-      }
-      cards.push(id);
-    }
-  } else {
-    if (rawStart) fix('start deck', 'has no cards list');
-    for (const card of pool.slice(0, deckSize)) cards.push(card.id);
-  }
-  const wantedBase = idOf(rawStart?.base);
-  const base = baseIds.has(wantedBase) ? wantedBase : bases[0].id;
-  if (rawStart?.base !== undefined && !baseIds.has(wantedBase)) {
-    fix('start deck', `base "${rawStart.base}" is not a base card, took ${base}`);
-  }
-
-  return { suits, bases, pool, start: { base, cards }, deckSize, problems };
-}
-
-// src/cards/colour.js
-// The build's colour: what a body looks like because of the cards it is carrying.
-//
-// One colour per card, blended into one for the body. It is a readout, not decoration: two bodies with different
-// cards read differently at a glance, and an enemy's colour says what it is carrying before it swings.
-//
-// The blend is done in OKLab, not RGB, and the chroma is pushed back up to the average of the cards' own. Averaging
-// in RGB turns opposite colours to grey — Ember beside Frost comes out a washed-out #E0A69A — while a plain OKLab
-// average leaves a salmon that has lost the fire. Restoring the chroma is what keeps a fire card next to an ice
-// card reading as fire and ice rather than as dull brick.
-//
-// Weights are per kind: an element card weighs 3, an effect card 2, a stat card 1, so one Ember beside two stat
-// cards still reads as fire. The accent is the raw hex of the heaviest card (ties go to the most recently
-// attached), for trail tails, smoke edges and flame tips.
-//
-// The body fades from the old colour to the new over about 0.4 s, so a discard reads as a moment rather than a
-// jump. That fade is the only stateful thing here: everything else is a pure function of the cards.
-
-const KIND_WEIGHT = { element: 3, effect: 2, stat: 1 };
-const NO_CARD_COLOUR = '#d8dee6';
-const FADE_SECONDS = 0.4;
-
-// ---- colour space ---------------------------------------------------------------------------------
-
-const unit = (value) => Math.max(0, Math.min(1, value));
-
-function rgbOf(hex) {
-  const text = String(hex ?? '').trim().replace(/^#/, '');
-  const full = text.length === 3 ? text.split('').map((c) => c + c).join('') : text;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return null;
-  const n = parseInt(full, 16);
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-}
-
-function hexOf({ r, g, b }) {
-  const part = (value) => Math.round(unit(value / 255) * 255).toString(16).padStart(2, '0');
-  return `#${part(r)}${part(g)}${part(b)}`;
-}
-
-function isColour(value) {
-  return rgbOf(value) !== null;
-}
-
-// sRGB (0-255) → linear light → OKLab. The standard Björn Ottosson matrices.
-function toLinear(channel) {
-  const c = unit(channel / 255);
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-function fromLinear(value) {
-  const c = unit(value);
-  return 255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
-}
-
-function labOf({ r, g, b }) {
-  const lr = toLinear(r);
-  const lg = toLinear(g);
-  const lb = toLinear(b);
-  const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
-  const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
-  const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
-  const l_ = Math.cbrt(l);
-  const m_ = Math.cbrt(m);
-  const s_ = Math.cbrt(s);
-  return {
-    L: 0.2104542553 * l_ + 0.793617785 * m_ - 0.0040720468 * s_,
-    a: 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_,
-    b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_,
-  };
-}
-
-function rgbOfLab({ L, a, b }) {
-  const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
-  const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
-  const s_ = L - 0.0894841775 * a - 1.291485548 * b;
-  const l = l_ ** 3;
-  const m = m_ ** 3;
-  const s = s_ ** 3;
-  return {
-    r: fromLinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-    g: fromLinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-    b: fromLinear(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
-  };
-}
-
-const chromaOf = (lab) => Math.hypot(lab.a, lab.b);
-
-// ---- the blend ------------------------------------------------------------------------------------
-
-const kindOf = (card) => {
-  const kind = String(card?.kind ?? '').toLowerCase();
-  if (KIND_WEIGHT[kind]) return kind;
-  // A card written before `kind` existed is judged by what it carries: an element or a status makes it an
-  // element card, a named passive makes it an effect card, and a pure stat card is the rest.
-  if (card?.status || card?.element) return 'element';
-  if (card?.passives?.length || card?.passive) return 'effect';
-  return 'stat';
-};
-
-function blendWeight(card, weights = KIND_WEIGHT) {
-  return Number(weights?.[kindOf(card)] ?? KIND_WEIGHT[kindOf(card)]);
-}
-
-// "Blend in OKLab, then push the saturation back up to the cards' average."
-function blendPoints(entries) {
-  const total = entries.reduce((sum, entry) => sum + entry.weight, 0);
-  if (!total) return null;
-  let L = 0;
-  let a = 0;
-  let b = 0;
-  let chroma = 0;
-  for (const entry of entries) {
-    L += entry.lab.L * entry.weight;
-    a += entry.lab.a * entry.weight;
-    b += entry.lab.b * entry.weight;
-    chroma += chromaOf(entry.lab) * entry.weight;
-  }
-  const mixed = { L: L / total, a: a / total, b: b / total };
-  const average = chroma / total;
-  const own = chromaOf(mixed);
-  if (own > 1e-6 && own < average) {
-    const scale = average / own;
-    mixed.a *= scale;
-    mixed.b *= scale;
-  }
-  return mixed;
-}
-
-// A colour, and which card it leans on: `primary` tints the body and its effects, `accent` is the raw hex of the
-// heaviest card — the tail of a trail, the edge of smoke, the tip of a flame.
-function colourOf(cards = [], { weights = KIND_WEIGHT, none = NO_CARD_COLOUR } = {}) {
-  const entries = [];
-  let accent = null;
-  let accentWeight = -1;
-  let total = 0;
-  for (const card of cards) {
-    const rgb = rgbOf(card?.hex);
-    if (!rgb) continue;
-    const weight = blendWeight(card, weights);
-    const lab = labOf(rgb);
-    entries.push({ lab, weight, hex: hexOf(rgb) });
-    total += weight;
-    // Ties go to the most recently attached: the hand is in attach order, so the last one wins.
-    if (weight >= accentWeight) {
-      accent = entries[entries.length - 1].hex;
-      accentWeight = weight;
-    }
-  }
-  if (!entries.length) return { primary: none, accent: none, weight: 0, cards: 0 };
-  const mixed = blendPoints(entries);
-  return { primary: hexOf(rgbOfLab(mixed)), accent, weight: total, cards: entries.length };
-}
-
-// The card the body leans on hardest — ties go to the most recently attached. Its shape is the aura the body
-// wears (the VFX draws it) and its raw hex is the accent, so the two always agree about which card is loudest.
-function heaviestCard(cards = [], weights = KIND_WEIGHT) {
-  let best = null;
-  let weight = -1;
-  for (const card of cards ?? []) {
-    if (!card) continue;
-    const w = blendWeight(card, weights);
-    if (w >= weight) {
-      best = card;
-      weight = w;
-    }
-  }
-  return best;
-}
-
-// The aura's name for a hand of cards: '' for a body carrying nothing, so nothing is drawn.
-function auraNameOf(cards = [], weights = KIND_WEIGHT) {
-  const card = heaviestCard(cards, weights);
-  return String(card?.aura ?? '').trim();
-}
-
-// Straight from a hex to a slightly shifted one, for a body that has no cards yet.
-function primaryOf(cards, options) {
-  return colourOf(cards, options).primary;
-}
-
-// ---- the fade -------------------------------------------------------------------------------------
-
-// OKLab is also the space the 0.4 s fade runs in, so a discard does not flash through grey on the way.
-function mixColour(from, to, t) {
-  const a = rgbOf(from);
-  const b = rgbOf(to);
-  if (!a) return b ? hexOf(b) : NO_CARD_COLOUR;
-  if (!b) return hexOf(a);
-  const share = unit(Number(t) || 0);
-  if (share <= 0) return hexOf(a);
-  if (share >= 1) return hexOf(b);
-  const la = labOf(a);
-  const lb = labOf(b);
-  return hexOf(rgbOfLab({
-    L: la.L + (lb.L - la.L) * share,
-    a: la.a + (lb.a - la.a) * share,
-    b: la.b + (lb.b - la.b) * share,
-  }));
-}
-
-// The live colour a body wears: `set()` when a card is attached or put back, `tick(dt)` once a frame. Reads out as
-// `hex` (what to draw now), `target` (where it is going) and `accent` (the heaviest card's own colour).
-function createBuildColour({ fadeSeconds = FADE_SECONDS, weights = KIND_WEIGHT, none = NO_CARD_COLOUR } = {}) {
-  let target = none;
-  let accent = none;
-  let shown = none;
-  let since = 0;
-  let from = none;
-  let total = 0;
-  let count = 0;
-
-  function set(cards = []) {
-    const found = colourOf(cards, { weights, none });
-    if (found.primary === target) {
-      accent = found.accent;
-      total = found.weight;
-      count = found.cards;
-      return found;
-    }
-    from = shown;
-    target = found.primary;
-    accent = found.accent;
-    total = found.weight;
-    count = found.cards;
-    since = 0;
-    return found;
-  }
-
-  function tick(dt) {
-    const span = Math.max(0.001, Number(fadeSeconds) || FADE_SECONDS);
-    if (shown === target) return shown;
-    since += Math.max(0, Number(dt) || 0);
-    shown = since >= span ? target : mixColour(from, target, since / span);
-    return shown;
-  }
-
-  // The colour as it stands, with no time passed: the target once the fade is over, the blend part way through.
-  function current() {
-    return shown;
-  }
-
-  return {
-    set,
-    tick,
-    get hex() {
-      return shown;
-    },
-    get target() {
-      return target;
-    },
-    get accent() {
-      return accent;
-    },
-    get weight() {
-      return total;
-    },
-    get cards() {
-      return count;
-    },
-    get fading() {
-      return shown !== target;
-    },
-    current,
-  };
-}
-
-// src/cards/shelf.js
-// The shelf the run plays from: the card set the settings name, read once at boot (after the config file or
-// the browser's store has landed) and handed out as copies from then on.
-//
-// Everything that shows or plays a card reads it from here — the shrine screen, the hand on the HUD, the deck
-// game/battle.js arms — so a card set authored in `mapctrl-settings.json` (or in any `?config=` file) is what
-// the run is built from, and a change to it is a change to the game, not a code edit. Before the settings are
-// read the exports below are the code's own shelf (cards/starter.js), so a tool that never boots a run still
-// sees the shipped cards.
-
-// Live, so a reader that imported them sees a reloaded shelf. `baseCards()` and the like copy what they hand
-// out, but the lists themselves are the shelf's own: do not push to them.
-let SUITS = DEFAULT_SUITS;
-let BASE_CARDS = DEFAULT_BASES;
-let POOL = DEFAULT_POOL;
-let START = DEFAULT_START;
-// The element effects, the effect cards' named passives, and which tier may carry which card: data the VFX and
-// particle systems and the enemy tiers read.
-let STATUSES = DEFAULT_STATUSES;
-let PASSIVES = DEFAULT_PASSIVES;
-let LIMITS = DEFAULT_LIMITS;
-
-let problems = [];
-let loaded = null;
-let byId = index(DEFAULT_POOL, DEFAULT_BASES);
-
-function index(pool, bases) {
-  return new Map([...pool, ...bases].map((card) => [card.id, card]));
-}
-
-// Reads a `cards` block (CFG.cards by default) into the shelf. Returns what was read and what was wrong with
-// it; the problems are logged once, here, so a typo in a settings file says so in the console and the room
-// still opens. Safe to call again: the last read wins.
-function loadShelf(raw = CFG.cards, { log = true } = {}) {
-  const shelf = readShelf(raw);
-  SUITS = shelf.suits;
-  BASE_CARDS = shelf.bases;
-  POOL = shelf.pool;
-  START = shelf.start;
-  STATUSES = { ...DEFAULT_STATUSES, ...(raw?.statuses ?? {}) };
-  PASSIVES = { ...DEFAULT_PASSIVES, ...(raw?.passives ?? {}) };
-  LIMITS = { ...DEFAULT_LIMITS, ...(raw?.limits ?? {}) };
-  problems = shelf.problems;
-  byId = index(shelf.pool, shelf.bases);
-  loaded = { bases: shelf.bases.length, pool: shelf.pool.length, start: shelf.start.cards.length, problems: problems.length };
-  if (log && problems.length && typeof console !== 'undefined') {
-    console.warn(`[cards] ${problems.length} problem${problems.length === 1 ? '' : 's'} in the card set — playing what is valid`);
-    for (const problem of problems) console.warn(`[cards] ${problemText(problem)}`);
-  }
-  return shelf;
-}
-
-// What loadShelf made of the last read: null until it has been called.
-function shelfLoaded() {
-  return loaded;
-}
-
-// Every entry of the settings' card set that was skipped, clamped or filled in, in reading order.
-function shelfProblems() {
-  return problems.map((problem) => ({ ...problem }));
-}
-
-// A card by id, or null. Copies are handed out, so a card that is modified in play cannot rewrite the shelf.
-function cardById(id) {
-  const card = byId.get(id);
-  return card ? { ...card, mods: { ...(card.mods ?? {}) }, stats: card.stats ? { ...card.stats } : undefined } : null;
-}
-
-function baseCards() {
-  return BASE_CARDS.map((card) => cardById(card.id));
-}
-
-// The pool as the shrine screen shows it: copies, in shelf order.
-function poolCards() {
-  return POOL.map((card) => cardById(card.id));
-}
-
-// The deck a run starts with, shaped for the shrine screen's `open(prefill)`: the body's own card and the ids of
-// the cards picked. A card the shelf no longer has is left out, so a settings file that renamed a card starts on
-// the ones it still has.
-function startDeck() {
-  return {
-    base: cardById(START.base) ?? BASE_CARDS[0] ?? null,
-    cardIds: START.cards.filter((id) => byId.has(id)),
-  };
-}
-
-// The colour the build's blend weighs each card family by (cards/colour.js), and the colour of a body carrying
-// nothing: read live so a settings file can retune how strongly an element card reads.
-function colourRules() {
-  const colour = CFG.cards?.colour ?? {};
-  return {
-    weights: colour.weights,
-    none: colour.none,
-    fadeSeconds: colour.fadeSeconds,
-  };
-}
-
-// The colour of a set of cards, as the body would wear it: { primary, accent, weight, cards }.
-function colourOfCards(cards = []) {
-  return colourOf(cards, colourRules());
-}
-
 // src/cards/slots.js
 // Slots: how many cards a body can carry, and which ones its tier is allowed to take.
 //
@@ -24662,298 +25085,6 @@ function heading(text) {
   return note(text, 'head');
 }
 
-// src/core/settings.js
-// Boot settings: every panel change is stashed in the browser and restored before the scene is built.
-
-const STORE_KEY = 'mapctrl.presets.v1';
-
-// Playback values that would make a reload look broken (slow motion) start at spec. `gust.max` sizes a
-// shader array that is fixed when the grass module loads, before this runs, so it is never restored.
-// The model's clip slots, which clip each role plays and the portal's measured shape are the code's, not
-// tuning: they change with the files, so a save never carries an old copy over a new model.
-const SKIP = new Set([
-  'time.scale', 'gust.max', 'gust.held', 'vagrant.model.clipSlots',
-  'portal.model', 'portal.frameModel', 'portal.scale',
-]);
-
-// Values whose meaning changed in a later version: a store saved before that version drops them, so the
-// new default is what loads. After the first save the store carries the new version and they restore as
-// normal. Version 2: the smoke lies still and is stirred instead of drifting, and the bolt is smaller.
-const SETTINGS_VERSION = 29;
-const MIGRATIONS = [
-  {
-    version: 2,
-    reset: ['smoke.drift', 'smoke.height', 'bolt.size', 'bolt.speed', 'bolt.life', 'bolt.radius'],
-  },
-  // The dash became a roll, and the smoke now stays cleared far longer.
-  { version: 3, reset: ['vagrant.dash', 'smoke.stir.refill'] },
-  // The gun's bullets became visible pulses: shots a second became an interval between them, and a round's
-  // radius and life became a size, a hit radius and a range.
-  { version: 4, reset: ['gun.rate', 'gun.radius', 'gun.life', 'gun.tracer', 'gun.speed', 'gun.mag', 'gun.damage'] },
-  // The smoke became a volume that moves as a fluid: the layer's height and thickness mean a different
-  // thing now, the old blur-only stirring no longer exists, and two of its numbers have changed job.
-  {
-    version: 5,
-    reset: ['smoke.height', 'smoke.density', 'smoke.scale', 'smoke.steps', 'smoke.stir.settle', 'smoke.stir.refill', 'smoke.stir.blur'],
-  },
-  // The gun lost its magazine and reload: the interval is now the only thing between shots.
-  { version: 6, reset: ['gun.mag', 'gun.reload'] },
-  // The hub was laid out again on the reference image: the portal moved to the back rim, the braziers and
-  // pillars moved with it, the round court became a forecourt, and the overlook and the tower came out.
-  {
-    version: 7,
-    reset: [
-      'portal.z', 'room.braziers', 'room.pillars', 'post.shafts.brazierPosition', 'post.shafts.brazierAim',
-      'hub.shrine', 'hub.overlook', 'hub.landmark', 'hub.ruins', 'hub.trees.count',
-    ],
-  },
-  // The portal turned blue, and the flowers and the path's stones were resized, to the same reference.
-  {
-    version: 8,
-    reset: ['colors.portal.water', 'colors.portal.light', 'hub.flowers.size', 'hub.flowers.count', 'hub.path.stone', 'hub.path.gap'],
-  },
-  // The shipped look became the hub reference's dusk. The look as it was tuned is kept as a named preset
-  // first, so it can be loaded back from the panel.
-  {
-    version: 9,
-    keep: 'My look before Shrine Dusk',
-    reset: ['colors.portal', 'portal.brightness', 'hub.flowers', 'hub.bushes.count', 'hub.bushes.size', 'hub.rocks', 'hub.ruins', 'hub.markers', 'hub.distance', 'hub.colors.fog', 'hub.trees.colors', 'hub.colors.turf', 'hub.colors.turfWarm', 'hub.path', 'hub.shrine', 'lights', 'post', 'room.fogColor', 'room.fogDensity', 'daynight', 'smoke.density', 'grass.root', 'grass.mid', 'grass.tip', 'grass.accent', 'grass.accentRatio', 'toon', 'outline'],
-  },
-  // The boulders and the statue were made the reference's size, and the tree crowns as dense as its.
-  { version: 10, reset: ['hub.rocks.size', 'hub.rocks.sink', 'hub.statue.scale', 'hub.trees.spread', 'hub.trees.clump', 'hub.trees.leaves', 'room.fogDensity', 'hub.ground.lip', 'hub.ground.lipStart'] },
-  // The Vagrant put the gun down for a blade: the moves are the light chain, the heavy lunge and the spin.
-  // Only the moves are reset — a saved gun, bolt or charge has no key left in CFG, so adopt() drops it
-  // anyway, and the combat feel the panel tuned is kept.
-  { version: 11, reset: ['moves'] },
-  // The Vagrant became the rigged model: taller, paced to its clips, and facing where it runs (an attack
-  // still turns to the click).
-  { version: 12, reset: ['vagrant.height', 'vagrant.radius', 'vagrant.walkSpeed', 'vagrant.runSpeed', 'vagrant.turnRate', 'aim.faceCursor'] },
-  // The combo grew a fourth cut and the kick; the model's clips got rates, a narrower stride and footsteps.
-  { version: 13, reset: ['vagrant.model', 'moves.vagrant.light3', 'moves.vagrant.light4', 'moves.vagrant.kick', 'vagrant.roll'] },
-  // A breath between cuts, and the cuts themselves a little slower.
-  { version: 14, reset: ['combat.chainDelay', 'vagrant.model.attackRate'] },
-  // The feel pass: frame data, hit events, cancels and retimes per move, a fixed tick, mouse facing, the
-  // directional roll and per-body hitstop. Every timing a save carries meant something else before it.
-  {
-    version: 15,
-    reset: [
-      'moves', 'combat.chainDelay', 'combat.playerHit', 'input', 'aim.faceCursor', 'vagrant.roll', 'vagrant.turnRate',
-      'vagrant.accelTime', 'vagrant.decelTime', 'creep.react', 'feel',
-    ],
-  },
-  // The kick became a straight front push on one body, not an arc.
-  { version: 16, reset: ['moves.vagrant.kick'] },
-  // The sword trail is the swipe now (the flat streak is off for sword cuts), held a little longer.
-  { version: 17, reset: ['vfx.bladeTrail.life', 'vfx.bladeTrail.follow'] },
-  // The lunge ships switched off, with the kick.
-  { version: 18, reset: ['combat.allow.heavy', 'combat.allow.kick'] },
-  // The backhand, the kick and the lunge are gone: the combo is three cuts, each flowing out of the last.
-  { version: 19, reset: ['moves.vagrant.light1', 'combat.openers', 'combat.allow', 'input.bufferTicks', 'vfx.bladeTrail.skip'] },
-  // The body no longer snaps to the cursor: it turns to it, after a delay and inside a cone it needs its
-  // feet to leave. `vagrant.aimTurn` is gone (adopt() drops it) and `aim.turn` holds the whole turn.
-  { version: 20, reset: ['aim.turn'] },
-  // The guard's hand came down from the chin to the chest: a save that carries the old clip time would hold
-  // it up, so the pose is the code's again.
-  { version: 21, reset: ['vagrant.model.guard.from', 'vagrant.model.guard.at'] },
-  // The feet turn gradually now: a run's 45° is a swing over a few frames. A save that carries the old top
-  // speed would still snap it round, so both numbers are the code's again.
-  { version: 22, reset: ['vagrant.turnRate', 'vagrant.turnEase'] },
-  // The Creep's swing lands on a frame of its clip rather than a share of the clip's length: the share is
-  // gone (adopt() drops it) and the swing is the code's own.
-  { version: 23, reset: ['creep.swing'] },
-  // The blow left the wind-up's pass for the swinging hand's pass through the front (frame 20 -> 39), so a
-  // store saved with the old frame drops the swing and takes the code's.
-  { version: 24, reset: ['creep.swing'] },
-  // A blow that lands now takes a third of the breath and holds the refill, and the body shows the blow (the
-  // react block). Both are the code's own from here, so a store saved with the old price and no react drops
-  // them and takes the code's.
-  { version: 25, reset: ['vagrant.stamina', 'vagrant.react'] },
-  // A spot now says what stands on it (a type from CFG.enemies and a level) and the body's worth moved out of
-  // the creep block into the enemy line, so a store saved with bare spots takes the code's own again.
-  { version: 26, reset: ['creep.spots'] },
-  // The guard could never actually run out: the breath came back faster than the Creep swung, so holding block
-  // was free. The refill now waits longer than one swing, a block costs a fifth of the pool, and the Creep
-  // swings twice as often. A store saved with the old numbers drops them and takes the code's.
-  { version: 27, reset: ['vagrant.stamina', 'creep.cooldown'] },
-  // The balance pass after it: the wait before the refill comes down to 2 s and the refill slows to 14/s (the
-  // bar trickles back instead of pausing for four seconds and then rushing), a landing blow holds it a little
-  // shorter, and the roll is paid for out of the same pool (`rollCost`). A store saved with the 27 numbers
-  // drops them and takes the code's.
-  { version: 28, reset: ['vagrant.stamina'] },
-  // The card set is the twenty-card pool on one body, with a colour per card, three kinds instead of four suits
-  // and no classes. A store saved with the old four bodies and thirty cards drops the whole set and takes the
-  // code's, so a reload cannot play yesterday's cards against today's colours.
-  { version: 29, reset: ['cards.suits', 'cards.bases', 'cards.pool', 'cards.start'] },
-];
-
-function forget(saved, path) {
-  const keys = path.split('.');
-  let node = saved;
-  for (const key of keys.slice(0, -1)) {
-    node = node?.[key];
-    if (!node || typeof node !== 'object') return;
-  }
-  delete node[keys[keys.length - 1]];
-}
-const DELAY = 300;
-
-let timer = 0;
-let restored = false;
-// The named config this run started from and the exact data it carried. The browser's store is layered on top
-// of the file only while the file has not changed since that store was saved: a panel drag then survives a
-// refresh, and a hand-edited file still wins over whatever was dragged before it was edited.
-let named = null;
-
-// `?defaults` in the page's address loads the code's own values and leaves the browser's store alone — read
-// nothing, write nothing — so a look can be checked against the spec without touching anyone's tuning.
-const DEFAULTS_ONLY = typeof location !== 'undefined' && new URLSearchParams(location.search).has('defaults');
-
-function snapshot(value) {
-  return JSON.parse(JSON.stringify(value));
-}
-
-function readStore() {
-  try {
-    const data = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
-    return data && typeof data === 'object' ? data : {};
-  } catch {
-    return {};
-  }
-}
-
-// Copies saved values onto live config, keeping only keys the spec still defines and matching their types.
-function adopt(target, saved, prefix = '') {
-  if (!saved || typeof saved !== 'object') return;
-  for (const [key, value] of Object.entries(saved)) {
-    if (!(key in target)) continue;
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (SKIP.has(path)) continue;
-    const current = target[key];
-    if (value && typeof value === 'object' && !Array.isArray(value) && current && typeof current === 'object' && !Array.isArray(current)) {
-      adopt(current, value, path);
-    } else if (value !== null && typeof value === typeof current) {
-      target[key] = value;
-    }
-  }
-}
-
-// Puts the last stashed settings in CFG; call before anything reads config.
-function restore() {
-  // No file this time, so nothing for the store to be layered on.
-  named = null;
-  if (DEFAULTS_ONLY) return false;
-  const store = readStore();
-  const saved = store.current;
-  const from = Number(store.version) || 1;
-  if (saved) {
-    for (const step of MIGRATIONS) {
-      if (step.version <= from) continue;
-      if (step.keep) {
-        store.named = store.named ?? {};
-        if (!store.named[step.keep]) store.named[step.keep] = snapshot(saved);
-        try {
-          localStorage.setItem(STORE_KEY, JSON.stringify(store));
-        } catch {
-          // Storage blocked: the old look is only lost if it could not have been kept anyway.
-        }
-      }
-      for (const path of step.reset) forget(saved, path);
-    }
-  }
-  adopt(CFG, saved);
-  restored = Boolean(saved);
-  return restored;
-}
-
-function wasRestored() {
-  return restored;
-}
-
-// The paths a named config actually changed, so the boot can say what it started from.
-function changed(before, after, prefix = '', into = []) {
-  for (const [key, value] of Object.entries(after)) {
-    const path = prefix ? `${prefix}.${key}` : key;
-    const was = before?.[key];
-    if (value && typeof value === 'object' && !Array.isArray(value)) changed(was, value, path, into);
-    else if ((Array.isArray(value) || Array.isArray(was))
-      ? JSON.stringify(was) !== JSON.stringify(value)
-      : was !== value) into.push(path);
-  }
-  return into;
-}
-
-// A named config file (`?config=<file>`) is applied the way the store is — only keys the spec still
-// defines, matched types, never a value the code owns — and before the scene is built, so it is the run's
-// start. Returns what it set and which top-level keys it carried that CFG has no place for.
-function applyNamed(data, name = null) {
-  const before = snapshot(CFG);
-  adopt(CFG, data);
-  named = name ? { name, base: snapshot(data) } : null;
-  const unknown = Object.keys(data).filter((key) => !(key in CFG));
-  return { applied: changed(before, CFG), unknown };
-}
-
-// The same object with its keys in one order, so two copies of one settings file compare equal however
-// their editors ordered them.
-function sorted(value) {
-  if (Array.isArray(value)) return value.map(sorted);
-  if (!value || typeof value !== 'object') return value;
-  const out = {};
-  for (const key of Object.keys(value).sort()) out[key] = sorted(value[key]);
-  return out;
-}
-
-const sameJson = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-
-// The values a panel drag left behind, when this run started from the same file and that file has not been
-// edited since. Layered on the file after applyNamed, so the run starts from what was dragged last time.
-function layerStore() {
-  if (DEFAULTS_ONLY || !named) return false;
-  const store = readStore();
-  if (store.from !== named.name) return false;
-  if (!store.current || !store.base || !sameJson(store.base, named.base)) return false;
-  adopt(CFG, store.current);
-  restored = true;
-  return true;
-}
-
-// Saves CFG to the browser, delayed so a slider drag writes once.
-function stash() {
-  clearTimeout(timer);
-  timer = setTimeout(flush, DELAY);
-}
-
-function flush() {
-  clearTimeout(timer);
-  if (DEFAULTS_ONLY) return;
-  const store = readStore();
-  store.current = snapshot(CFG);
-  store.version = SETTINGS_VERSION;
-  // What the store was dragged on top of, so the next boot can tell a file that was edited since from one
-  // that was not.
-  if (named) {
-    store.from = named.name;
-    store.base = named.base;
-  } else {
-    delete store.from;
-    delete store.base;
-  }
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(store));
-  } catch {
-    // Storage blocked: tuning survives only this session.
-  }
-}
-
-// Returns every value to the spec defaults; named presets and slots stay.
-function resetDefaults() {
-  adopt(CFG, DEFAULTS);
-  CFG.time.scale = DEFAULTS.time.scale;
-  flush();
-}
-
-if (typeof window !== 'undefined') window.addEventListener('pagehide', flush);
-
 // src/core/patch.js
 // Deep copy and deep merge of config-shaped objects, with no imports so a bare Node check can load
 // the same code the Presets panel runs: a preset load, a pasted JSON and an imported file all land
@@ -26751,108 +26882,6 @@ function createHud({ capture = null } = {}) {
       return stats.textContent;
     },
   };
-}
-
-// src/core/configName.js
-// The settings file a page address asks to boot from: `?config=<file>`.
-
-// A bare file name at the project root — no folder, no `..`, no scheme: nothing a browser would resolve
-// somewhere other than next to index.html.
-const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
-
-// Reads `config` out of a search string.
-//   { name }  a settings file is asked for
-//   { error } the address asks for something we will not fetch, and why
-//   {}        no config in the address at all
-function configName(search) {
-  let raw;
-  try {
-    raw = new URLSearchParams(search ?? '').get('config');
-  } catch {
-    return { error: 'the address could not be read' };
-  }
-  if (raw === null) return {};
-  const name = raw.trim();
-  if (!name) return { error: 'it names no file' };
-  if (!FILE_NAME.test(name)) return { error: `“${name}” is not a settings file name` };
-  return { name };
-}
-
-// src/core/boot.js
-// Boot: the config a run starts from, read before the first frame.
-//
-// `?config=mapctrl-settings.json` starts the run from that file at the project root, laid onto the
-// code's defaults before anything is built. With no `config` in the address the browser's store is used, as
-// it always was. A file that is missing, unreadable or not a settings object falls back to the store, and the
-// answer says so, so the boot can tell the player why the room is not the one they asked for.
-
-const TIMEOUT = 8000;
-
-async function fetchText(name) {
-  const control = typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = control ? setTimeout(() => control.abort(), TIMEOUT) : 0;
-  try {
-    const response = await fetch(name, { cache: 'no-cache', signal: control?.signal });
-    if (!response.ok) return { error: response.status === 404 ? 'is not there' : `came back ${response.status}` };
-    return { text: await response.text() };
-  } catch (error) {
-    return { error: error?.name === 'AbortError' ? 'took too long' : 'could not be reached' };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// JSON in, settings object out, or the reason it is not one.
-function readConfig(text) {
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    return { error: 'is not valid JSON' };
-  }
-  if (!data || typeof data !== 'object' || Array.isArray(data)) return { error: 'is not a settings object' };
-  return { data };
-}
-
-function say(text, tone) {
-  if (typeof console !== 'undefined') (tone === 'warn' ? console.warn : console.info)(`[boot] ${text}`);
-  showBootNote(text, tone);
-}
-
-function fromStore() {
-  const kept = restore();
-  return { source: kept ? 'store' : 'defaults', name: null, applied: [], unknown: [], restored: kept, note: null };
-}
-
-// The named file did not load: the store still does, and the note says what went wrong.
-function fallBack(why) {
-  const kept = restore();
-  const note = `${why} — started from ${kept ? 'the settings saved in this browser' : 'the code defaults'}`;
-  say(note, 'warn');
-  return { source: kept ? 'store' : 'defaults', name: null, applied: [], unknown: [], restored: kept, note, fallback: why };
-}
-
-// Resolves once CFG is the run's start values; never throws, since a bad address must still open the room.
-async function bootConfig({ search, read = fetchText } = {}) {
-  const where = search ?? (typeof location === 'undefined' ? '' : location.search);
-  const address = configName(where);
-  if (address.error) return fallBack(`?config= — ${address.error}`);
-  if (!address.name) return fromStore();
-
-  const fetched = await read(address.name);
-  if (fetched.error) return fallBack(`${address.name} ${fetched.error}`);
-  const config = readConfig(fetched.text);
-  if (config.error) return fallBack(`${address.name} ${config.error}`);
-
-  const { applied, unknown } = applyNamed(config.data, address.name);
-  // Dragged values survive a refresh: they are layered on the file while that file is the same one they were
-  // dragged on and has not been edited since. An edited file wins over them.
-  const layered = layerStore();
-  const note = `started from ${address.name} — ${applied.length} values`
-    + `${layered ? ' with this browser\'s changes since' : ''}`
-    + `${unknown.length ? `, ${unknown.length} this version has no place for` : ''}`;
-  say(note, 'ok');
-  return { source: 'config', name: address.name, applied, unknown, restored: layered, layered, note };
 }
 
 // src/debug/timeControl.js
@@ -29266,24 +29295,11 @@ function createDevToggle() {
   };
 }
 
-// src/main.js
-// Entry: room, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
+// src/room.js
+// The room: stage, follow camera, mouse aim, the Vagrant moveset, dummies and the tuning lab.
 
-// The run starts from `?config=<file>` when the address names one, and from this browser's saved tuning
-// otherwise. Awaited here, before anything is built, so every value the scene reads is the config's — the
-// loader covers the page while the file is on its way.
-const boot = await bootConfig();
-
-// The card set is part of those settings, so it is read here too — before the shrine screen, the hand on the
-// HUD or the deck exists, and after the file has landed. Whatever the settings got wrong is logged (inside
-// loadShelf) and said on screen once, so a card that was skipped is not a mystery later.
-loadShelf(CFG.cards);
-const cardProblems = shelfProblems();
-if (cardProblems.length) {
-  const line = `cards: ${cardProblems.length} problem${cardProblems.length === 1 ? '' : 's'} — ${cardProblems[0].where} ${cardProblems[0].why}`;
-  showBootNote(boot?.note ? `${boot.note} · ${line}` : line, 'warn');
-}
-
+// The room as a callable unit: `main.js` picks the page from `?mode=` and calls this for the room.
+function startRoom() {
 const stage = createStage(document.getElementById('app'));
 const lights = createLights(stage.scene);
 // The clock runs on top of the light rig: it multiplies what the sliders set and drives the sky, so a
@@ -29929,6 +29945,1578 @@ function present(dt, flyDt) {
   nameplates.update(cameras.active(), bodyPlates());
   topOverlay.update(battle, creeps.list);
   cardHud.prompt(atShrine && !shrineMenu.visible ? 'E — the shrine' : null);
+}
+
+}
+
+// src/ui/card/colour.js
+// OKLab / OKLCH helpers for card colours (same maths as the VFX colour-blend code).
+// Ported from the Style Lab's `src/card-ui/color.js`, kept as it was apart from its name: the card template's
+// role colours (core, main, deep) and the UI lift are this file's only users.
+const s2l = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+const l2s = (c) => { c = Math.max(0, Math.min(1, c)); return Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055) * 255); };
+
+function parseHex(h) {
+  h = String(h || '').trim().replace('#', '');
+  if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+  if (!/^[0-9a-f]{6}$/i.test(h)) h = 'B8925A';
+  const v = parseInt(h, 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+function toOklab(hex) {
+  const [r, g, b] = parseHex(hex).map(s2l);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return {
+    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  };
+}
+function toOklch(hex) {
+  const { L, a, b } = toOklab(hex);
+  return { L, C: Math.hypot(a, b), h: Math.atan2(b, a) };
+}
+function labToLinear(L, A, B) {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3;
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+}
+/** OKLCH -> hex, reducing chroma until it fits sRGB. */
+function fromOklch(L, C, h) {
+  let rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)), i = 0;
+  while (i++ < 40 && rgb.some((v) => v < -0.0005 || v > 1.0005)) { C *= 0.93; rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)); }
+  return '#' + rgb.map((v) => l2s(v).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+/** Linear-light rgb 0..1 (for canvas painting). */
+function oklchRgb(L, C, h) {
+  let rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)), i = 0;
+  while (i++ < 40 && rgb.some((v) => v < -0.0005 || v > 1.0005)) { C *= 0.93; rgb = labToLinear(L, C * Math.cos(h), C * Math.sin(h)); }
+  return rgb.map(l2s);
+}
+/** Card hex lifted for UI use: L >= 0.72, C <= 0.17 (the spec's --card-ui). */
+function cardUi(hex) {
+  const c = toOklch(hex);
+  return fromOklch(Math.max(c.L, 0.72), Math.min(c.C, 0.17), c.h);
+}
+/** The card's three VFX roles: core (near white), main, deep. Used for the outline bands. */
+function roles(hex) {
+  const c = toOklch(hex), C = Math.max(c.C, 0.03);
+  return {
+    core: fromOklch(0.95, Math.min(C * 0.35, 0.05), c.h),
+    main: fromOklch(Math.max(c.L, 0.72), Math.min(C, 0.17), c.h),
+    deep: fromOklch(0.42, Math.min(C * 1.05, 0.16), c.h + 0.15),
+  };
+}
+/** Average of several hexes in OKLab (the player colour blend). */
+function blend(hexes, fallback = '#A39A88') {
+  if (!hexes.length) return fallback;
+  let L = 0, a = 0, b = 0;
+  for (const h of hexes) { const o = toOklab(h); L += o.L; a += o.a; b += o.b; }
+  L /= hexes.length; a /= hexes.length; b /= hexes.length;
+  return fromOklch(L, Math.hypot(a, b), Math.atan2(b, a));
+}
+/** Mix two hexes in OKLab, t in 0..1. */
+function mix(h1, h2, t) {
+  const x = toOklab(h1), y = toOklab(h2);
+  const L = x.L + (y.L - x.L) * t, a = x.a + (y.a - x.a) * t, b = x.b + (y.b - x.b) * t;
+  return fromOklch(L, Math.hypot(a, b), Math.atan2(b, a));
+}
+
+// src/ui/card/data.js
+// The card record the template draws, built from this game's own card shelf (cards/shelf.js, seeded by
+// cards/starter.js) instead of the Style Lab's hand-written starter table.
+//
+// One record drives every layout: `gains` and `deducts` are the card's mods split by whether they help, `hex` is
+// the colour the art and the outline are painted in, `passiveShort` is the one line a full card carries and
+// `passiveFull` the rule the inspect card prints. Nothing here touches the scene.
+//
+// Ported from the Style Lab's `src/card-ui/data.js`. The stat table keeps the game's keys (`critDmg`, `def`,
+// `armor`) and the game's units, so a card prints the same figures the shrine screen does.
+
+/** Every stat a card can move. `better` decides gain vs deduct; `points` prints a figure without a %. */
+const STATS = {
+  hp: { name: 'Max HP', abbr: 'HP', icon: 'stat-hp', better: 'higher', points: false },
+  atk: { name: 'Attack', abbr: 'ATK', icon: 'stat-atk', better: 'higher', points: false },
+  as: { name: 'Attack speed', abbr: 'AS', icon: 'stat-as', better: 'higher', points: false },
+  spd: { name: 'Move speed', abbr: 'SPD', icon: 'stat-spd', better: 'higher', points: false },
+  dr: { name: 'Damage reduction', abbr: 'DR', icon: 'stat-dr', better: 'higher', points: true },
+  crit: { name: 'Crit chance', abbr: 'CRIT', icon: 'stat-crit', better: 'higher', points: true },
+  critDmg: { name: 'Crit damage', abbr: 'CDMG', icon: 'stat-cdmg', better: 'higher', points: true },
+  // The roll's cooldown: a minus is a gain.
+  dodge: { name: 'Dodge cooldown', abbr: 'DODGE', icon: 'stat-dodge', better: 'lower', points: false },
+  stam: { name: 'Stamina', abbr: 'STAM', icon: 'stat-stam', better: 'higher', points: false },
+  def: { name: 'Defence', abbr: 'DEF', icon: 'stat-dr', better: 'higher', points: true },
+  armor: { name: 'Armour', abbr: 'ARM', icon: 'stat-dr', better: 'higher', points: true },
+};
+
+/** Does this mod help the holder? */
+const isGain = (m) => (STATS[m.stat]?.better === 'lower' ? m.value < 0 : m.value > 0);
+
+/** A signed mod as written on a card: "+50%", "−15" (true minus sign). */
+const fmtMod = (stat, v) => `${v > 0 ? '+' : '−'}${Math.abs(v)}${STATS[stat]?.points ? '' : '%'}`;
+
+/** The card's family as the face prints it: "Stat", "Effect", "Element · Burn". */
+function typeLabel(card) {
+  const suit = SUITS[card.suit]?.name ?? 'Stat';
+  if (card.category !== 'element') return suit;
+  return `${suit} · ${STATUSES[card.status]?.name ?? card.status ?? '—'}`;
+}
+
+// The rule a card carries, out of the element and passive tables the fight itself reads.
+function ruleOf(card) {
+  const parts = [];
+  const status = card.status ? STATUSES[card.status] : null;
+  if (status) parts.push(`${status.name} — ${status.text}`);
+  for (const id of card.passives ?? []) {
+    const passive = PASSIVES[id];
+    if (passive) parts.push(`${passive.name} — ${passive.text}`);
+  }
+  return parts.join(' ');
+}
+
+// One line for the full card: the first clause of the rule, which is what the card is about.
+function shortOf(rule) {
+  if (!rule) return '';
+  const first = rule.split(';')[0].trim();
+  return first.length > 118 ? `${first.slice(0, 115).trimEnd()}…` : first;
+}
+
+/** A shelf card (cards/shelf.js) as the template's record. `no` is its place in the shelf. */
+function cardRecord(card, no = 1) {
+  const mods = Object.entries(card.mods ?? {})
+    .filter(([stat, value]) => STATS[stat] && Number(value))
+    .map(([stat, value]) => ({ stat, value: Number(value) }));
+  const rule = ruleOf(card);
+  const summary = card.kind === 'stat' || card.kind === 'base';
+  const hex = card.hex ?? '#B8925A';
+  return {
+    id: card.id,
+    no,
+    name: card.name,
+    hex,
+    ui: cardUi(hex),
+    category: card.kind ?? card.suit ?? 'stat',
+    suit: card.suit ?? card.kind ?? 'stat',
+    status: card.status ?? null,
+    art: card.art ?? null,
+    gains: mods.filter(isGain),
+    deducts: mods.filter((m) => !isGain(m)),
+    summary,
+    passiveShort: summary ? '' : shortOf(rule),
+    passiveFull: summary ? rule || 'No rule beyond its numbers.' : rule || card.text || '',
+    flavor: card.text ?? '',
+  };
+}
+
+/** Every card of the run's pool, in shelf order, as records. */
+function cardRecords() {
+  return poolCards().map((card, index) => cardRecord(card, index + 1));
+}
+
+// src/ui/card/icons.js
+// One line-icon family for the HUD: 16 x 16 grid, 2 px padding, outline only, butt caps, miter joins,
+// stroke = currentColor. The only filled shape is the diamond (active / selected) and the frozen snowflake.
+// Injected once as an inline <symbol> sprite; used with <use href="#mci-name">.
+
+const P = {
+  // stats
+  'stat-hp': '<path d="M8 13.2 3.1 8.3C1.9 7.1 1.9 5.1 3.1 3.9 4.3 2.7 6.3 2.8 7.4 4.1L8 4.8 8.6 4.1C9.7 2.8 11.7 2.7 12.9 3.9 14.1 5.1 14.1 7.1 12.9 8.3Z"/>',
+  'stat-atk': '<path d="M13 3V5.6L7.3 11.3 4.7 8.7 10.4 3Z"/><path d="M3.4 8.2 7.8 12.6"/><path d="M5.2 10.8 2.6 13.4"/>',
+  'stat-as': '<path d="M13.5 2.5V4.8L8.8 9.5 6.5 7.2 11.2 2.5Z"/><path d="M5.6 6.6 9.4 10.4"/><path d="M7 9 4.8 11.2"/><path d="M2.5 11H5M2.5 13.5H7"/>',
+  'stat-spd': '<path d="M3 3.5 7.5 8 3 12.5"/><path d="M8.5 3.5 13 8 8.5 12.5"/>',
+  'stat-dr': '<path d="M8 2.2 13 4V8C13 10.9 10.9 12.9 8 13.8 5.1 12.9 3 10.9 3 8V4Z"/>',
+  'stat-crit': '<path d="M8 2 9.3 6.7 14 8 9.3 9.3 8 14 6.7 9.3 2 8 6.7 6.7Z"/>',
+  'stat-cdmg': '<path d="M6.8 4.2 7.9 8.1 11.8 9.2 7.9 10.3 6.8 14.2 5.7 10.3 1.8 9.2 5.7 8.1Z"/><path d="M12 2V6M10 4H14"/>',
+  'stat-dodge': '<path d="M3 12.5A6 6 0 0 1 11.6 4.4" stroke-dasharray="2.1 1.5"/><path d="M8.6 3.3 12 4.1 11.2 7.5"/>',
+  'stat-stam': '<path d="M3.5 13.5V10.5M8 13.5V7.5M12.5 13.5V4.5"/>',
+  // statuses
+  'st-burn': '<path d="M8 13.8C5.6 13.8 4 12.2 4 10.2 4 7.6 6.4 6.6 6.6 3 8.7 4.3 9.6 6.2 9.4 8 10.3 7.6 10.9 6.8 11 5.8 11.9 6.9 12 8.6 12 10.2 12 12.2 10.4 13.8 8 13.8Z"/>',
+  'st-chill': '<path d="M8 2.5V13.5M3.2 5.2 12.8 10.8M3.2 10.8 12.8 5.2"/><path d="M6.6 3.4 8 4.8 9.4 3.4M6.6 12.6 8 11.2 9.4 12.6"/>',
+  'st-frozen': '<path d="M8 2 13.2 5V11L8 14 2.8 11V5Z" fill="currentColor" fill-opacity=".35"/><path d="M8 2.5V13.5M3.2 5.2 12.8 10.8M3.2 10.8 12.8 5.2"/>',
+  'st-shock': '<path d="M9.6 2 4.6 9H8L6.4 14 11.4 7H8Z"/>',
+  'st-toxin': '<path d="M8 2.5C8 2.5 12.3 7 12.3 9.8A4.3 4.3 0 0 1 3.7 9.8C3.7 7 8 2.5 8 2.5Z"/><circle cx="9.6" cy="10" r="1"/>',
+  'st-radiant': '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.8V3.8M8 12.2V14.2M1.8 8H3.8M12.2 8H14.2M3.6 3.6 5 5M11 11 12.4 12.4M3.6 12.4 5 11M11 5 12.4 3.6"/>',
+  'st-sunder': '<path d="M8 2.2 13 4V6.6L10.6 8 13 9.4C12.4 11.5 10.6 13.1 8 13.8 5.1 12.9 3 10.9 3 8V4Z"/>',
+  // ui
+  'lock': '<path d="M3.8 7.5H12.2V13.5H3.8Z"/><path d="M5.6 7.5V5.4A2.4 2.4 0 0 1 10.4 5.4V7.5"/><path d="M8 9.8V11.4"/>',
+  'dia': '<path d="M8 2 14 8 8 14 2 8Z" fill="currentColor" stroke="none"/>',
+  'dia-o': '<path d="M8 2.6 13.4 8 8 13.4 2.6 8Z"/>',
+  'arrow-r': '<path d="M2.5 8H13M9.5 4.5 13 8 9.5 11.5"/>',
+};
+
+const ICON_NAMES = Object.keys(P);
+
+let injected = false;
+function ensureSprite() {
+  if (injected || typeof document === 'undefined') return;
+  injected = true;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden');
+  svg.innerHTML = Object.entries(P)
+    .map(([k, d]) => `<symbol id="mci-${k}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="8">${d}</symbol>`)
+    .join('');
+  document.body.prepend(svg);
+}
+/** Inline icon. size class sets the stroke: 12 -> 1.25 px (in a 16 grid that is 1.67), 16 -> 1.5 px. */
+const icon = (name, cls = '') => `<svg class="mci ${cls}" aria-hidden="true" focusable="false"><use href="#mci-${name}"/></svg>`;
+
+// src/ui/card/art.js
+// Card art. Either the player's own image (through the anime filter), or a procedurally painted placeholder:
+// a dark, smoky backdrop in the card's hue, a vague silhouette lit from behind by the card's light, motes,
+// painterly brush texture and grain. Generated once per card into a data URL and cached.
+
+const ART_W = 480, ART_H = 672; // 5:7, covers the inspect card at 1.33x
+
+const artCache = new Map();
+const userArt = new Map(); // id -> HTMLImageElement
+const userArtCache = new Map();
+
+function hash(s) { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let s = seed || 1; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+
+// value noise + fbm
+function makeNoise(seed) {
+  const N = 256, perm = new Uint8Array(N * 2), r = rng(seed), val = new Float32Array(N);
+  for (let i = 0; i < N; i++) { perm[i] = i; val[i] = r(); }
+  for (let i = N - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  for (let i = 0; i < N; i++) perm[i + N] = perm[i];
+  const sm = (t) => t * t * (3 - 2 * t);
+  const at = (x, y) => val[perm[(perm[x & 255] + y) & 511]];
+  const n2 = (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = sm(xf), v = sm(yf);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  return (x, y, oct = 5) => { let s = 0, a = 0.5, f = 1, t = 0; for (let i = 0; i < oct; i++) { s += a * n2(x * f, y * f); t += a; a *= 0.5; f *= 2.03; } return s / t; };
+}
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const rgba = (rgb, a = 1) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${a})`;
+
+/** The silhouette each card is painted around. All in unit coords (x 0..1 of width, y 0..1 of height). */
+const SUBJECT = {
+  heavyedge: 'cleaver', quickhand: 'knife', ironhide: 'pauldron', vigor: 'pod', fleetfoot: 'wisp',
+  keeneye: 'lens', glassblade: 'blade', momentum: 'wheel', secondwind: 'feather', thorns: 'bramble',
+  laststand: 'shield', riposte: 'crossed', ember: 'blade', frost: 'shards', storm: 'rod', venom: 'vial',
+  umbra: 'crescent', radiance: 'altar', dune: 'hourglass', gale: 'spiral',
+};
+
+function drawSubject(kind, m, d, R, W, H) {
+  // m: mask ctx (silhouette, filled black). d: detail ctx (light strokes in the card's light).
+  const X = (x) => x * W, Y = (y) => y * H, j = (a) => (R() - 0.5) * a;
+  const poly = (pts) => { m.beginPath(); pts.forEach(([x, y], i) => (i ? m.lineTo(X(x), Y(y)) : m.moveTo(X(x), Y(y)))); m.closePath(); m.fill(); };
+  const circ = (c, x, y, r) => { c.beginPath(); c.arc(X(x), Y(y), r * W, 0, Math.PI * 2); c.fill(); };
+  const tilt = j(0.18);
+  m.save(); d.save();
+  const cx = X(0.5 + j(0.04)), cy = Y(0.32);
+  m.translate(cx, cy); m.rotate(tilt); m.translate(-cx, -cy);
+  d.translate(cx, cy); d.rotate(tilt); d.translate(-cx, -cy);
+  switch (kind) {
+    case 'cleaver': poly([[0.36, 0.13], [0.62, 0.1], [0.66, 0.46], [0.6, 0.44], [0.57, 0.47], [0.52, 0.45], [0.4, 0.47]]); poly([[0.46, 0.13], [0.53, 0.12], [0.52, 0.03], [0.47, 0.03]]); break;
+    case 'blade': poly([[0.475, 0.2], [0.525, 0.2], [0.52, 0.5], [0.5, 0.56], [0.48, 0.5]]); poly([[0.37, 0.19], [0.63, 0.19], [0.63, 0.215], [0.37, 0.215]]); poly([[0.488, 0.08], [0.512, 0.08], [0.512, 0.19], [0.488, 0.19]]); circ(m, 0.5, 0.075, 0.025); break;
+    case 'knife':
+      for (let k = 2; k >= 0; k--) { m.globalAlpha = k ? 0.28 / k : 1; m.save(); m.translate(-k * W * 0.07, k * H * 0.012); m.beginPath(); m.moveTo(X(0.42), Y(0.44)); m.quadraticCurveTo(X(0.66), Y(0.36), X(0.62), Y(0.14)); m.quadraticCurveTo(X(0.58), Y(0.3), X(0.46), Y(0.38)); m.closePath(); m.fill(); poly([[0.38, 0.44], [0.46, 0.38], [0.48, 0.41], [0.41, 0.48]]); m.restore(); }
+      m.globalAlpha = 1; break;
+    case 'pauldron': m.beginPath(); m.ellipse(X(0.5), Y(0.34), W * 0.24, H * 0.13, 0, Math.PI, 0); m.lineTo(X(0.72), Y(0.4)); m.quadraticCurveTo(X(0.5), Y(0.46), X(0.28), Y(0.4)); m.closePath(); m.fill(); m.beginPath(); m.ellipse(X(0.5), Y(0.29), W * 0.15, H * 0.09, 0, Math.PI, 0); m.fill(); break;
+    case 'pod': circ(m, 0.5, 0.3, 0.12); d.lineWidth = W * 0.012; d.beginPath(); for (let i = 0; i < 5; i++) { const a = -0.4 + i * 0.2; d.moveTo(X(0.5 + a * 0.6), Y(0.52)); d.quadraticCurveTo(X(0.5 + a * 1.4), Y(0.3), X(0.5 + a * 0.3), Y(0.12)); } d.stroke(); poly([[0.4, 0.5], [0.6, 0.5], [0.56, 0.44], [0.44, 0.44]]); break;
+    case 'wisp': m.beginPath(); m.moveTo(X(0.4), Y(0.46)); m.bezierCurveTo(X(0.36), Y(0.3), X(0.5), Y(0.2), X(0.64), Y(0.12)); m.bezierCurveTo(X(0.6), Y(0.26), X(0.56), Y(0.36), X(0.48), Y(0.46)); m.closePath(); m.fill(); break;
+    case 'lens': m.beginPath(); m.arc(X(0.5), Y(0.3), W * 0.14, 0, Math.PI * 2); m.arc(X(0.5), Y(0.3), W * 0.1, 0, Math.PI * 2, true); m.fill(); poly([[0.6, 0.38], [0.63, 0.36], [0.7, 0.5], [0.67, 0.51]]); break;
+    case 'wheel': m.beginPath(); m.arc(X(0.5), Y(0.31), W * 0.19, 0, Math.PI * 2); m.arc(X(0.5), Y(0.31), W * 0.13, 0, Math.PI * 2, true); m.fill(); circ(m, 0.5, 0.31, 0.04); m.lineWidth = W * 0.022; m.strokeStyle = '#000'; m.beginPath(); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; m.moveTo(X(0.5), Y(0.31)); m.lineTo(X(0.5) + Math.cos(a) * W * 0.14, Y(0.31) + Math.sin(a) * W * 0.14); } m.stroke(); break;
+    case 'feather': m.beginPath(); m.moveTo(X(0.5), Y(0.5)); m.bezierCurveTo(X(0.4), Y(0.36), X(0.42), Y(0.2), X(0.52), Y(0.1)); m.bezierCurveTo(X(0.6), Y(0.22), X(0.6), Y(0.38), X(0.5), Y(0.5)); m.fill(); d.lineWidth = W * 0.006; d.beginPath(); d.arc(X(0.5), Y(0.3), W * 0.25, -0.9, 3.6); d.stroke(); break;
+    case 'bramble': m.beginPath(); m.ellipse(X(0.5), Y(0.32), W * 0.13, H * 0.13, 0, 0, Math.PI * 2); m.fill(); for (let i = 0; i < 11; i++) { const a = i * 0.58 + R() * 0.3, r1 = 0.11, r2 = 0.24 + R() * 0.07; poly([[0.5 + Math.cos(a - 0.2) * r1, 0.32 + Math.sin(a - 0.2) * r1 * 0.72], [0.5 + Math.cos(a) * r2, 0.32 + Math.sin(a) * r2 * 0.72], [0.5 + Math.cos(a + 0.2) * r1, 0.32 + Math.sin(a + 0.2) * r1 * 0.72]]); } break;
+    case 'shield': circ(m, 0.5, 0.32, 0.2); d.lineWidth = W * 0.008; d.beginPath(); d.moveTo(X(0.5), Y(0.18)); d.lineTo(X(0.53), Y(0.27)); d.lineTo(X(0.48), Y(0.33)); d.lineTo(X(0.52), Y(0.46)); d.stroke(); break;
+    case 'crossed': poly([[0.3, 0.12], [0.33, 0.1], [0.68, 0.5], [0.64, 0.51]]); m.globalAlpha = 0.45; poly([[0.7, 0.12], [0.67, 0.1], [0.32, 0.5], [0.36, 0.51]]); m.globalAlpha = 1; break;
+    case 'shards': poly([[0.475, 0.2], [0.525, 0.2], [0.52, 0.5], [0.5, 0.56], [0.48, 0.5]]); for (let i = 0; i < 6; i++) { const x = 0.5 + (i % 2 ? 1 : -1) * (0.05 + R() * 0.09), y = 0.22 + R() * 0.26, h = 0.05 + R() * 0.07; poly([[x - 0.02, y + h * 0.4], [x + j(0.03), y - h], [x + 0.02, y + h * 0.4]]); } break;
+    case 'rod': poly([[0.485, 0.18], [0.515, 0.18], [0.52, 0.56], [0.48, 0.56]]); circ(m, 0.5, 0.17, 0.03); d.lineWidth = W * 0.007; d.beginPath(); d.moveTo(X(0.5), Y(0.15)); d.lineTo(X(0.42), Y(0.1)); d.lineTo(X(0.45), Y(0.07)); d.lineTo(X(0.36), Y(0.02)); d.moveTo(X(0.5), Y(0.15)); d.lineTo(X(0.6), Y(0.09)); d.lineTo(X(0.57), Y(0.06)); d.lineTo(X(0.66), Y(0.0)); d.stroke(); break;
+    case 'vial': m.save(); m.translate(X(0.5), Y(0.36)); m.rotate(1.1); m.beginPath(); m.ellipse(0, 0, W * 0.11, W * 0.085, 0, 0, Math.PI * 2); m.fill(); m.fillRect(W * 0.08, -W * 0.03, W * 0.12, W * 0.06); m.restore(); break;
+    case 'crescent': m.beginPath(); m.arc(X(0.5), Y(0.3), W * 0.16, 0, Math.PI * 2); m.arc(X(0.56), Y(0.27), W * 0.13, 0, Math.PI * 2, true); m.fill('evenodd'); break;
+    case 'altar': poly([[0.36, 0.5], [0.64, 0.5], [0.6, 0.42], [0.58, 0.42], [0.58, 0.34], [0.42, 0.34], [0.42, 0.42], [0.4, 0.42]]); d.lineWidth = W * 0.012; d.beginPath(); d.ellipse(X(0.5), Y(0.2), W * 0.13, H * 0.025, 0, 0, Math.PI * 2); d.stroke(); break;
+    case 'hourglass': poly([[0.38, 0.12], [0.62, 0.12], [0.52, 0.3], [0.62, 0.48], [0.38, 0.48], [0.48, 0.3]]); m.fillRect(X(0.34), Y(0.1), W * 0.32, H * 0.02); m.fillRect(X(0.34), Y(0.48), W * 0.32, H * 0.02); break;
+    case 'spiral': d.lineWidth = W * 0.014; d.beginPath(); for (let t = 0; t < 14; t += 0.1) { const r = 0.012 * t, x = 0.5 + Math.cos(t) * r, y = 0.3 + Math.sin(t) * r * 0.8; t ? d.lineTo(X(x), Y(y)) : d.moveTo(X(x), Y(y)); } d.stroke(); m.beginPath(); m.moveTo(X(0.48), Y(0.36)); m.bezierCurveTo(X(0.44), Y(0.28), X(0.5), Y(0.2), X(0.58), Y(0.16)); m.bezierCurveTo(X(0.56), Y(0.26), X(0.53), Y(0.32), X(0.48), Y(0.36)); m.fill(); break;
+  }
+  m.restore(); d.restore();
+}
+
+/** Paint the placeholder for one card. Deterministic per id. */
+function paintPlaceholder(card) {
+  if (artCache.has(card.id)) return artCache.get(card.id);
+  const W = ART_W, H = ART_H, seed = hash(card.id), R = rng(seed), noise = makeNoise(seed);
+  const c = toOklch(card.hex), C = Math.max(c.C, 0.035), h = c.h;
+  const col = (L, cm, cap) => oklchRgb(L, Math.min(C * cm, cap), h);
+  const P = {
+    ground: col(0.105, 0.3, 0.025), shadow: col(0.16, 0.5, 0.05), mid: col(0.3, 0.75, 0.1),
+    light: col(0.56, 0.95, 0.15), main: col(Math.max(c.L, 0.74), 1, 0.17), core: col(0.95, 0.3, 0.05),
+    body: col(0.11, 0.35, 0.03), cool: oklchRgb(0.2, 0.03, h + 2.4),
+  };
+  const out = canvas(W, H), x = out.getContext('2d');
+  const lx = 0.5 + (R() - 0.5) * 0.08, ly = 0.3 + (R() - 0.5) * 0.04;
+
+  // 1. Smoke / nebula, domain-warped fbm at low resolution, then upscaled (the upscale is the softness).
+  const lw = 120, lh = 168, low = canvas(lw, lh), lc = low.getContext('2d'), img = lc.createImageData(lw, lh);
+  const ramp = [P.ground, P.shadow, P.mid, P.light, P.main];
+  const ox = R() * 50, oy = R() * 50, swirl = 2.2 + R() * 2;
+  for (let py = 0; py < lh; py++) for (let px = 0; px < lw; px++) {
+    const u = px / lw, v = py / lh;
+    const q = noise(u * 2.6 + ox, v * 2.6 + oy, 4);
+    const r2 = noise(u * 2.6 + swirl * q + 5.2 + ox, v * 2.6 + swirl * q + 1.3 + oy, 4);
+    const n = noise(u * 2 + 2.4 * r2 + ox, v * 2 + 2.4 * r2 + oy, 5);
+    const dx = u - lx, dy = (v - ly) * 0.78, d2 = dx * dx + dy * dy;
+    const glow = Math.exp(-d2 / 0.05), wide = Math.exp(-d2 / 0.22);
+    let t = Math.pow(n, 1.6) * 1.35 * wide + glow * (0.55 + 0.6 * n);
+    t *= 1 - Math.max(0, v - 0.55) * 0.9; // ground falls into darkness
+    t = Math.max(0, Math.min(0.999, t)) * (ramp.length - 1);
+    const i = Math.floor(t), f = t - i, a = ramp[i], b = ramp[Math.min(i + 1, ramp.length - 1)], o = (py * lw + px) * 4;
+    // cool shadow tint in the dark smoke for depth
+    const cool = (1 - wide) * 0.35 * n;
+    img.data[o] = a[0] + (b[0] - a[0]) * f + (P.cool[0] - a[0]) * cool;
+    img.data[o + 1] = a[1] + (b[1] - a[1]) * f + (P.cool[1] - a[1]) * cool;
+    img.data[o + 2] = a[2] + (b[2] - a[2]) * f + (P.cool[2] - a[2]) * cool;
+    img.data[o + 3] = 255;
+  }
+  lc.putImageData(img, 0, 0);
+  x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  x.drawImage(low, 0, 0, W, H);
+
+  // 2. Distant ruins in the haze: faint, soft, darker than the smoke behind them.
+  const far = canvas(W / 4, H / 4), fc = far.getContext('2d');
+  fc.fillStyle = rgba(P.ground, 1);
+  const hz = 0.5 + R() * 0.04, cols = 2 + ((R() * 3) | 0);
+  for (let i = 0; i < cols; i++) {
+    const side = i % 2 ? 1 : -1, px = 0.5 + side * (0.22 + R() * 0.2), pw = 0.04 + R() * 0.05, ph = 0.16 + R() * 0.2;
+    fc.fillRect((px - pw / 2) * far.width, (hz - ph) * far.height, pw * far.width, ph * far.height + 4);
+    if (R() > 0.5) fc.fillRect((px - pw) * far.width, (hz - ph - 0.015) * far.height, pw * 2 * far.width, 0.02 * far.height);
+  }
+  fc.fillRect(0, hz * far.height, far.width, far.height);
+  x.globalAlpha = 0.55; x.drawImage(far, 0, 0, W, H); x.globalAlpha = 1;
+
+  // 3. The light behind the subject.
+  x.globalCompositeOperation = 'screen';
+  let g = x.createRadialGradient(lx * W, ly * H, 0, lx * W, ly * H, W * 0.5);
+  g.addColorStop(0, rgba(P.main, 0.55)); g.addColorStop(0.35, rgba(P.light, 0.2)); g.addColorStop(1, rgba(P.light, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  g = x.createRadialGradient(lx * W, ly * H, 0, lx * W, ly * H, W * 0.16);
+  g.addColorStop(0, rgba(P.core, 0.75)); g.addColorStop(1, rgba(P.core, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.globalCompositeOperation = 'source-over';
+
+  // 4. Mist band where the ground meets the haze.
+  g = x.createLinearGradient(0, H * (hz - 0.08), 0, H * (hz + 0.08));
+  g.addColorStop(0, rgba(P.mid, 0)); g.addColorStop(0.5, rgba(P.mid, 0.35)); g.addColorStop(1, rgba(P.mid, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  // 5. Motes drifting in the light, mostly behind the subject.
+  const mote = (n, alphaK) => {
+    x.globalCompositeOperation = 'screen';
+    for (let i = 0; i < n; i++) {
+      const a = R() * Math.PI * 2, rr = Math.pow(R(), 0.7) * 0.44, mx = (lx + Math.cos(a) * rr) * W, my = (ly + Math.sin(a) * rr * 1.1) * H;
+      const s = 0.7 + Math.pow(R(), 3) * 2.6, near = Math.exp(-rr * rr / 0.04);
+      x.fillStyle = rgba(R() > 0.6 ? P.core : P.main, (0.2 + near * 0.6) * alphaK);
+      x.shadowColor = rgba(P.main, 0.8); x.shadowBlur = s > 1.8 ? 10 : 0;
+      x.beginPath(); x.arc(mx, my, s, 0, Math.PI * 2); x.fill();
+    }
+    x.shadowBlur = 0; x.globalCompositeOperation = 'source-over';
+  };
+  mote(50 + ((R() * 40) | 0), 1);
+
+  // 6. Subject + ground ledge, lit from behind: halo, soft rim, a dark but not black body, the card's light in a few lines.
+  const mask = canvas(W, H), mc = mask.getContext('2d'), det = canvas(W, H), dc = det.getContext('2d');
+  mc.fillStyle = '#000'; dc.strokeStyle = rgba(P.core, 0.75); dc.lineCap = 'round';
+  const sub = canvas(W, H), sc = sub.getContext('2d');
+  sc.fillStyle = '#000'; sc.strokeStyle = '#000'; dc.lineJoin = 'round';
+  // subject drawn a touch smaller and off-centre so it reads as a scene, not an emblem
+  sc.save(); const off = (R() - 0.5) * 0.08 * W; sc.translate(W * 0.5 + off, H * 0.33); sc.scale(0.92, 0.92); sc.translate(-W * 0.5, -H * 0.33);
+  dc.save(); dc.translate(W * 0.5 + off, H * 0.33); dc.scale(0.92, 0.92); dc.translate(-W * 0.5, -H * 0.33);
+  drawSubject(SUBJECT[card.id] || 'blade', sc, dc, R, W, H);
+  sc.restore(); dc.restore();
+  mc.drawImage(sub, 0, 0);
+  // ledge
+  mc.beginPath(); mc.moveTo(0, H * (0.6 + R() * 0.04));
+  mc.bezierCurveTo(W * 0.25, H * (0.53 + R() * 0.03), W * 0.7, H * (0.52 + R() * 0.03), W, H * (0.58 + R() * 0.05));
+  mc.lineTo(W, H); mc.lineTo(0, H); mc.closePath(); mc.fill();
+  const tint = (src, color, a = 1, blur = 0) => { const t = canvas(W, H), tc = t.getContext('2d'); if (blur && 'filter' in tc) tc.filter = `blur(${blur}px)`; tc.drawImage(src, 0, 0); tc.filter = 'none'; tc.globalCompositeOperation = 'source-in'; tc.fillStyle = rgba(color, a); tc.fillRect(0, 0, W, H); return t; };
+  // halo bleeding around the edges
+  x.save(); x.globalCompositeOperation = 'screen'; x.shadowColor = rgba(P.main, 0.85); x.shadowBlur = 60; x.globalAlpha = 0.6; x.drawImage(tint(mask, P.light, 1, 6), 0, 0); x.restore();
+  // rim: the softened mask minus itself shifted down, so the top and side edges catch the light
+  const rim = tint(mask, P.core, 1, 1.5), rc = rim.getContext('2d');
+  rc.globalCompositeOperation = 'destination-out';
+  if ('filter' in rc) rc.filter = 'blur(2px)';
+  rc.drawImage(mask, 0, 6); rc.drawImage(mask, 3.5, 4.5); rc.drawImage(mask, -3.5, 4.5);
+  rc.filter = 'none';
+  // body: dark slate in the card's hue, lighter toward the light, falling off downward
+  const body = tint(mask, P.body, 1, 3), bc = body.getContext('2d');
+  bc.globalCompositeOperation = 'source-atop';
+  g = bc.createRadialGradient(lx * W, ly * H - H * 0.06, 0, lx * W, ly * H, W * 0.42);
+  g.addColorStop(0, rgba(P.shadow, 0.95)); g.addColorStop(0.6, rgba(P.shadow, 0.35)); g.addColorStop(1, rgba(P.body, 0));
+  bc.fillStyle = g; bc.fillRect(0, 0, W, H);
+  // a little texture inside the dark so it reads as a painted object, not a hole
+  for (let i = 0; i < 900; i++) {
+    const px = R() * W, py = R() * H * 0.7, l = 6 + R() * 18, an = noise(px / 90, py / 90, 2) * 6.3;
+    bc.strokeStyle = rgba(R() > 0.5 ? P.shadow : P.ground, 0.25); bc.lineWidth = 1 + R() * 2.5;
+    bc.beginPath(); bc.moveTo(px, py); bc.lineTo(px + Math.cos(an) * l, py + Math.sin(an) * l); bc.stroke();
+  }
+  // light wrapping in from the edges, so the form has volume
+  const inv = canvas(W, H), ic = inv.getContext('2d');
+  ic.fillStyle = rgba(P.light, 1); ic.fillRect(0, 0, W, H); ic.globalCompositeOperation = 'destination-out'; ic.drawImage(mask, 0, 0);
+  bc.globalCompositeOperation = 'source-atop';
+  if ('filter' in bc) bc.filter = 'blur(12px)';
+  bc.globalAlpha = 0.5; bc.drawImage(inv, 0, -4); bc.globalAlpha = 1; bc.filter = 'none';
+  x.drawImage(body, 0, 0);
+  x.globalCompositeOperation = 'screen'; x.globalAlpha = 0.8; x.drawImage(rim, 0, 0); x.globalAlpha = 1;
+  if ('filter' in x) x.filter = 'blur(2.4px)';
+  x.globalAlpha = 0.55; x.shadowColor = rgba(P.main, 0.9); x.shadowBlur = 16; x.drawImage(det, 0, 0); x.shadowBlur = 0; x.globalAlpha = 1;
+  x.globalCompositeOperation = 'source-over';
+  if ('filter' in x) x.filter = 'none';
+  mote(10, 0.45);
+
+  // 7. Mist over the ledge and the foot of the subject, so it sits in the scene, not on it.
+  g = x.createLinearGradient(0, H * (hz - 0.12), 0, H * (hz + 0.06));
+  g.addColorStop(0, rgba(P.mid, 0)); g.addColorStop(0.7, rgba(P.mid, 0.22)); g.addColorStop(1, rgba(P.mid, 0));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const mist = canvas(W / 8, H / 8), mic = mist.getContext('2d'), mimg = mic.createImageData(mist.width, mist.height);
+  for (let py = 0; py < mist.height; py++) for (let px = 0; px < mist.width; px++) {
+    const v = py / mist.height, n = noise(px / 9 + 30, py / 5 + 7, 4), band = Math.exp(-Math.pow((v - hz) / 0.08, 2));
+    const o = (py * mist.width + px) * 4; mimg.data[o] = P.mid[0]; mimg.data[o + 1] = P.mid[1]; mimg.data[o + 2] = P.mid[2]; mimg.data[o + 3] = Math.min(255, band * n * n * 420);
+  }
+  mic.putImageData(mimg, 0, 0); x.drawImage(mist, 0, 0, W, H);
+
+  // 7b. An out-of-focus foreground rock on one side, for depth.
+  const fg = canvas(W / 6, H / 6), fgc = fg.getContext('2d'), side = R() > 0.5 ? 1 : -1;
+  fgc.fillStyle = rgba(P.ground, 1); fgc.beginPath();
+  const fx0 = side > 0 ? fg.width : 0, fw = fg.width * (0.22 + R() * 0.12);
+  fgc.moveTo(fx0, fg.height * (0.28 + R() * 0.12));
+  fgc.quadraticCurveTo(fx0 - side * fw * 1.2, fg.height * 0.45, fx0 - side * fw, fg.height);
+  fgc.lineTo(fx0, fg.height); fgc.closePath(); fgc.fill();
+  x.globalAlpha = 0.9; x.drawImage(fg, 0, 0, W, H); x.globalAlpha = 1;
+
+  // 8. Painterly strokes: short dabs along a flow field, coloured from what is under them.
+  const src = x.getImageData(0, 0, W, H).data;
+  x.lineCap = 'round';
+  for (let i = 0; i < 4200; i++) {
+    const px = R() * W, py = R() * H * 0.8, o = ((py | 0) * W + (px | 0)) * 4;
+    const ang = noise(px / 140 + 11, py / 140 + 3, 3) * Math.PI * 4, len = 5 + R() * 16, wdt = 1.2 + R() * 3.4, sh = 0.9 + R() * 0.25;
+    const ex = Math.min(W - 1, Math.max(0, px + Math.cos(ang) * len)) | 0, ey = Math.min(H - 1, Math.max(0, py + Math.sin(ang) * len)) | 0, o2 = (ey * W + ex) * 4;
+    if (Math.abs(src[o] + src[o + 1] + src[o + 2] - src[o2] - src[o2 + 1] - src[o2 + 2]) > 60) continue; // don't drag paint across an edge
+    x.strokeStyle = `rgba(${Math.min(255, src[o] * sh) | 0},${Math.min(255, src[o + 1] * sh) | 0},${Math.min(255, src[o + 2] * sh) | 0},${0.08 + R() * 0.16})`;
+    x.lineWidth = wdt; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len); x.stroke();
+  }
+
+  // 9. Vignette and the ground falling into dark (the card body fades in over this).
+  g = x.createRadialGradient(W * 0.5, H * 0.32, W * 0.25, W * 0.5, H * 0.4, W * 0.95);
+  g.addColorStop(0, 'rgba(6,7,9,0)'); g.addColorStop(1, 'rgba(6,7,9,.7)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+
+  // 10. Fine grain.
+  const fin = x.getImageData(0, 0, W, H), fd = fin.data, gr = rng(seed ^ 0x9e3779b9);
+  for (let i = 0; i < fd.length; i += 4) { const n = (gr() - 0.5) * 10; fd[i] += n; fd[i + 1] += n; fd[i + 2] += n; }
+  x.putImageData(fin, 0, 0);
+
+  const url = out.toDataURL('image/jpeg', 0.9);
+  artCache.set(card.id, url);
+  return url;
+}
+
+/* ---------- the player's own art, through the anime filter ---------- */
+function setUserArt(id, img) { if (img) userArt.set(id, img); else userArt.delete(id); for (const k of [...userArtCache.keys()]) if (k.startsWith(id + '|')) userArtCache.delete(k); }
+const hasUserArt = (id) => userArt.has(id);
+
+/** Posterize each channel into N flat levels, then ink where the bands meet (same rules as the SVG filter it replaces). */
+function celProcess(img, { celArt = true, levels = 4, ink = 0.55 } = {}) {
+  const W = ART_W, H = ART_H, cv = canvas(W, H), x = cv.getContext('2d');
+  const s = Math.max(W / img.naturalWidth, H / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s;
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, (W - w) / 2, (H - h) * 0.4, w, h);
+  if (!celArt) return cv.toDataURL('image/jpeg', 0.92);
+  const im = x.getImageData(0, 0, W, H), d = im.data, N = Math.max(2, Math.min(8, Math.round(levels)));
+  // soften (3x3 box) so posterize doesn't speckle
+  const b = new Uint8ClampedArray(d.length);
+  for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) for (let ch = 0; ch < 3; ch++) {
+    let sum = 0, cnt = 0;
+    for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xq = xx + dx; if (xq < 0 || xq >= W) continue; sum += d[(yy * W + xq) * 4 + ch]; cnt++; } }
+    b[(y * W + xx) * 4 + ch] = sum / cnt;
+  }
+  const lum = new Float32Array(W * H);
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    for (let ch = 0; ch < 3; ch++) d[i + ch] = ((Math.min(N - 1, Math.floor((b[i + ch] / 256) * N)) + 0.5) / N) * 255;
+    lum[p] = (0.2125 * d[i] + 0.7154 * d[i + 1] + 0.0721 * d[i + 2]) / 255;
+  }
+  if (ink > 0) for (let y = 1; y < H - 1; y++) for (let xx = 1; xx < W - 1; xx++) {
+    const p = y * W + xx;
+    const lap = 8 * lum[p] - lum[p - 1] - lum[p + 1] - lum[p - W] - lum[p + W] - lum[p - W - 1] - lum[p - W + 1] - lum[p + W - 1] - lum[p + W + 1];
+    if (lap >= 0.2) { const i = p * 4; d[i] += (7 - d[i]) * ink; d[i + 1] += (8 - d[i + 1]) * ink; d[i + 2] += (11 - d[i + 2]) * ink; }
+  }
+  x.putImageData(im, 0, 0);
+  return cv.toDataURL('image/jpeg', 0.92);
+}
+
+/* ---------- painting off the critical path ----------
+   A painted placeholder takes a moment, so the first request gets a cheap soft wash in the card's
+   colour and the real painting is queued, one card per idle slice. When it's done, every face of that
+   card on the page swaps to it. */
+const quick = new Map(), queue = [];
+let pumping = false;
+function quickWash(card) {
+  if (quick.has(card.id)) return quick.get(card.id);
+  const c = toOklch(card.hex), C = Math.max(c.C, 0.035);
+  const mid = oklchRgb(0.3, Math.min(C * 0.75, 0.1), c.h), dark = oklchRgb(0.1, Math.min(C * 0.3, 0.025), c.h);
+  const cv = canvas(60, 84), x = cv.getContext('2d'), g = x.createRadialGradient(30, 26, 2, 30, 34, 52);
+  g.addColorStop(0, rgba(mid)); g.addColorStop(1, rgba(dark));
+  x.fillStyle = g; x.fillRect(0, 0, 60, 84);
+  const url = cv.toDataURL();
+  quick.set(card.id, url);
+  return url;
+}
+const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 120 }) : setTimeout(fn, 16));
+function pump() {
+  if (pumping) return;
+  pumping = true;
+  const step = () => {
+    const card = queue.shift();
+    if (!card) { pumping = false; return; }
+    if (!artCache.has(card.id)) {
+      const url = paintPlaceholder(card);
+      if (!userArt.has(card.id)) document.querySelectorAll(`.mc-card[data-id="${card.id}"] .mc-art`).forEach((el) => (el.style.backgroundImage = `url('${url}')`));
+    }
+    idle(step);
+  };
+  idle(step);
+}
+function requestPainting(card) {
+  if (!queue.some((q) => q.id === card.id)) queue.push(card);
+  pump();
+}
+
+/** The art URL for a card under the current style. */
+function artUrl(card, style) {
+  const img = userArt.get(card.id);
+  if (!img) {
+    if (artCache.has(card.id)) return artCache.get(card.id);
+    requestPainting(card);
+    return quickWash(card);
+  }
+  const key = `${card.id}|${style.celArt}|${style.levels}|${style.ink}`;
+  if (!userArtCache.has(key)) userArtCache.set(key, celProcess(img, style));
+  return userArtCache.get(key);
+}
+
+// src/ui/card/card.js
+// Card(card, layout): one record, three layouts (full 240x336, inspect 360x504, mini 112x156), plus the blank back.
+// Matte, full-bleed art, the card's dark body fading up over the lower art, a thin static outline in the card's
+// own three colour bands. Every size is written in calc(var(--k) * Npx) so the HUD can scale it with --ui.
+//
+// Ported from the Style Lab's `src/card-ui/card.js`; the only change is where the record comes from — this
+// game's own card shelf (ui/card/data.js) instead of the lab's starter table — and how a mod's unit prints.
+
+const LAYOUT = {
+  full: { W: 240, H: 336 },
+  inspect: { W: 360, H: 504 },
+  mini: { W: 112, H: 156 },
+};
+
+/** Shared render options (set by the lab from settings). */
+const OPTS = { fade: 'smooth', celArt: true, levels: 4, ink: 0.55, statIcons: true };
+const setOpts = (o) => Object.assign(OPTS, o);
+
+/* ---------- text measuring (canvas, real fonts) ---------- */
+const mctx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+const FONT_DISPLAY = '"Chakra Petch"';
+const FONT_BODY = 'Archivo';
+function tw(text, font, ls = 0) {
+  if (!mctx) return text.length * 7;
+  mctx.font = font;
+  return mctx.measureText(text).width + ls * Math.max(0, [...text].length - 1);
+}
+const fName = (px) => `italic 700 ${px}px ${FONT_DISPLAY}, sans-serif`;
+const fLabel = (px) => `600 ${px}px ${FONT_BODY}, sans-serif`;
+/** Largest size <= max at which the name fits on one line. */
+function fitName(name, maxW, max, min) {
+  let f = max;
+  while (f > min && tw(name, fName(f), f * 0.01) > maxW) f -= 0.5;
+  return f;
+}
+/** Word wrap with **bold** runs; returns line count at this size. */
+function lineCount(text, maxW, px, italic = false) {
+  const plain = text.replace(/\*\*/g, '');
+  const font = italic ? `italic 400 ${px}px ${FONT_DISPLAY}, sans-serif` : `400 ${px}px ${FONT_BODY}, sans-serif`;
+  const words = plain.split(/\s+/).filter(Boolean), sp = tw(' ', font);
+  let lines = 1, w = 0;
+  for (const wd of words) {
+    const x = tw(wd, font) * 1.03; // bold runs are a touch wider
+    if (w && w + sp + x > maxW) { lines++; w = x; } else w += (w ? sp : 0) + x;
+  }
+  return lines;
+}
+
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const rich = (s) => esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const tri = (up) => `<i class="mc-tri ${up ? 'up' : 'dn'}" aria-hidden="true"></i>`;
+
+/** CSS custom properties that carry the card's identity. */
+function cardVars(card) {
+  const R = roles(card.hex);
+  return `--card:${card.hex};--card-ui:${card.ui};--r-core:${R.core};--r-main:${R.main};--r-deep:${R.deep}`;
+}
+
+function rowsHtml(card, layout) {
+  const mods = [...card.gains.map((m) => ({ ...m, g: true })), ...card.deducts.map((m) => ({ ...m, g: false }))];
+  const W = layout === 'inspect' ? 360 - 44 : 240 - 32;
+  const lfs = layout === 'inspect' ? 11 : 10;
+  return mods.map((m) => {
+    const s = STATS[m.stat];
+    let label = s.name.toUpperCase(), ls = 0.14;
+    // the label gets what's left after the icon and the value; tighten the tracking before anything else
+    const room = W - (OPTS.statIcons ? 22 : 0) - 64;
+    if (tw(label, fLabel(lfs), lfs * ls) > room) ls = 0.06;
+    if (tw(label, fLabel(lfs), lfs * ls) > room) label = s.abbr;
+    return `<div class="mc-row ${m.g ? 'gain' : 'deduct'}">${OPTS.statIcons ? icon(s.icon, 'mc-ic') : ''}<span class="mc-lbl" style="letter-spacing:${ls}em">${esc(label)}</span><span class="mc-val">${tri(m.g)}${fmtMod(m.stat, m.value)}</span></div>`;
+  }).join('');
+}
+
+function miniRows(card) {
+  const out = [];
+  const g = card.gains[0], d = card.deducts[0];
+  const row = (m, good) => { const s = STATS[m.stat]; return `<div class="mc-row ${good ? 'gain' : 'deduct'}">${icon(s.icon, 'mc-ic')}<span class="mc-lbl${s.abbr.length > 4 ? ' long' : ''}">${s.abbr}</span><span class="mc-val">${tri(good)}${fmtMod(m.stat, m.value)}</span></div>`; };
+  if (g) out.push(row(g, true));
+  else out.push(`<div class="mc-row passive"><i class="mc-dia" aria-hidden="true"></i><span class="mc-lbl">Passive</span></div>`);
+  if (d) out.push(row(d, false));
+  else if (card.gains[1]) out.push(row(card.gains[1], true));
+  return out.join('');
+}
+
+/** HTML string for one card face. */
+function cardHtml(card, layout = 'full', extra = '') {
+  const art = artUrl(card, OPTS);
+  const fade = OPTS.fade === 'stepped' ? 'stepped' : 'smooth';
+  const head = `<div class="mc-card mc-${layout} fade-${fade} ${extra}" data-id="${card.id}" style="${cardVars(card)}" role="img" aria-label="${esc(card.name)} card">`
+    + `<div class="mc-face"><div class="mc-art" style="background-image:url('${art}')"></div><div class="mc-fade"></div><div class="mc-grain"></div>`;
+  const no = String(card.no).padStart(2, '0');
+  if (layout === 'mini') {
+    const fs = fitName(card.name, 96, 14, 10);
+    return head + `<div class="mc-txt"><div class="mc-name" style="font-size:calc(var(--k) * ${fs}px)">${esc(card.name)}</div><div class="mc-rows">${miniRows(card)}</div></div></div></div>`;
+  }
+  const insp = layout === 'inspect';
+  const cw = insp ? 360 - 44 : 240 - 32;
+  const fs = insp ? fitName(card.name, cw, 34, 22) : fitName(card.name, cw, 24, 17);
+  const nrows = card.gains.length + card.deducts.length;
+  let body = '', foot = '';
+  if (insp) {
+    // inspect: the full rule and the flavour line, sized to fit the space under the rows
+    const top = 312 + nrows * 28 + 10 + 10, bottom = 504 - 20;
+    let pfs = 14, plh = 20, lines = lineCount(card.passiveFull, cw, pfs);
+    const flLines = card.flavor ? lineCount(card.flavor, cw, 13, true) : 0;
+    const need = () => lines * plh + (flLines ? 10 + flLines * 18 : 0);
+    while (top + need() > bottom && pfs > 12) { pfs -= 0.5; plh = Math.round(pfs * 1.42); lines = lineCount(card.passiveFull, cw, pfs); }
+    const showFlavor = flLines && top + need() <= bottom;
+    body = `<div class="mc-rule"></div><p class="mc-passive" style="font-size:calc(var(--k) * ${pfs}px);line-height:calc(var(--k) * ${plh}px)">${rich(card.passiveFull)}</p>`
+      + (showFlavor ? `<p class="mc-flavor">${esc(card.flavor)}</p>` : '');
+  } else if (!card.summary && card.passiveShort) {
+    body = `<div class="mc-rule"></div><p class="mc-passive">${rich(card.passiveShort)}</p>`;
+  } else if (card.flavor) {
+    foot = `<p class="mc-flavor bottom">${esc(card.flavor)}</p>`;
+  }
+  return head
+    + `<div class="mc-txt"><div class="mc-name" style="font-size:calc(var(--k) * ${fs}px)">${esc(card.name)}</div>`
+    + `<div class="mc-type"><span>${esc(typeLabel(card))}</span><span class="mc-no">${no}</span></div>`
+    + `<div class="mc-rows">${rowsHtml(card, layout)}</div>${body}</div>${foot}</div></div>`;
+}
+
+/** The back: blank for now, the body colour and the outline. `card` null = a neutral (deck) back. */
+function backHtml(card, layout = 'full', extra = '') {
+  const vars = card ? cardVars(card) : '--r-core:#E8DCC4;--r-main:#B8925A;--r-deep:#5A452A';
+  const id = card ? ` data-id="${esc(card.id)}"` : '';
+  return `<div class="mc-card mc-${layout} mc-back ${extra}"${id} style="${vars}" role="img" aria-label="Card back"><div class="mc-face"><div class="mc-grain"></div></div></div>`;
+}
+
+function el(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstElementChild;
+}
+
+// src/ui/card/styles.js
+// All Card UI / HUD styles. Tokens live on .mcui so a game can lift this block as-is.
+// Sizes: cards use calc(var(--k) * N), the HUD uses calc(var(--ui) * N). Design px are at 1920 x 1080.
+const k = (n) => `calc(var(--k) * ${n}px)`;
+const u = (n) => `calc(var(--ui) * ${n}px)`;
+const LABEL = `font-family:var(--font-body);font-weight:600;font-stretch:87%;letter-spacing:.14em;text-transform:uppercase`;
+
+const CARD_TEMPLATE_CSS = `
+.mcui{
+  --ink-0:#0B0C0E; --ink-1:#121417; --ink-2:#1A1D21;
+  --line:rgba(232,220,196,.14); --line-strong:rgba(232,220,196,.28);
+  --bone:#E8DCC4; --bone-dim:#A39A88; --bone-faint:#6E685E;
+  --brass:#B8925A; --brass-hi:#D9B57A;
+  --gain:#9FD3A6; --deduct:#E2735C;
+  --p1:#FF9A3C; --p2:#3CD6FF; --enemy:#E83A8C;
+  --player:#A39A88; --player-ui:#C9BFAE;
+  --font-display:'Chakra Petch','Segoe UI',system-ui,sans-serif;
+  --font-body:Archivo,'Helvetica Neue',Arial,sans-serif;
+  --t-fast:120ms; --t-mid:220ms; --t-slow:360ms;
+  --ease-out:cubic-bezier(.2,.8,.2,1); --ease-in:cubic-bezier(.5,0,.8,.4);
+  --bw:2px; --ui:1; --k:1;
+  font-family:var(--font-body); font-variant-numeric:tabular-nums; color:var(--bone);
+}
+.mcui .mci{display:block;flex:none;stroke-width:1.5;overflow:visible}
+
+/* ───────────── the card ───────────── */
+.mc-card{position:relative;flex:none;width:${k(240)};height:${k(336)};border-radius:${k(6)};color:var(--bone);font-variant-numeric:tabular-nums;
+  text-align:left;user-select:none;-webkit-user-select:none}
+.mc-mini{width:${k(112)};height:${k(156)};border-radius:${k(4)}}
+.mc-inspect{width:${k(360)};height:${k(504)};border-radius:${k(8)}}
+/* the outline: three hard bands of the card's own colours, lit from the top left. Static. */
+.mc-card::before{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:conic-gradient(from 0deg, var(--r-main) 0deg 134deg, var(--r-deep) 134deg 155deg, var(--r-main) 155deg 314deg, var(--r-core) 314deg 335deg, var(--r-main) 335deg 360deg)}
+.mc-card.mc-plain::before{background:var(--line-strong)}
+.mc-face{position:absolute;inset:var(--bw);border-radius:max(1px, calc(${k(6)} - var(--bw)));overflow:hidden;background:var(--ink-1);isolation:isolate}
+.mc-mini .mc-face{border-radius:max(1px, calc(${k(4)} - var(--bw)))}
+.mc-inspect .mc-face{border-radius:max(1px, calc(${k(8)} - var(--bw)))}
+.mc-art{position:absolute;inset:0;background-size:cover;background-position:50% 40%;background-color:var(--ink-1)}
+/* the body comes up from below over the art: smooth taper, or hard cel steps */
+.mc-fade{position:absolute;inset:0;--a:28%;--b:44%;--c:52%;--d:60%;
+  background:linear-gradient(to bottom, rgba(18,20,23,0) var(--a), rgba(18,20,23,.55) var(--b), rgba(18,20,23,.9) var(--c), #121417 var(--d))}
+.fade-stepped .mc-fade{background:linear-gradient(to bottom, rgba(18,20,23,0) 0 var(--a), rgba(18,20,23,.42) var(--a) var(--b), rgba(18,20,23,.74) var(--b) var(--c), rgba(18,20,23,.92) var(--c) var(--d), #121417 var(--d))}
+.mc-inspect .mc-fade{--a:26%;--b:39%;--c:48%;--d:56%}
+.mc-mini .mc-fade{--a:28%;--b:44%;--c:55%;--d:64%}
+.mc-grain{position:absolute;inset:0;background-image:var(--mc-grain);background-size:96px 96px;opacity:.05;mix-blend-mode:overlay;pointer-events:none}
+.mc-txt{position:absolute;left:${k(16)};right:${k(16)};top:${k(164)};display:flex;flex-direction:column}
+.mc-name{height:${k(28)};line-height:${k(28)};font-family:var(--font-display);font-style:italic;font-weight:700;white-space:nowrap;letter-spacing:.01em;color:var(--bone);
+  text-shadow:0 1px 0 rgba(11,12,14,.55),0 0 ${k(10)} rgba(11,12,14,.5)}
+.mc-type{display:flex;justify-content:space-between;align-items:baseline;margin-top:${k(4)};height:${k(12)};line-height:${k(12)};font-size:${k(10)};${LABEL};color:var(--bone-dim)}
+.mc-no{color:var(--bone-faint);letter-spacing:.06em}
+.mc-rows{display:flex;flex-direction:column;margin-top:${k(8)}}
+.mc-row{display:flex;align-items:center;height:${k(22)};min-width:0}
+.mc-ic{width:${k(14)};height:${k(14)};color:var(--bone-dim);margin-right:${k(8)};stroke-width:1.6}
+.mc-lbl{font-size:${k(10)};line-height:${k(12)};${LABEL};color:var(--bone-dim);white-space:nowrap;overflow:hidden;min-width:0}
+.mc-val{margin-left:auto;padding-left:${k(8)};display:flex;align-items:center;gap:${k(5)};font:600 ${k(15)}/${k(18)} var(--font-body);white-space:nowrap}
+.gain .mc-val{color:var(--gain)} .deduct .mc-val{color:var(--deduct)}
+.mc-tri{display:block;width:${k(7)};height:${k(6)};background:currentColor}
+.mc-tri.up{clip-path:polygon(50% 0,100% 100%,0 100%)}
+.mc-tri.dn{clip-path:polygon(0 0,100% 0,50% 100%)}
+.mc-rule{height:1px;background:var(--line);margin-top:${k(8)}}
+.mc-passive{margin:${k(9)} 0 0;font:400 ${k(13)}/${k(18)} var(--font-body);color:var(--bone);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.mc-passive b{font-weight:600}
+.mc-flavor{margin:0;font:italic 400 ${k(12)}/${k(16)} var(--font-display);color:var(--bone-dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.mc-flavor.bottom{position:absolute;left:${k(16)};right:${k(16)};bottom:${k(14)}}
+/* inspect */
+.mc-inspect .mc-txt{left:${k(22)};right:${k(22)};top:${k(244)}}
+.mc-inspect .mc-name{height:${k(40)};line-height:${k(40)}}
+.mc-inspect .mc-type{margin-top:${k(6)};font-size:${k(11)};height:${k(13)};line-height:${k(13)}}
+.mc-inspect .mc-rows{margin-top:${k(10)}}
+.mc-inspect .mc-row{height:${k(28)}}
+.mc-inspect .mc-ic{width:${k(16)};height:${k(16)};margin-right:${k(10)}}
+.mc-inspect .mc-lbl{font-size:${k(11)}}
+.mc-inspect .mc-val{font-size:${k(17)};gap:${k(6)}}
+.mc-inspect .mc-tri{width:${k(8)};height:${k(7)}}
+.mc-inspect .mc-rule{margin-top:${k(10)}}
+.mc-inspect .mc-passive{margin-top:${k(10)};-webkit-line-clamp:6}
+.mc-inspect .mc-flavor{margin-top:${k(10)};font-size:${k(13)};line-height:${k(18)}}
+/* mini */
+.mc-mini .mc-txt{left:${k(8)};right:${k(8)};top:${k(84)}}
+.mc-mini .mc-name{height:${k(18)};line-height:${k(18)}}
+.mc-mini .mc-rows{margin-top:${k(4)}}
+.mc-mini .mc-row{height:${k(17)}}
+.mc-mini .mc-ic{width:${k(12)};height:${k(12)};margin-right:${k(4)};stroke-width:1.67}
+.mc-mini .mc-lbl{font-size:${k(10)};letter-spacing:.06em}
+.mc-mini .mc-lbl.long{letter-spacing:0}
+.mc-mini .mc-val{font-size:${k(11)};line-height:${k(14)};gap:${k(3)};padding-left:${k(3)};letter-spacing:-.01em}
+.mc-mini .mc-tri{width:${k(6)};height:${k(5)}}
+.mc-mini .passive .mc-lbl{color:var(--bone-dim)}
+.mc-dia{display:block;width:${k(7)};height:${k(7)};background:var(--bone-dim);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);margin:0 ${k(9)} 0 ${k(2)}}
+/* a card that's lifted, dragged or inspected casts the one shadow */
+.mc-lifted{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+
+/* ───────────── HUD ───────────── */
+.hud-wrap{display:flex;flex-direction:column;gap:12px;align-items:center}
+.hud-stage{position:relative;width:var(--stage-w,100%);aspect-ratio:16/9;overflow:hidden;background:#07080a;outline:1px solid var(--line);
+  user-select:none;-webkit-user-select:none;touch-action:manipulation;contain:layout paint}
+.hud-stage:focus-visible{outline:1px solid var(--line-strong)}
+.hud-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;transition:filter var(--t-mid) var(--ease-out)}
+.hud-shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 46%, rgba(7,8,10,0) 55%, rgba(7,8,10,.55) 100%)}
+.hud-lowhp{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 400ms var(--ease-out);
+  background:radial-gradient(90% 80% at 50% 50%, rgba(11,12,14,0) 40%, rgba(11,12,14,1) 100%)}
+.hud{position:absolute;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;color:var(--bone)}
+.mcui .lbl{font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);white-space:nowrap}
+.hud-fade{transition:opacity var(--t-mid) var(--ease-out)}
+.hud-stage.inspecting .hud-fade{opacity:0}
+.hud-stage.inspecting .hud-canvas{filter:blur(8px)}
+.hud-stage.inspecting .hud-bc{z-index:8}
+.dia{display:inline-block;flex:none;width:${u(10)};height:${u(10)};background:currentColor;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.kc{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:${u(16)};height:${u(16)};padding:0 ${u(4)};border:1px solid var(--line-strong);
+  border-radius:2px;background:var(--ink-1);font:600 ${u(10)}/1 var(--font-body);color:var(--bone);letter-spacing:.04em;text-transform:uppercase}
+
+/* bars (shared by the top-left panel, the boss bar and overhead) */
+.plate{position:relative;padding:2px;background:rgba(11,12,14,.75);border-radius:1px}
+.track{position:relative;overflow:hidden;background:rgba(232,220,196,.1);border-radius:1px}
+.track > i{position:absolute;inset:0;transform-origin:0 50%;will-change:transform}
+.track .ghost{background:rgba(232,220,196,.7)}
+.track .fill{background:var(--enemy)}
+.track .notch{position:absolute;top:0;bottom:0;left:auto;width:1px;background:rgba(11,12,14,.9);transform:none;inset:auto;height:100%}
+.track .heal{background:#fff;opacity:0}
+
+/* top left: you */
+.hud-tl{position:absolute;left:${u(32)};top:${u(32)};display:flex;flex-direction:column;gap:${u(6)}}
+.hud-tl .who{display:flex;align-items:center;gap:${u(8)};color:var(--player)}
+.hud-tl .hp{display:flex;align-items:center;gap:${u(12)}}
+.hud-tl .hp .track{width:${u(320)};height:${u(10)}}
+.hud-tl .hp .fill{background:var(--p1)}
+.hud-tl .num{display:flex;align-items:baseline;gap:${u(4)};white-space:nowrap}
+.hud-tl .num b{font:600 ${u(18)}/${u(20)} var(--font-body);color:var(--bone);transition:color var(--t-mid)}
+.hud-tl .num span{font:400 ${u(13)}/${u(16)} var(--font-body);color:var(--bone-dim)}
+.hud-tl .st{margin-top:${u(-2)};transition:opacity 300ms;align-self:flex-start}
+.hud-tl .st .track{width:${u(320)};height:${u(3)}}
+.hud-tl .st .fill{background:rgba(232,220,196,.6)}
+.hud-tl.low .hp .fill{animation:hpPulse 1.2s ease-in-out infinite}
+.hud-tl.crit .num b{color:var(--deduct)}
+@keyframes hpPulse{50%{opacity:.55}}
+
+/* top center: boss / elite */
+.hud-tc{position:absolute;left:50%;top:${u(32)};display:flex;flex-direction:column;align-items:center;gap:${u(8)};transform:translateX(-50%);transition:opacity var(--t-mid) var(--ease-out)}
+.hud-tc.off{opacity:0}
+.hud-tc .bname{font:600 ${u(20)}/${u(24)} var(--font-display);letter-spacing:.01em;color:var(--bone);white-space:nowrap}
+.hud-tc .bname small{display:block;text-align:center;font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);margin-bottom:${u(2)}}
+.hud-tc .bbar{position:relative}
+.hud-tc .track{height:${u(10)};width:var(--bw-boss)}
+.hud-tc .tick{position:absolute;top:${u(-4)};bottom:${u(-4)};width:2px;margin-left:-1px;background:var(--brass)}
+.hud-tc .chips{display:flex;gap:${u(6)};margin-top:${u(2)}}
+.chip{display:flex;align-items:center;gap:${u(6)};height:${u(20)};padding:0 ${u(8)} 0 0;background:rgba(11,12,14,.75);border-radius:2px;overflow:hidden}
+.chip::before{content:"";align-self:stretch;width:2px;background:var(--card-ui)}
+.chip .lbl{color:var(--bone)}
+.chip.pop{animation:pop 200ms var(--ease-out)}
+@keyframes pop{from{transform:scale(1.6)}to{transform:scale(1)}}
+
+/* room title */
+.hud-room{position:absolute;left:50%;top:${u(40)};transform:translateX(-50%);text-align:center;opacity:0;transition:opacity 500ms var(--ease-out)}
+.hud-room.on{opacity:1;transition-duration:var(--t-mid)}
+.hud-room b{display:block;font:600 ${u(32)}/${u(38)} var(--font-display);letter-spacing:.01em;white-space:nowrap}
+.hud-room .lbl{display:block;color:var(--brass)}
+
+/* top right: the room */
+.hud-tr{position:absolute;right:${u(32)};top:${u(32)};text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:${u(2)}}
+.hud-tr .foes{display:flex;align-items:baseline;gap:${u(6)}}
+.hud-tr .foes b{font:600 ${u(24)}/${u(28)} var(--font-body)}
+.hud-tr .clear{font:600 ${u(24)}/${u(28)} var(--font-body);color:var(--brass);letter-spacing:.08em}
+
+/* bottom left: live stats */
+.hud-bl{position:absolute;left:${u(32)};bottom:${u(40)};display:grid;grid-template-columns:repeat(2, ${u(116)});column-gap:${u(20)};pointer-events:auto}
+.srow{position:relative;display:flex;align-items:center;height:${u(24)};gap:${u(8)};border-bottom:1px solid var(--line)}
+.srow .mci{width:${u(14)};height:${u(14)};color:var(--bone-dim)}
+.srow .lbl{flex:1}
+.srow .v{display:flex;align-items:center;gap:${u(4)};font:600 ${u(15)}/${u(18)} var(--font-body);color:var(--bone)}
+.srow .v .mc-tri,.srow .v .nt{width:${u(7)};height:${u(6)};flex:none}
+.srow .v .mc-tri.up{background:var(--gain)} .srow .v .mc-tri.dn{background:var(--deduct)}
+.srow .base{display:none;font:400 ${u(11)}/1 var(--font-body);color:var(--bone-faint)}
+.hud-bl:hover .srow .base,.hud.alt .srow .base{display:inline}
+.srow .flash{position:absolute;inset:0 ${u(-6)};opacity:0;pointer-events:none}
+.srow .flash.g{background:var(--gain)} .srow .flash.d{background:var(--deduct)}
+.srow .flash.go{animation:rowFlash 220ms var(--ease-in) forwards}
+@keyframes rowFlash{0%{opacity:.28}100%{opacity:0}}
+
+/* bottom center: slots */
+.hud-bc{position:absolute;left:50%;bottom:${u(40)};transform:translateX(-50%);display:flex;gap:${u(12)}}
+.slot{position:relative;width:${u(112)};height:${u(156)};border-radius:${u(4)};pointer-events:auto;cursor:pointer;--k:var(--ui)}
+.slot::before{content:"";position:absolute;inset:0;border:1px solid rgba(232,220,196,.085);border-radius:inherit;background:rgba(11,12,14,.35)}
+.slot .empty{position:absolute;left:50%;top:50%;width:${u(10)};height:${u(10)};margin:${u(-5)};color:var(--bone-faint);stroke-width:1.6}
+.slot .holder{position:absolute;inset:0;transition:transform var(--t-fast) var(--ease-out)}
+.slot .holder .mc-card{transition:box-shadow var(--t-fast)}
+.slot:hover .holder,.slot.hover .holder{transform:translateY(${u(-4)})}
+.slot:hover .holder .mc-card,.slot.hover .holder .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.slot:active .holder{transform:translateY(${u(-4)}) scale(.97)}
+.slot .kc{position:absolute;left:50%;bottom:${u(-8)};transform:translateX(-50%);z-index:2}
+.slot .flashring{position:absolute;inset:-2px;border:2px solid var(--card-ui);border-radius:${u(5)};opacity:0;pointer-events:none;z-index:1}
+.slot .flashring.go{animation:ringFlash 220ms var(--ease-in) forwards}
+@keyframes ringFlash{0%{opacity:1}100%{opacity:0}}
+.slot .lockov{position:absolute;inset:0;border:1px solid var(--enemy);background:rgba(11,12,14,.55);border-radius:inherit;display:none;flex-direction:column;align-items:center;justify-content:center;gap:${u(6)};z-index:1}
+.slot.locked .lockov{display:flex}
+.slot.locked .holder{opacity:.4}
+.slot.locked{cursor:not-allowed}
+.slot.locked:hover .holder{transform:none}
+.slot .lockov .mci{width:${u(16)};height:${u(16)};color:var(--enemy)}
+.slot .lockov .lbl{color:var(--bone)}
+.slot.out .holder{opacity:0}
+.slot.nudge{animation:nudge 240ms var(--ease-out)}
+@keyframes nudge{25%{transform:translateX(${u(-3)})}75%{transform:translateX(${u(3)})}}
+.slot:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
+
+/* feed + hint above the rail */
+.hud-feed{position:absolute;left:50%;bottom:${u(40 + 156 + 12)};transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:${u(4)}}
+.hud-feed .msg{display:flex;align-items:center;gap:${u(8)};color:var(--bone);transition:opacity var(--t-mid) var(--ease-out),transform var(--t-mid) var(--ease-out)}
+.hud-feed .msg .lbl{color:var(--bone)}
+.hud-feed .msg .dia{width:${u(8)};height:${u(8)}}
+.hud-feed .msg.in{opacity:0;transform:translateY(${u(4)})}
+.hud-feed .msg.out{opacity:0}
+.hud-feed .hint{color:var(--bone-dim)}
+
+/* bottom right: deck */
+.hud-br{position:absolute;right:${u(32)};bottom:${u(40)};display:flex;align-items:center;gap:${u(16)}}
+.hud-br.raise{z-index:6}
+.deck-info{display:flex;flex-direction:column;align-items:flex-end;gap:${u(3)};text-align:right}
+.deck-info .cnt{display:flex;align-items:baseline;gap:${u(4)}}
+.deck-info .cnt b{font:600 ${u(18)}/${u(20)} var(--font-body)}
+.deck-info .cnt span{font:400 ${u(13)}/${u(16)} var(--font-body);color:var(--bone-dim)}
+.deck-info .next{display:flex;align-items:center;gap:${u(6)};height:${u(16)}}
+.deck-info .next.ready .lbl{color:var(--bone)}
+.deck-info .next.full .lbl{color:var(--bone)}
+.deck{position:relative;width:${u(104)};height:${u(146)};pointer-events:auto;cursor:pointer;--k:calc(var(--ui) * 104 / 112);--bw:1px}
+.deck .layer{position:absolute;left:0;top:0}
+.deck .mc-face{background:#16181c}
+.deck .layer:nth-child(1){transform:translate(${u(4)},${u(4)})}
+.deck .layer:nth-child(2){transform:translate(${u(2)},${u(2)})}
+.deck .top{position:absolute;left:0;top:0;transition:transform var(--t-fast) var(--ease-out)}
+.deck:hover .top{transform:translateY(${u(-2)})}
+.deck .timer{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.deck .timer path{fill:none;stroke:var(--brass);stroke-width:2;transition:stroke var(--t-mid)}
+.deck.soon .timer path{stroke:var(--brass-hi)}
+.deck.soon{animation:deckPulse 1s ease-in-out infinite}
+@keyframes deckPulse{0%,100%{transform:scale(1)}15%{transform:scale(1.02)}}
+.deck.ready .timer path{stroke:var(--brass-hi)}
+.deck.empty .top,.deck.empty .layer{opacity:0}
+.deck:focus-visible{outline:1px solid var(--brass);outline-offset:4px}
+.deck.nudge{animation:nudge 240ms var(--ease-out)}
+
+/* paths: the slot rail and the flight arc */
+.hud-paths{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.hud-paths .rl{fill:none;stroke:rgba(232,220,196,.12);stroke-width:1}
+.hud-paths .tick{fill:var(--bone-faint)}
+.hud-paths .arc{fill:none;stroke:var(--brass);stroke-width:1;opacity:0}
+
+/* overhead: bars, card marks, status pips */
+.ov-layer{position:absolute;inset:0;transition:opacity var(--t-mid)}
+.ov{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform,opacity;transition:opacity 300ms}
+.ov .name{margin-bottom:${u(4)};color:var(--bone)}
+.ov .marks{display:flex;gap:${u(3)};margin-bottom:${u(4)};height:${u(8)}}
+.ov .marks i{display:block;width:${u(8)};height:${u(8)};clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.ov .marks i.on{background:var(--card-ui)}
+.ov .marks i.off{background:var(--bone-faint);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 22%,22% 50%,50% 78%,78% 50%,50% 22%)}
+.ov .marks i.pop{animation:pop 200ms var(--ease-out)}
+.ov .cardnames{margin-bottom:${u(4)};color:var(--bone);opacity:0;transition:opacity var(--t-fast)}
+.ov.hover .cardnames{opacity:1}
+.ov .plate{position:relative}
+.ov.hero .track{width:${u(88)};height:${u(8)}}
+.ov.hero .fill{background:var(--p1)}
+.ov.creep .track{width:${u(64)};height:${u(6)}}
+.ov.elite .track{width:${u(96)};height:${u(8)}}
+.ov .stam{margin-top:2px;width:${u(88)};height:${u(2)};background:rgba(232,220,196,.1);position:relative;overflow:hidden;transition:opacity 300ms}
+.ov .stam i{position:absolute;inset:0;background:rgba(232,220,196,.6);transform-origin:0 50%}
+.ov .sw{position:absolute;left:${u(-12)};top:50%;width:${u(6)};height:${u(6)};margin-top:${u(-3)};background:var(--sw);
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%,50% 0,50% 25%,25% 50%,50% 75%,75% 50%,50% 25%)}
+.ov .pips{display:flex;gap:${u(3)};margin-top:${u(4)};align-self:flex-start;min-height:${u(16)}}
+.pip{position:relative;width:${u(16)};height:${u(16)};color:var(--sc)}
+.pip svg.ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.pip svg.ring circle{fill:rgba(11,12,14,.8);stroke-width:1.25}
+.pip svg.ring circle.bg{stroke:rgba(232,220,196,.12)}
+.pip svg.ring circle.fg{fill:none;stroke:var(--sc)}
+.pip .mci{position:absolute;left:${u(2.5)};top:${u(2.5)};width:${u(11)};height:${u(11)};stroke-width:1.7}
+.pip b{position:absolute;right:${u(-4)};bottom:${u(-4)};font:600 ${u(10)}/1 var(--font-body);color:var(--bone);text-shadow:1px 0 var(--ink-0),-1px 0 var(--ink-0),0 1px var(--ink-0),0 -1px var(--ink-0)}
+.pips .more{align-self:center}
+
+/* damage numbers */
+.dmg{position:absolute;left:0;top:0;white-space:nowrap;display:flex;align-items:center;gap:${u(3)};will-change:transform,opacity;
+  font:700 ${u(18)}/1 var(--font-body);color:var(--bone);text-shadow:1px 0 var(--ink-0),-1px 0 var(--ink-0),0 1px var(--ink-0),0 -1px var(--ink-0),1px 1px var(--ink-0),-1px -1px var(--ink-0)}
+.dmg.crit{font-size:${u(26)};color:var(--player-ui)}
+.dmg.crit .mci{width:${u(16)};height:${u(16)};fill:currentColor;stroke:var(--ink-0);stroke-width:1}
+.dmg.dot{font-size:${u(13)};font-weight:600}
+.dmg.taken{font-size:${u(20)};color:var(--enemy)}
+.dmg.heal{font-size:${u(15)};font-weight:600;color:var(--gain)}
+.dmg.reflect{font-size:${u(15)};font-weight:600;color:var(--bone-dim)}
+
+/* the flight layer */
+.hud-fly{position:absolute;inset:0;pointer-events:none;perspective:${u(1400)};z-index:5}
+.fly{position:absolute;left:0;top:0;transform-style:preserve-3d;will-change:transform;--k:var(--ui)}
+.fly > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.fly > .mc-back{transform:rotateY(180deg)}
+.fly.lift > .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+
+/* hover preview */
+.hud-prev{position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity var(--t-fast) var(--ease-out);z-index:4;--k:var(--ui)}
+.hud-prev.on{opacity:1}
+.hud-prev .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+
+/* inspect */
+.insp{position:absolute;inset:0;pointer-events:none;z-index:7}
+.insp-dim{position:absolute;inset:0;background:var(--ink-0);opacity:0;transition:opacity var(--t-mid) var(--ease-out)}
+.insp.open{pointer-events:auto}
+.insp.open .insp-dim{opacity:.6}
+.insp-group{position:absolute;left:0;top:0;display:flex;align-items:center;gap:${u(48)}}
+.insp-card{position:relative;width:${u(360)};height:${u(504)};perspective:${u(1200)};--k:var(--ui)}
+.insp-card .tilt{position:absolute;inset:0;transform-style:preserve-3d;will-change:transform}
+.insp-card .tilt > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.insp-card .tilt > .mc-back{transform:rotateY(180deg)}
+.insp-panel{width:${u(400)};display:flex;flex-direction:column;opacity:0;transform:translateX(${u(12)});transition:opacity var(--t-mid) var(--ease-out),transform var(--t-mid) var(--ease-out)}
+.insp.open .insp-panel.on{opacity:1;transform:none}
+.insp-panel .lbl{font-size:${u(10)};line-height:${u(12)}}
+.insp-panel .slotlbl{display:flex;align-items:center;gap:${u(8)};color:var(--brass)}
+.insp-panel .slotlbl .dia{width:${u(8)};height:${u(8)};background:var(--brass)}
+.insp-panel .slotlbl .lbl{color:var(--brass)}
+.insp-panel .pfull{margin:${u(12)} 0 0;font:400 ${u(15)}/${u(22)} var(--font-body);color:var(--bone)}
+.insp-panel .pfull b{font-weight:600}
+.insp-panel .flav{margin:${u(8)} 0 0;font:italic 400 ${u(13)}/${u(18)} var(--font-display);color:var(--bone-dim)}
+.insp-panel h4{margin:${u(24)} 0 ${u(4)};font-size:${u(10)};line-height:${u(12)};${LABEL};color:var(--bone-dim);font-weight:600}
+.wt{display:grid;grid-template-columns:${u(14)} minmax(0,1fr) auto ${u(14)} auto ${u(76)};column-gap:${u(10)};align-items:center}
+.wt > *{height:${u(28)};display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.wt .mci{width:${u(14)};height:${u(14)};color:var(--bone-dim);height:${u(28)};border:0;box-sizing:content-box;border-bottom:1px solid var(--line)}
+.wt .n{font:600 ${u(15)}/1 var(--font-body);color:var(--bone);justify-content:flex-end}
+.wt .n.after{color:var(--bone-dim)}
+.wt .arr{color:var(--bone-faint)} .wt .arr .mci{border:0;width:${u(14)};height:${u(14)}}
+.wt .d{justify-content:flex-end;gap:${u(5)};font:600 ${u(15)}/1 var(--font-body)}
+.wt .d.gain{color:var(--gain)} .wt .d.deduct{color:var(--deduct)}
+.wt .d .mc-tri{width:${u(7)};height:${u(6)}}
+.wt .none{grid-column:1 / -1;color:var(--bone-faint);font:400 ${u(13)}/1 var(--font-body)}
+.ys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:${u(16)}}
+.ys > div{display:flex;align-items:center;gap:${u(6)};height:${u(26)};font:400 ${u(13)}/1 var(--font-body);color:var(--bone-dim);border-bottom:1px solid var(--line)}
+.ys > div .mci{width:${u(12)};height:${u(12)};stroke-width:1.67}
+.ys > div .a{font-size:${u(10)};${LABEL};flex:1}
+.ys > div .v{color:inherit}
+.ys > div.touched{color:var(--bone)}
+.ys > div.touched::after{content:"";width:${u(5)};height:${u(5)};background:var(--card-ui);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);order:-1;margin-right:${u(-2)}}
+.ys > div:not(.touched)::after{content:"";width:${u(5)};order:-1;margin-right:${u(-2)}}
+.ibtns{display:flex;flex-direction:column;gap:${u(12)};margin-top:${u(24)}}
+.ibtn{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:${u(12)};height:${u(40)};padding:0 ${u(14)} 0 ${u(16)};border-radius:2px;cursor:pointer;
+  font-size:${u(11)};line-height:1;${LABEL};letter-spacing:.16em;transition:background var(--t-fast)}
+.ibtn.primary{background:var(--bone);color:var(--ink-0)}
+.ibtn.primary .kc{background:transparent;border-color:rgba(11,12,14,.35);color:var(--ink-0)}
+.ibtn.primary:hover{background:#F3EAD6}
+.ibtn.secondary{border:1px solid var(--line-strong);color:var(--deduct)}
+.ibtn.secondary:hover{background:var(--ink-2)}
+.ibtn:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
+.insp-panel .hint2{margin-top:${u(12)};color:var(--bone-faint);white-space:normal}
+
+/* ───────────── lab chrome around the scene ───────────── */
+#cards.mcui{max-width:1600px}
+.mcui .sec{display:flex;flex-direction:column;gap:16px}
+.mcui .sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 20px;width:100%}
+.mcui .sec-head h2{margin:0;font:italic 700 20px/1.1 var(--font-display);letter-spacing:.03em;text-transform:uppercase;color:var(--bone)}
+.mcui .sec-head p{margin:0;color:var(--bone-dim);font-size:13px;max-width:72ch}
+.mcui .eyebrow{font-size:10px;line-height:12px;${LABEL};color:var(--brass)}
+.mcui .lb{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:32px;padding:0 12px;border:1px solid var(--line-strong);border-radius:2px;
+  font-size:11px;line-height:1;${LABEL};letter-spacing:.16em;color:var(--bone);background:transparent;transition:background var(--t-fast)}
+.mcui .lb:hover{background:var(--ink-2)}
+.mcui .lb[aria-pressed="true"]{background:var(--bone);color:var(--ink-0);border-color:var(--bone)}
+.mcui .lb:focus-visible{outline:1px solid var(--brass);outline-offset:2px}
+.mcui .lb .kc{--ui:1;background:transparent}
+.mcui .lb[aria-pressed="true"] .kc{color:var(--ink-0);border-color:rgba(11,12,14,.35)}
+.mcui .lbseg{display:inline-flex;align-items:center;gap:0}
+.mcui .lbseg .lb{border-radius:0;margin-left:-1px}
+.mcui .lbseg .lb:first-of-type{border-radius:2px 0 0 2px;margin-left:0}
+.mcui .lbseg .lb:last-of-type{border-radius:0 2px 2px 0}
+.mcui .lbseg > span{font-size:10px;${LABEL};color:var(--bone-dim);margin-right:10px}
+.hud-ctl{display:flex;flex-wrap:wrap;gap:8px 8px;align-items:center;justify-content:center;width:var(--stage-w,100%)}
+.hud-ctl .sep{width:1px;height:20px;background:var(--line);margin:0 6px}
+.hud-note{width:var(--stage-w,100%);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:10px;line-height:14px;${LABEL};color:var(--bone-faint)}
+.hud-note b{color:var(--bone-dim);font-weight:600}
+
+/* showcase */
+.show2{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:stretch}
+@media (max-width:980px){.show2{grid-template-columns:minmax(0,1fr)}}
+.turn{position:relative;height:640px;overflow:hidden;outline:1px solid var(--line);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:radial-gradient(70% 60% at 50% 45%, #16181c 0%, #0c0d10 100%)}
+.turn.dragging{cursor:grabbing}
+.turn:focus-visible{outline:1px solid var(--brass)}
+.turn .pivot{position:absolute;inset:0;display:grid;place-items:center;perspective:1600px}
+.turn .spin{position:relative;width:360px;height:504px;transform-style:preserve-3d;will-change:transform}
+.turn .spin > .mc-card{position:absolute;left:0;top:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.turn .spin > .mc-back{transform:rotateY(180deg)}
+.turn .floorline{position:absolute;left:24px;right:24px;bottom:56px;height:1px;background:var(--line)}
+.turn .cap{position:absolute;left:24px;right:24px;bottom:22px;display:flex;justify-content:space-between;font-size:10px;${LABEL};color:var(--bone-faint);pointer-events:none}
+.turn .nav{position:absolute;left:20px;top:20px;display:flex;gap:6px}
+.turn .nav2{position:absolute;right:20px;top:20px;display:flex;gap:6px}
+.sheet{display:flex;flex-direction:column;gap:0;background:var(--ink-1);outline:1px solid var(--line);padding:22px 22px 20px;min-width:0}
+.sheet .t{font:italic 700 28px/1.1 var(--font-display);margin:6px 0 2px}
+.sheet .sub{display:flex;justify-content:space-between;font-size:10px;${LABEL};color:var(--bone-dim)}
+.sheet h4{margin:20px 0 6px;font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint);font-weight:600}
+.sheet .r{display:flex;align-items:center;gap:8px;height:28px;border-bottom:1px solid var(--line);font-size:13px}
+.sheet .r .mci{width:14px;height:14px;color:var(--bone-dim)}
+.sheet .r .l{flex:1;font-size:10px;${LABEL};color:var(--bone-dim)}
+.sheet .r .x{display:flex;align-items:center;gap:5px;font-weight:600;font-size:15px}
+.sheet .r.gain .x{color:var(--gain)} .sheet .r.deduct .x{color:var(--deduct)}
+.sheet .r .mc-tri{--k:1}
+.sheet p{margin:0;font-size:13px;line-height:19px;color:var(--bone)}
+.sheet p b{font-weight:600}
+.sheet p.fl{font:italic 400 13px/18px var(--font-display);color:var(--bone-dim)}
+.sheet .sw{display:flex;gap:6px;flex-wrap:wrap}
+.sheet .sw span{display:flex;align-items:center;gap:6px;font-size:10px;${LABEL};color:var(--bone-dim);letter-spacing:.08em}
+.sheet .sw i{display:block;width:14px;height:14px;border-radius:2px;outline:1px solid var(--line)}
+.sheet .grow{flex:1}
+.sizes2{display:flex;flex-wrap:wrap;gap:32px 40px;align-items:flex-end;justify-content:center;padding:28px 24px 24px;background:var(--ink-1);outline:1px solid var(--line)}
+.sizes2 figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+.sizes2 figcaption{font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint)}
+.sizes2 figcaption b{color:var(--brass);font-weight:600}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:28px 16px;justify-items:center}
+@media (min-width:1360px){.cgrid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.cbtn{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:10px;align-items:stretch;border-radius:6px;transition:transform var(--t-fast) var(--ease-out)}
+.cbtn:hover{transform:translateY(-3px)}
+.cbtn:hover .mc-card{box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.cbtn:focus-visible{outline:1px solid var(--brass);outline-offset:6px}
+.cbtn .cap{display:flex;align-items:center;gap:6px;font-size:10px;line-height:12px;${LABEL};color:var(--bone-faint)}
+.cbtn .cap .dia{--ui:.8;color:transparent}
+.cbtn .cap .sel{visibility:hidden}
+.cbtn[aria-current="true"] .cap{color:var(--brass)} .cbtn[aria-current="true"] .cap .sel{visibility:visible}
+.cbtn[aria-current="true"] .cap .dia{color:var(--brass)}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,112px);gap:12px 10px;justify-content:center;padding:24px 20px;background:var(--ink-1);outline:1px solid var(--line)}
+@media (min-width:1300px){.strip{grid-template-columns:repeat(10,112px)}}
+.strip .cbtn{gap:0}
+.strip .cbtn[aria-current="true"]{outline:1px solid var(--brass);outline-offset:4px}
+.rset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:24px;background:var(--ink-1);outline:1px solid var(--line);padding:22px}
+@media (max-width:900px){.rset{grid-template-columns:minmax(0,1fr)}}
+.rset .ctls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px 28px;align-content:start}
+.rset .ctls h3{display:none}
+.rset .ctl{font-size:13px}
+.rset .art{display:flex;flex-direction:column;gap:12px}
+.rset .art p{margin:0;color:var(--bone-dim);font-size:13px;line-height:19px}
+.rset .art .grp{display:flex;gap:8px;flex-wrap:wrap}
+.icsheet{display:flex;flex-wrap:wrap;gap:6px;padding:16px;background:var(--ink-1);outline:1px solid var(--line)}
+.icsheet div{display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;padding:10px 0;color:var(--bone)}
+.icsheet .pair{display:flex;gap:10px;align-items:center}
+.icsheet .s16{width:16px;height:16px}
+.icsheet .s12{width:12px;height:12px;stroke-width:1.67}
+.icsheet .s32{width:32px;height:32px;stroke-width:1.2}
+.icsheet span{font-size:9px;${LABEL};color:var(--bone-faint);letter-spacing:.08em}
+@media (prefers-reduced-motion:reduce){.cbtn,.cbtn:hover{transition:none;transform:none}}
+`;
+
+let done = false;
+function injectStyles() {
+  if (done) return;
+  done = true;
+  const s = document.createElement('style');
+  s.id = 'mcui-css';
+  s.textContent = CARD_TEMPLATE_CSS;
+  document.head.appendChild(s);
+  // the 3% grain tile, made once
+  const c = document.createElement('canvas'); c.width = c.height = 96;
+  const x = c.getContext('2d'), im = x.createImageData(96, 96);
+  let seed = 7; const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < im.data.length; i += 4) { const v = (r() * 255) | 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  x.putImageData(im, 0, 0);
+  document.documentElement.style.setProperty('--mc-grain', `url(${c.toDataURL()})`);
+}
+
+// src/sandbox/turntable.js
+// The card turntable: drag it to turn, arrow keys to nudge, space or a double-click to turn it over, and a slow
+// sway at rest so the card's two faces read as one object. Ported from the Style Lab's `src/cards.js` (the
+// `show` section), pulled out on its own so the sandbox is layout and this is the motion.
+//
+// The angle is kept in degrees and read through `deg()`, which is what a check looks at rather than the DOM's
+// matrix.
+
+const REST_SWAY = 8;
+const REST_TILT = 3;
+
+function createTurntable({ spin, reduceMotion = false }) {
+  const state = { ry: 0, rx: 0, wantY: 0, wantX: 0, base: 0, drag: null, running: true };
+  const nearest = (a) => Math.round(a / 180) * 180;
+  let frame = 0;
+
+  const paint = () => {
+    if (spin) spin.style.transform = `rotateX(${state.rx.toFixed(2)}deg) rotateY(${state.ry.toFixed(2)}deg)`;
+  };
+
+  function loop(t) {
+    if (!state.running) return;
+    frame = requestAnimationFrame(loop);
+    if (!state.drag) {
+      state.wantY = state.base + (reduceMotion ? 0 : Math.sin(t / 1600) * REST_SWAY);
+      state.wantX = reduceMotion ? 0 : Math.sin(t / 2100) * REST_TILT;
+    }
+    state.ry += (state.wantY - state.ry) * 0.12;
+    state.rx += (state.wantX - state.rx) * 0.12;
+    paint();
+  }
+
+  // Drag: the pointer's travel sets the angle, the yaw free, the pitch held to ±25 degrees.
+  const node = spin?.closest('.turn');
+  if (node) {
+    node.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button')) return;
+      state.drag = { x: e.clientX, y: e.clientY, ry: state.wantY, rx: state.wantX };
+      node.setPointerCapture(e.pointerId);
+      node.classList.add('dragging');
+    });
+    node.addEventListener('pointermove', (e) => {
+      if (!state.drag) return;
+      state.wantY = state.drag.ry + (e.clientX - state.drag.x) * 0.45;
+      state.wantX = Math.max(-25, Math.min(25, state.drag.rx - (e.clientY - state.drag.y) * 0.2));
+    });
+    const end = () => {
+      if (!state.drag) return;
+      state.drag = null;
+      state.base = nearest(state.wantY);
+      node.classList.remove('dragging');
+    };
+    node.addEventListener('pointerup', end);
+    node.addEventListener('pointercancel', end);
+    node.addEventListener('dblclick', () => { state.base = nearest(state.base) + 180; });
+    node.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') state.base -= 15;
+      else if (e.key === 'ArrowRight') state.base += 15;
+      else if (e.key === ' ') {
+        e.preventDefault();
+        state.base = nearest(state.base) + 180;
+      }
+    });
+  }
+
+  const api = {
+    state,
+    deg: () => state.ry,
+    faceDown: () => Math.abs(nearest(state.ry)) % 360 === 180,
+    turn: () => { state.base = nearest(state.base) + 180; },
+    reset: () => { state.base = 0; },
+    start: () => { if (!state.running) { state.running = true; frame = requestAnimationFrame(loop); } },
+    stop: () => { state.running = false; cancelAnimationFrame(frame); },
+  };
+  frame = requestAnimationFrame(loop);
+  return api;
+}
+
+// src/sandbox/cardStyleControls.js
+// The card sandbox's own controls: the template's look, written straight into `CFG.cards.style` and redrawn on
+// the page, so a value tuned here is the value the hand and the deck will wear. A `?config=` file that names
+// `cards.style.*` boots the sandbox with it already set.
+//
+// Ported from the Style Lab's card tab (`buildPanel` over `cards.*`), cut down to plain DOM: no panel chrome,
+// no store — the sandbox is the one page where these are turned.
+
+const CARD_STYLE = [
+  { key: 'celArt', label: 'Anime filter on art', type: 'toggle' },
+  { key: 'levels', label: 'Tone levels', type: 'range', min: 2, max: 8, step: 1 },
+  { key: 'ink', label: 'Ink edges', type: 'range', min: 0, max: 1, step: 0.05 },
+  { key: 'border', label: 'Outline', type: 'range', min: 0, max: 6, step: 0.5 },
+  { key: 'fade', label: 'Background fade', type: 'select', options: ['smooth', 'stepped'] },
+  { key: 'statIcons', label: 'Stat icons on cards', type: 'toggle' },
+];
+
+const labelText = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// `style` is the live object (CFG.cards.style); `onChange` is called after each edit.
+function createCardStyleControls(host, style, onChange) {
+  host.innerHTML = CARD_STYLE.map((control) => {
+    const value = style?.[control.key];
+    const id = `cs-${control.key}`;
+    if (control.type === 'toggle') {
+      return `<label class="ctl" for="${id}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;height:30px">`
+        + `<span style="font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--bone-dim)">${labelText(control.label)}</span>`
+        + `<input type="checkbox" id="${id}" data-key="${control.key}"${value ? ' checked' : ''}></label>`;
+    }
+    if (control.type === 'select') {
+      return `<label class="ctl" for="${id}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;height:30px">`
+        + `<span style="font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--bone-dim)">${labelText(control.label)}</span>`
+        + `<select id="${id}" data-key="${control.key}">${control.options.map((o) => `<option value="${o}"${o === value ? ' selected' : ''}>${o}</option>`).join('')}</select></label>`;
+    }
+    return `<label class="ctl" for="${id}" style="display:block;height:44px">`
+      + `<span style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--bone-dim)">`
+      + `${labelText(control.label)}<b data-out="${control.key}" style="color:var(--bone)">${value}</b></span>`
+      + `<input type="range" id="${id}" data-key="${control.key}" min="${control.min}" max="${control.max}" step="${control.step}" value="${value}" style="width:100%"></label>`;
+  }).join('');
+
+  const read = (input) => (input.type === 'checkbox' ? input.checked
+    : input.type === 'range' ? Number(input.value) : input.value);
+
+  host.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-key]');
+    if (!input) return;
+    const key = input.dataset.key;
+    if (!style) return;
+    style[key] = read(input);
+    const out = host.querySelector(`[data-out="${key}"]`);
+    if (out) out.textContent = style[key];
+    onChange?.(key);
+  });
+
+  return {
+    sync() {
+      for (const input of host.querySelectorAll('[data-key]')) {
+        const key = input.dataset.key;
+        if (input.type === 'checkbox') input.checked = Boolean(style?.[key]);
+        else input.value = style?.[key] ?? '';
+        const out = host.querySelector(`[data-out="${key}"]`);
+        if (out) out.textContent = style?.[key];
+      }
+    },
+  };
+}
+
+// src/sandbox/cards.js
+// The card sandbox: `?mode=cards`.
+//
+// The selected card on a turntable (drag to turn, space to turn over), every size it is drawn at, the whole
+// starter pool at full and mini with each card's blank back, and the rendering controls the template reads —
+// including your own picture, run through the anime filter. No room, no scene, no post: this page is the card
+// template and nothing else.
+//
+// Ported from the Style Lab's `src/cards.js`, on this game's card shelf: the cards are the run's own pool
+// (ui/card/data.js over cards/shelf.js), so what the sandbox shows is what the hand will deal.
+//
+// `window.sandbox` is the handle a check drives (tests/feel/modes.mjs): `cards()`, `select()`, `deg()`,
+// `turn()`, `artOf()`.
+
+const escText = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const richText = (s) => escText(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+const pad = (n) => String(n).padStart(2, '0');
+
+function startCardSandbox() {
+  ensureSprite();
+  injectStyles();
+
+  const page = document.createElement('div');
+  page.className = 'mcui';
+  page.id = 'card-lab';
+  page.style.cssText = 'position:fixed;inset:0;overflow:auto;background:var(--ink-0);padding:22px 28px 64px;z-index:20';
+  page.innerHTML = `
+    <div class="sec-head"><div><div class="eyebrow">?mode=cards</div><h2>Card sandbox</h2></div>
+      <p>One card, every size it is drawn at, and its blank back. Drag the card to turn it, or press space.
+      The pool below is the run's own — what the hand will deal.</p></div>
+    <section id="show-sec"></section>
+    <section id="coll-sec"></section>
+    <section id="rset-sec"></section>`;
+  document.body.appendChild(page);
+  document.body.style.overflow = 'auto';
+  document.getElementById('veil')?.remove();
+
+  const $ = (s) => page.querySelector(s);
+  const records = cardRecords();
+  const state = { sel: records[0]?.id ?? null };
+  const current = () => records.find((card) => card.id === state.sel) ?? records[0];
+  const style = CFG.cards.style ?? (CFG.cards.style = { celArt: true, levels: 4, ink: 0.55, border: 2, fade: 'smooth', statIcons: true });
+  let turn = null;
+
+  // The template's shared options: what the sandbox tunes is what every face is drawn with.
+  const applyStyle = () => {
+    setOpts({ fade: style.fade, celArt: style.celArt, levels: style.levels, ink: style.ink, statIcons: style.statIcons });
+    page.style.setProperty('--bw', `${style.border}px`);
+  };
+
+  /* ───────── the selected card: turntable, sheet, every size ───────── */
+  function buildShow() {
+    $('#show-sec').innerHTML = `
+      <div class="sec-head"><div><div class="eyebrow">01 · The card</div><h2>Selected card</h2></div>
+        <p>Matte face, full-bleed art, one thin outline in the card's own three colours. The back is blank for now.</p></div>
+      <div class="show2">
+        <div class="turn" tabindex="0" role="img" aria-label="Card turntable. Drag or use the arrow keys to turn; space turns it over.">
+          <div class="pivot"><div class="spin"></div></div>
+          <div class="nav"><button class="lb" data-n="-1" aria-label="Previous card">${icon('arrow-r')}</button><button class="lb" data-n="1" aria-label="Next card">${icon('arrow-r')}</button></div>
+          <div class="nav2"><button class="lb" data-t="turn">Turn over</button><button class="lb" data-t="reset">Face up</button></div>
+          <div class="cap"><span class="c1"></span><span>Drag to turn · double-click to flip</span></div>
+        </div>
+        <aside class="sheet" aria-label="Card data"></aside>
+      </div>
+      <div class="sizes2" aria-label="Every size"></div>`;
+
+    const nav = $('#show-sec .nav');
+    nav.querySelector('[data-n="-1"] .mci').style.transform = 'scaleX(-1)';
+    nav.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-n]');
+      if (button) step(Number(button.dataset.n));
+    });
+    $('#show-sec .nav2').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-t]');
+      if (button) (button.dataset.t === 'turn' ? turn.turn() : turn.reset());
+    });
+    turn = createTurntable({ spin: $('#show-sec .spin') });
+  }
+
+  function renderShow() {
+    const card = current();
+    if (!card) return;
+    $('#show-sec .spin').innerHTML = cardHtml(card, 'inspect') + backHtml(card, 'inspect');
+    $('#show-sec .c1').textContent = `${pad(card.no)} / ${records.length} · ${card.name}`;
+
+    const R = roles(card.hex);
+    const row = (m, good) => `<div class="r ${good ? 'gain' : 'deduct'}">${icon(STATS[m.stat].icon)}`
+      + `<span class="l">${escText(STATS[m.stat].name)}</span>`
+      + `<span class="x"><i class="mc-tri ${good ? 'up' : 'dn'}" style="width:7px;height:6px"></i>${fmtMod(m.stat, m.value)}</span></div>`;
+    $('#show-sec .sheet').innerHTML = `
+      <div class="eyebrow">${pad(card.no)} · ${escText(typeLabel(card))}</div>
+      <div class="t">${escText(card.name)}</div>
+      <h4>Gains</h4>${card.gains.map((m) => row(m, true)).join('') || '<div class="r"><span class="l">None, the rule is the gain</span></div>'}
+      <h4>Deducts</h4>${card.deducts.map((m) => row(m, false)).join('') || '<div class="r"><span class="l">None</span></div>'}
+      <h4>${card.summary ? 'In short' : 'Rule · short'}</h4><p>${richText(card.passiveShort || card.flavor)}</p>
+      <h4>Rule · full (inspect)</h4><p>${richText(card.passiveFull)}</p>
+      <h4>Flavour</h4><p class="fl">${escText(card.flavor)}</p>
+      <div class="grow"></div>
+      <h4>Colour</h4><div class="sw">${[['card', card.hex], ['card-ui', card.ui], ['core', R.core], ['main', R.main], ['deep', R.deep]]
+        .map(([name, value]) => `<span><i style="background:${value}"></i>${name}</span>`).join('')}</div>`;
+
+    const cap = (name, text) => `<figcaption><b>${name}</b> · ${text}</figcaption>`;
+    $('#show-sec .sizes2').innerHTML = `
+      <figure>${cardHtml(card, 'mini')}${cap('Mini', '112 × 156 · small slots')}</figure>
+      <figure>${cardHtml(card, 'full')}${cap('Full', '240 × 336 · draft, deck, hand')}</figure>
+      <figure>${cardHtml(card, 'inspect')}${cap('Inspect', '360 × 504')}</figure>
+      <figure>${backHtml(card, 'full')}${cap('Back', 'blank for now')}</figure>`;
+  }
+
+  function step(delta) {
+    const index = records.findIndex((card) => card.id === state.sel);
+    select(records[(index + delta + records.length) % records.length].id);
+  }
+
+  /* ───────── the collection: every card, at every size, and every back ───────── */
+  function buildCollection() {
+    $('#coll-sec').innerHTML = `
+      <div class="sec-head"><div><div class="eyebrow">02 · Starter pool</div><h2>Collection</h2></div>
+        <p>All ${records.length} cards at full size, then all of them at inspect size and at mini size, with each
+        card's blank back under them. Click one to put it on the turntable.</p></div>
+      <div class="cgrid"></div>
+      <div class="cgrid igrid" style="grid-template-columns:repeat(auto-fill,minmax(380px,1fr))" aria-label="Inspect size"></div>
+      <div class="strip" aria-label="Mini cards"></div>
+      <div class="strip backs" aria-label="Card backs, mini"></div>`;
+    $('#coll-sec').addEventListener('click', (event) => {
+      const button = event.target.closest('.cbtn');
+      if (!button) return;
+      select(button.dataset.id);
+      $('#show-sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  function renderCollection() {
+    const button = (card, layout, extra = '') => `<button type="button" class="cbtn" data-id="${card.id}" aria-label="Select ${escText(card.name)}">`
+      + `${cardHtml(card, layout, extra)}<span class="cap"><i class="dia"></i><span class="sel">Selected</span></span></button>`;
+    $('#coll-sec .cgrid:not(.igrid)').innerHTML = records.map((card) => button(card, 'full')).join('');
+    $('#coll-sec .igrid').innerHTML = records.map((card) => button(card, 'inspect')).join('');
+    $('#coll-sec .strip:not(.backs)').innerHTML = records
+      .map((card) => `<button type="button" class="cbtn" data-id="${card.id}" aria-label="Select ${escText(card.name)}">${cardHtml(card, 'mini')}</button>`).join('');
+    $('#coll-sec .strip.backs').innerHTML = records
+      .map((card) => `<button type="button" class="cbtn" data-id="${card.id}" aria-label="Select ${escText(card.name)}, back">${backHtml(card, 'mini')}</button>`).join('');
+    markSelected();
+  }
+
+  function markSelected() {
+    for (const node of page.querySelectorAll('#coll-sec .cbtn')) {
+      node.setAttribute('aria-current', String(node.dataset.id === state.sel));
+    }
+  }
+
+  /* ───────── rendering: the controls, and your own picture ───────── */
+  function buildSettings() {
+    $('#rset-sec').innerHTML = `
+      <div class="sec-head"><div><div class="eyebrow">03 · Rendering</div><h2>Settings</h2></div>
+        <p>A picture of yours goes on the selected card everywhere it shows, through the anime filter: flat tone
+        levels and ink where the bands meet. Everything here is the template's own look, and the hand reads it too.</p></div>
+      <div class="rset">
+        <div class="art">
+          <div class="grp">
+            <label class="lb" for="f-cardart" tabindex="0" id="cardart-label">Try your art</label>
+            <input type="file" id="f-cardart" accept="image/*" hidden>
+            <button type="button" class="lb" id="cardart-clear" hidden>Remove art</button>
+          </div>
+          <p class="artfor"></p>
+        </div>
+        <div class="ctls" id="card-panel"></div>
+      </div>`;
+
+    const input = $('#f-cardart');
+    $('#cardart-label').addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        input.click();
+      }
+    });
+    input.addEventListener('change', (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const image = new Image();
+        image.onload = () => {
+          setUserArt(state.sel, image);
+          refreshAll();
+        };
+        image.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    });
+    $('#cardart-clear').addEventListener('click', () => {
+      setUserArt(state.sel, null);
+      refreshAll();
+    });
+    createCardStyleControls($('#card-panel'), style, () => refreshAll());
+  }
+
+  function syncArt() {
+    const card = current();
+    if (!card) return;
+    const on = hasUserArt(card.id);
+    $('#cardart-clear').hidden = !on;
+    $('#rset-sec .artfor').innerHTML = on
+      ? `Your art is on <b>${escText(card.name)}</b>.`
+      : `Selected: <b>${escText(card.name)}</b>, painted placeholder.`;
+  }
+
+  function select(id) {
+    state.sel = id;
+    renderShow();
+    markSelected();
+    syncArt();
+  }
+
+  function refreshAll() {
+    applyStyle();
+    renderShow();
+    renderCollection();
+    syncArt();
+  }
+
+  applyStyle();
+  buildShow();
+  buildCollection();
+  buildSettings();
+  renderCollection();
+  select(state.sel);
+
+  const api = {
+    mode: 'cards',
+    cards: () => records.map((card) => card.id),
+    names: () => Object.fromEntries(records.map((card) => [card.id, card.name])),
+    select,
+    selected: () => state.sel,
+    deg: () => turn.deg(),
+    turn: () => turn.turn(),
+    reset: () => turn.reset(),
+    faceDown: () => turn.faceDown(),
+    artOf: (id) => hasUserArt(id),
+    style: () => ({ ...style }),
+  };
+  window.sandbox = api;
+  return api;
+}
+
+// src/main.js
+// Entry: which page the address asks for, before anything is built.
+//
+// `?mode=cards` opens the card sandbox and `?mode=vfx` the effects sandbox; no `mode`, or one this version does
+// not know, boots the room, and an unknown value says so rather than opening a page that is not what was asked
+// for. The settings and the card set are read first — the sandboxes draw from them and the room is built out of
+// them — so nothing of the room exists when a sandbox is what the address asked for.
+
+// The run starts from `?config=<file>` when the address names one, and from this browser's saved tuning
+// otherwise. Awaited here, before anything is built, so every value the page reads is the config's — the
+// loader covers the page while the file is on its way.
+const boot = await bootConfig();
+
+// The card set is part of those settings, so it is read here too — before the shrine screen, the hand on the
+// HUD or the deck exists, and after the file has landed. Whatever the settings got wrong is logged (inside
+// loadShelf) and said on screen once, so a card that was skipped is not a mystery later.
+loadShelf(CFG.cards);
+const cardProblems = shelfProblems();
+if (cardProblems.length) {
+  const line = `cards: ${cardProblems.length} problem${cardProblems.length === 1 ? '' : 's'} — ${cardProblems[0].where} ${cardProblems[0].why}`;
+  showBootNote(boot?.note ? `${boot.note} · ${line}` : line, 'warn');
+}
+
+const mode = readMode(location.search);
+if (mode.error) showBootNote(`mode — ${mode.error}`, 'warn');
+
+if (mode.mode === 'cards') {
+  startCardSandbox();
+} else if (mode.mode === 'vfx') {
+  // The effects sandbox has no home yet (goal 3 of spec-bb55cb builds it): say so, and open the room.
+  showBootNote('mode — the vfx sandbox is not built yet; the room is opening', 'warn');
+  startRoom();
+} else {
+  startRoom();
 }
 
 </script>
