@@ -1,0 +1,145 @@
+# Add a VFX system and a card look to this game
+
+You are working inside a game repository. Add two data-driven systems to it: a VFX system for top-down 3D games (element spells, melee hits, ground effects, lights), and a card look (how cards render wherever the game's HUD shows them). Add test scenes for both inside the game, quality tiers so the same effects run on a phone, and exports so the look can move between projects.
+
+The Style Lab that produced this brief is a specification of look and behaviour, not code to copy. MapCtrl, a three.js top-down action deckbuilder, is the example base project: section 9 has its concrete choices, and the settings at the end are its current values. For any other game, keep the rules and swap the content (palette, card data, stats, fonts).
+
+## 0. How to work: build, look, fix, repeat
+
+- Read the codebase before writing anything. Use the project's own module layout, renderer and scene setup, update loop, asset loading, settings format, input and debug tooling. Where this brief and the project disagree on structure, follow the project. The look, the parameters and the checks below must survive.
+- Build the test scenes first (section 7), then the systems inside them, then wire the systems into gameplay.
+- You must be able to see what you make. If you can't look at the running game, write a capture script first (a headless browser for web games, the engine's screenshot command otherwise) that opens a test scene, plays a scripted sequence with a fixed random seed and a fixed time step, and saves frames at given times.
+- After every meaningful change, capture the same frames again and review them as an art director would, against the reference frames in the Style Lab's Reference tab and the checks in section 10. Write down what is wrong in plain words (for example "smoke reads as separate balls", "scorch has hard lines", "slot labels misaligned by 4 px"), fix those, and capture again.
+- Do not stop when it renders. Stop only when every check in section 10 passes, and a side-by-side of your frames with the references holds up. If something can't reach that bar, say exactly which check fails and why.
+- Keep the captures in a review folder with the date, so the progress is visible.
+
+## 1. The look: grounded and soft, readable from above
+
+The target is the polish of Diablo IV, Path of Exile 2, No Rest for the Wicked and Dota 2 at a top-down camera. Materials look real (fire, smoke, water, ice, sludge, lightning), but they read instantly at gameplay distance. The stylisation is in colour and shape language, never in hard cel bands or outlines.
+
+- The effect is the light. Ambient light stays low. Every effect owns point lights from a fixed pool that light the floor and nearby objects in its colour, with flicker for fire and lightning.
+- Everything is soft and joined. Smoke is a plume made of many low-opacity billows that grow, slow and melt into each other, never a few separate balls. Fire on the ground is one burning mass made of many small overlapping tongues on a dim glow. A stroke of fire, poison or frost is emitted along the whole stroke, so it reads as one continuous effect, never a chain of blobs.
+- Colour changes are gradual. Within a particle's life and across an effect, colour moves smoothly from hot to cool. No hard steps between colours, no visible rims, no outlines. Additive layers start dim and let overlap build the hot middle, so nothing whites out. Only small cores go above 1 in linear HDR, and only those bloom (high threshold, short radius).
+- Ground effects belong to the floor. They darken, wet, soot or frost the surface it already has, with soft, irregular, feathered edges. No crack patterns, no veins, no drawn lines, no perfect circles, no hard rims. Heat in a scorch is a soft breathing glow with a few fine embers that wink out. Rings (shockwaves, ripples) are thin, broken along their length, and fade fast.
+- Sprites never show their quad or where they cut the floor. Particles fade out as they reach the ground (soft particles: compare with scene depth, or with height above the floor on flat ground). Billboards are irregular and unique per particle: a random seed drives each one's outline, proportions, rotation and noise.
+- No large round particles. Small, varied shapes: flecks, embers, tongues of flame, stretched sparks and streaks, faceted shards, lit billows.
+- Timing: a short, fast peak (0.1 to 0.4 s), then a long, slow tail. The residue (smoke, scorch, wet floor, frost) lingers for seconds and fades quietly.
+
+What makes it look bad (fix any of these on sight)
+- Hard colour bands, rims or outlines inside smoke, fire or decals.
+- Smoke or clouds that read as separate puffs.
+- Cracks, veins or sharp patterns painted on the ground.
+- Effects that look pasted over the scene instead of lighting it and sitting in it.
+- Perfect circles and rings, big round particles, white blowouts, ribbons with square ends.
+- A stroke that reads as a row of separate effects.
+
+## 2. The elements
+
+Each element has a point version (cast at a point) and a path version (cast along a stroke, sampled at an even spacing so fast strokes stay continuous). Targets react with their own status look. Defaults below; all colours come from the palette settings (core, main, deep per element).
+
+- Fire: a quick flash of light, a soft wave of ground fire that runs out, tall and small tongues of flame, a ground fire that burns down over about 2.5 s, embers that rise on a slow drift, a few cinders on the floor, a dark smoke plume lit warm from below, and a soft scorch that cools.
+- Lightning: a strike from the sky made of jagged ribbons that re-randomise every few frames, with branches and a short flicker; ground crackle; sparks that bounce; a thin broken shock ring; a bright, very short light. The path version is a chain that arcs between the recent stroke points and jumps to nearby targets.
+- Water: droplets and a crown splash, broken ripples, a wet floor patch, mist; the path version is a torrent ribbon on the floor with foam at the edges and rounded, ragged ends, throwing spray.
+- Wind: a vortex of thin streaks, dust billows and debris; wind forces that push every other particle in the scene (smoke, embers, mist), so wind is shown by what it carries.
+- Poison: a thick, dark, glossy pool with a slow sheen, a toxic billow that rolls out and settles, slow bubbles, drifting spores, drips on targets.
+- Ice: crystals that grow fast and shatter into faceted shards, a soft rime that creeps over the floor with fine sparkle, cold mist, twinkles.
+
+Melee (if the game has it)
+- A thin aura on the character's existing outline, coloured by the shader (core, main and deep bands flowing upward).
+- The weapon trail is the slash, recorded from the weapon's base and tip in world space, sampled several times per frame, and only while the tip moves fast. Colours blend inside it with no hard lines.
+- Hits: hitstop (about 0.055 s), a small shake, a flash, energy that wraps around the struck object in the swing direction, streaks peeling off the blade, embers, and soft dust at the target's base. Attacks go in every direction, including overhead and slams, so never assume a horizontal plane.
+
+## 3. How to build the VFX runtime
+
+- Particle layers: one instanced draw call per layer, CPU-simulated with fixed-size buffers and no per-frame allocation. Layers by look: flame, smoke and cloud (alpha blended, lit by a density gradient), glow, embers and flecks, sparks and streaks (stretched along velocity), droplets, shards, debris, twinkles, rings.
+- Particle features: lifetime curves for size, colour and alpha; drag and gravity; a smooth drift field (velocity eases toward a slow, wide flow, never jitter); rise; orbit around a centre (vortex); floor collision with bounce and friction; wind forces; flicker; a random seed per particle.
+- Emitters: bursts, rates over time, follow a point or an object, shapes (point, sphere, disc, ring, and a segment from one point to another for strokes), velocity modes (radial, cone, none).
+- Meshes: ground decals (soft, noise-warped, one shader with a type switch), lightning ribbons, a ground ribbon for torrents, crystal instances, weapon trails.
+- Lights: a fixed pool (for example 12 on high), oldest slot reused, each with fade in, fade out and flicker.
+- Effects are data. Each effect is a recipe (layers, emitters, decals, lights, timings, colour roles) stored as JSON in the game's data folder, so it can be exported, tweaked and loaded without code changes. Code provides the building blocks; recipes combine them.
+- API: play an effect at a point, along a path, or attached to an entity, with optional scale, direction, target and colour overrides. Gameplay calls this from its real hooks (casts, hits, deaths, statuses), never from demo code paths.
+
+## 4. Quality tiers
+
+The same effects at three tiers, chosen automatically from the device and overridable in settings.
+
+- High: full particle counts, 12 lights, multi-octave noise, soft particles, local bloom.
+- Medium: about 60% of the particles, 6 lights, the same shaders.
+- Low (mobile): about 35% of the particles, 3 lights, single-octave noise, no bloom, a lower render scale if needed.
+- Every tier keeps the identity of each effect: a low-tier fire is still a fire with smoke and a scorch, just thinner.
+- Set a budget per tier (particles per layer, lights, draw calls, milliseconds per frame), show it in the test scene, and keep a full fight inside it.
+
+## 5. The cards
+
+The game keeps its own HUD. This system only owns how a card looks, in every place the HUD shows one. Cards render in the UI layer on top of the 3D view, outside post-processing, so they stay sharp. Use the game's own card data and stats.
+
+Tokens
+- Dark surfaces (ink 0, 1, 2), hairlines (bone at 14%), text in bone, bone-dim and bone-faint, brass for the one ornament (a ◆), gain and deduct colours, reserved colours for players and enemies. Define them once as variables and use nothing else. 4 px grid. Two typefaces as variables (a display face for names, a clean sans with tabular numbers for everything else).
+
+Cards
+- Three layouts from one record: full (240 × 336), inspect (360 × 504) and mini (112 × 156). The mini card is its own layout, not a scaled-down full card.
+- Matte. The art fills the whole card, and the dark body fades in over its lower part so the art stays large behind the name and text. No top bar, no diagonal lines, no gloss.
+- A thin, static outline made of the card's own three colour roles, visible on the front and the back. The back is blank for now: the body colour plus that outline.
+- Gains and deducts are shown by better or worse for the holder, not by sign: a stat table says which direction is good, and the card picks the colour and ▲ or ▼ from it. Colour, arrow and sign never disagree.
+- Small line icons beside stat names are optional (a setting). Never use an icon as the card's art.
+- Art: the card's illustration, run through an anime filter when drawn (slight simplify, posterize to a few levels, ink where tones meet). Until the art exists, a painted placeholder in the card's colour (dark ground, a rim of the card's light, soft depth), different per card, painted off the main thread or in idle time so it never stalls a frame.
+- Card text never overflows: long names shrink, and every card is checked at every size.
+
+Screen layout reference (optional)
+- If the game's HUD is ever reorganised, a layout worth comparing against: each corner answers one question. Top left, how am I (HP and stamina); top centre, boss or elite bar; top right, the room (foes left); bottom left, the live stat block; bottom centre, the card slots; bottom right, the deck and its draw timer. The middle stays empty for the fight, and nothing sits within 32 px of the screen edge at 1080p. This is a reference, not a task: don't change the game's HUD unless asked.
+
+## 6. Settings and exports
+
+- Add a VFX and UI section to the game's existing settings files, in the project's format and location. Don't invent a parallel config system. Represent every value in the JSON at the end with the same meaning and units.
+- At boot, load settings before any scene is created and pass them to both systems. Systems read settings; they never hard-code colours or tuning values.
+- Live changes: when a value changes at runtime, the affected materials, emitters and UI update without a reload.
+- Validate on load: fall back to defaults for missing keys, and warn instead of crashing on bad values.
+- Units: lengths in metres, times in seconds, colours as sRGB hex (convert to linear for shaders); amounts and sizes are multipliers.
+- Exports, from the test scenes in dev builds: the current settings as JSON, each effect recipe as JSON, and the card data as JSON. Imports accept the same files. Version every file and migrate old versions on load.
+
+## 7. Test scenes inside the game
+
+Add them where the project keeps its debug or test scenes, reachable the same way.
+
+- VFX sandbox: a dark floor and one training dummy. Pick an element, click to cast at a point, click and drag to cast along the stroke. Controls for every palette and tuning value, the quality tier, slow motion, clear, and a demo loop. An overlay shows frame time, particle counts per layer, active lights and draw calls.
+- Melee scene (if the game has melee): the real character, the real weapon and a few targets, playing combos and a dash through the real gameplay hooks.
+- Card scene: every card at full, mini and inspect size and its blank back, a turntable for the selected card, and an art upload that runs the anime filter, so new art can be checked before it goes into the game's HUD.
+- Every test scene has a capture mode: a fixed seed, a fixed time step and scripted sequences, so section 0's review loop is repeatable.
+
+## 8. Performance
+
+- Bounded particle counts per layer, no per-frame allocations in hot paths.
+- A full fight stays inside the tier budget.
+
+## 9. The example base project: MapCtrl
+
+- A three.js, top-down 3D action deckbuilder with melee heroes. You become your cards: three slots on the board, a deck with a draw timer, a hand rule, and stats that change as cards attach and leave.
+- Display type Chakra Petch (heavy italic for card names), body Archivo with tabular numbers.
+- Reserved colours: player 1 amber #FF9A3C, player 2 cyan #3CD6FF, enemies magenta #E83A8C.
+- Twenty starter cards, each with an augment and a deduct, a hex colour, a category (stat, effect, element) and an element where it has one. Card hexes drive both the card and the VFX palette of its element.
+
+## 10. Acceptance checks (loop until every one passes)
+
+Effects
+- Every element, point and path versions, at every tier, captured at its peak and at its tail, passes the "What makes it look bad" list in section 1.
+- Smoke reads as one plume in every capture. Ground marks have no hard edges or lines and look like part of the floor.
+- The floor and nearby objects are visibly lit by each effect, in its colour.
+- Nothing whites out at the default exposure. Bloom only catches small cores.
+- A low-tier capture is recognisably the same effect as the high-tier one.
+
+Cards
+- Every card renders at full, mini and inspect sizes without overflow, front and back.
+- Gains and deducts read correctly with colour turned off.
+- Numbers use tabular figures, and all card text is at least 10 px at 1080p.
+
+Systems
+- The game starts with the look applied from its settings file, and nothing is hard-coded.
+- Changing a value in the settings file changes the game on the next launch; changing it in a test scene changes it live.
+- Exports re-import to the same result.
+- Frame rate holds during a full fight on the low tier on a mid-range phone.
+
+Current values from the Style Lab, to use as defaults:
+
+```json
+{{SETTINGS_JSON}}
+```

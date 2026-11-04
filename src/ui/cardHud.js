@@ -1,44 +1,60 @@
 // The fight's own hand, in the overlay's look (ui/overlayStyle.js), along the bottom of the screen as one band:
 //
-//   [stat column] ── rule ── [the drawn cards, then an outline per empty slot] ── rule ── [the deck]
+//   [stat column] ── rule ── [the drawn cards, spaced] ── rule ── [the deck]
 //
-// The stat column (ui/statColumn.js) is the body's own card: each stat with what the hand has done to it, and a
-// click on it holds that card up. A drawn card is the card template's mini face (ui/card/hud.js):
-// its art, its name and its first gain and deduct, in the look tuned in `?mode=cards`. Clicking one opens
-// ui/cardView.js, where it can be put back under the deck at any time. The deck is the template's back, its count
-// and wait to its left. The wait only gates:
-// once it has passed the deck lights up and the player draws (a click on it, or R — game/battle.js drawCard).
+// The band is three columns, the two sides equal and the hand in the middle, so the hand is centred on the screen
+// whatever it holds, with a rule drawn to its middle on either side. The drawn cards stand apart from one another
+// and lean a few degrees each way, in a fixed order derived from the card itself, so a hand reads as a hand of
+// cards and never reshuffles under the eye. The stat column
+// (ui/statColumn.js) is the body's own card: each stat with what the hand has done to it, and a click on it holds
+// that card up. A drawn card is the card template's mini face (ui/card/hud.js): its art, its name and its first
+// gain and deduct, in the look tuned in `?mode=cards`. Clicking one opens ui/cardView.js, where it can be put back
+// under the deck at any time. The deck is the template's back, its count and wait to its left. The wait only
+// gates: once it has passed the deck lights up and the player draws (a click on it, or R — game/battle.js drawCard).
 //
 // It is DOM, rewritten only when something it shows changes; the wait and the count are touched every frame.
 // Nothing here knows what a card does; it reads game/battle.js and nothing else.
 
 import { SUITS } from '../cards/shelf.js';
-import { appliedSummary } from '../cards/labels.js';
 import { hudFaceHtml, hudBackHtml } from './card/hud.js';
 import { createStatColumn } from './statColumn.js';
 import { createCardView } from './cardView.js';
 
-// The template's mini face (112 x 156) scaled to the hand slot the band was laid out for (126 x 176).
-const HAND_K = 126 / 112;
+// The template's mini face (112 x 156) scaled to the hand slot the band was laid out for (176 x 245); the deck is
+// the same card at the smaller 150 x 209 it has always been.
+const HAND_K = 176 / 112;
+const DECK_K = 150 / 112;
+
+// A card's lean in the hand, from where it stands in the fan: one card stands upright and centred, two tip apart
+// one each way, three or more fan evenly about the middle. The outer cards sit a touch lower, so the fan reads as
+// one shape. Its z runs from the edge of the fan in, so no card hides the middle one's face.
+function leanOf(index, count) {
+  if (count < 2) return { rot: 0, dy: 0, z: 4 };
+  const half = (count - 1) / 2;
+  const spread = count === 2 ? 4 : Math.min(7, 3.2 + count * 0.9);
+  const off = (index - half) / half;
+  return { rot: off * spread, dy: Math.round(Math.abs(off) * 7), z: 4 - Math.round(Math.abs(off) * 2) };
+}
 
 export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
   const root = document.createElement('div');
   root.id = 'cards';
   root.className = 'hidden';
 
-  // The band along the bottom: stats, a rule, the hand, a rule, the deck.
+  // The band along the bottom: stats, a rule, the hand, a rule, the deck — the sides equal, the hand in the middle.
   const band = document.createElement('div');
   band.className = 'band';
   const statCol = createStatColumn({ onOpen: () => openBase() });
-  const ruleLeft = document.createElement('span');
-  ruleLeft.className = 'rule left';
   const hand = document.createElement('div');
   hand.className = 'hand';
+  // The hand sits between two rules drawn to the hand's middle, the same line the top corners use.
+  const mid = document.createElement('div');
+  mid.className = 'mid';
+  const ruleLeft = document.createElement('span');
+  ruleLeft.className = 'rule left';
   const ruleRight = document.createElement('span');
   ruleRight.className = 'rule right';
-  const hint = document.createElement('div');
-  hint.className = 'hint';
-  hint.textContent = 'open a card to put it back under the deck';
+  mid.append(ruleLeft, hand, ruleRight);
 
   const pile = document.createElement('div');
   pile.className = 'pile';
@@ -48,7 +64,7 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     '<span class="count"></span>' +
     '<span class="under"></span>' +
     '</div>' +
-    `<div class="tcg back">${hudBackHtml('mini', HAND_K)}<span class="fill"></span><span class="call">DRAW · R</span></div>`;
+    `<div class="tcg back">${hudBackHtml('mini', DECK_K)}<span class="fill"></span><span class="call">DRAW · R</span></div>`;
   const pileFill = pile.querySelector('.fill');
   const pileCount = pile.querySelector('.count');
   const pileUnder = pile.querySelector('.under');
@@ -59,12 +75,8 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     else battle?.drawCard?.();
   });
 
-  // One line of what just happened: a card drawn, a card put back, a blow taken.
-  const ticker = document.createElement('div');
-  ticker.className = 'ticker';
-
-  band.append(statCol.el,ruleLeft, hand, ruleRight, pile);
-  root.append(band, hint, ticker);
+  band.append(statCol.el, mid, pile);
+  root.append(band);
   document.body.append(root);
 
   // The shrine's offer, drawn whether or not there is a deck yet: it is the one thing on screen before the
@@ -75,7 +87,6 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
   document.body.append(promptEl);
 
   let handKey = '';
-  let lastEvent = null;
 
   // Reading a card holds the game (main.js), so the viewer is the HUD's to open and close.
   const view = createCardView({
@@ -84,10 +95,7 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
       // Any card that is not the body's own floor can go back under the deck at any time, not only when the hand
       // is full: a card you do not want is a card you should not have to carry until the next one arrives.
       if (!deck || index <= 0 || index >= deck.hand.length) return false;
-      const card = deck.hand[index];
       onDiscard ? onDiscard(index) : battle.discard(index);
-      // The hand behind the viewer is redrawn on the next frame; this only says it went.
-      if (card) lastEvent = null;
       return true;
     },
   });
@@ -100,10 +108,6 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
       index,
       canDiscard: Boolean(deck && !card.base && index > 0),
       line: live,
-      after: appliedSummary(battle?.stats),
-      foot: card.base
-        ? `the body's floor · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim()
-        : `drawn · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim(),
     });
   }
 
@@ -113,25 +117,21 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     if (card) openCard(card, 0);
   }
 
-  function cardNode(card, index) {
+  function cardNode(card, index, at, count) {
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'hcard';
     node.dataset.suit = card.suit ?? 'ash';
     node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
+    const lean = leanOf(at, count);
+    node.style.setProperty('--rot', `${lean.rot.toFixed(2)}deg`);
+    node.style.setProperty('--dy', `${lean.dy}px`);
+    node.style.setProperty('--z', String(lean.z));
     node.innerHTML = hudFaceHtml(card, 'mini', HAND_K);
-    node.title = `${card.name} — open the card`;
     node.addEventListener('click', (event) => {
       event.stopPropagation();
       openCard(card, index);
     });
-    return node;
-  }
-
-  function emptyNode() {
-    const node = document.createElement('div');
-    node.className = 'tcg empty';
-    node.title = 'an empty slot — the deck fills it';
     return node;
   }
 
@@ -144,9 +144,10 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     if (key === handKey) return;
     handKey = key;
     hand.textContent = '';
-    // The base card is the stat column; the hand is the drawn cards and the slots still open.
-    for (const [index, card] of deck.hand.entries()) if (index > 0 && !card.base) hand.append(cardNode(card, index));
-    for (let i = deck.hand.length; i < deck.capacity; i += 1) hand.append(emptyNode());
+    // The base card is the stat column; the hand is the drawn cards only. A slot still open is nothing on screen:
+    // the hand is as wide as what it holds, and grows a card when one is drawn.
+    const drawn = deck.hand.filter((card, i) => i > 0 && !card.base);
+    for (const [at, card] of drawn.entries()) hand.append(cardNode(card, deck.hand.indexOf(card), at, drawn.length));
   }
 
   // Every frame: the clock, the deck's count, and whether the hand is asking to be cut down.
@@ -166,10 +167,6 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     statCol.update(battle?.line ?? null);
 
     const needs = deck.needsDiscard();
-    hand.classList.toggle('cutting', needs);
-    // Any card but the body's own can go back, so the hint is up whenever there is one to put back — not only
-    // when the hand is full.
-    hint.classList.toggle('on', deck.hand.length > 1);
     const held = deck.hand.filter((card) => !card.base).length;
     pileCount.innerHTML = `${deck.pile.length}<small> / ${deck.pile.length + held}</small>`;
     const wait = Number(deck.wait) || 0;
@@ -187,15 +184,6 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
             ? `ready in ${deck.countdown.toFixed(1)}s`
             : 'waits for the fight';
     pile.classList.toggle('waiting', deck.needsDiscard());
-
-    const event = battle.events[battle.events.length - 1];
-    if (event !== lastEvent) {
-      lastEvent = event;
-      ticker.textContent = event?.text ?? '';
-      ticker.className = `ticker show ${event?.kind ?? ''}`;
-    } else if (event && performance.now() - event.at > 2400) {
-      ticker.classList.remove('show');
-    }
   }
 
   return {
@@ -217,7 +205,6 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     // A rebuilt deck (or none) is a different hand.
     reset() {
       handKey = '';
-      lastEvent = battle?.events[battle.events.length - 1] ?? null;
     },
   };
 }

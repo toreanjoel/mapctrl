@@ -1,0 +1,22 @@
+Phase 11 — commits, in order, 2026-11-04. Subject lines as git printed them.
+
+  7ccc42d  2026-11-04 03:03  spec: Modes and card sandbox
+           goal 1 of spec-bb55cb. 13 files, +23,181 / −21,066 (index.html rebuilt included):
+           src/core/mode.js, src/main.js split so the room moved to src/room.js, src/sandbox/,
+           src/ui/card/ (card, data, colour, icons, art, styles), tests/feel/modes.mjs.
+
+  67fff32  2026-11-04 03:29  spec: Card template in the HUD
+           goal 2 of spec-bb55cb. 12 files, +3,454 / −2,911: src/ui/card/hud.js, cardHud.js,
+           cardView.js, cardStyle.js, src/ui/cardFace.js deleted, src/cards/labels.js.
+
+  —        2026-11-04        the UI pass (UNCOMMITTED at close)
+           What the user drove turn by turn after goal 2, all of it still in the working tree:
+           working tree at close, 10 files changed +1,154 / −852 across index.html (rebuilt),
+           index.template.html, src/ui/card/hud.js, src/ui/card/fullArt.js (new),
+           src/ui/card/icons.js (new), cardHud.js, cardStyle.js, cardView.js, overlayStyle.js,
+           shrineMenu.js, topOverlay.js; plus src/room.js (new, from goal 1) untracked.
+
+  —        2026-11-04        the report (this folder) — named in the commit after it
+
+Spec source, not committed (it lives in .nullrouter/): spec-bb55cb.md, 5 goals.
+Goals 1 and 2 landed; 3, 4 and 5 were not started.

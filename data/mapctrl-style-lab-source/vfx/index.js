@@ -1,0 +1,13 @@
+export { VFX } from './VFX.js';
+export { ParticleLayer } from './ParticleLayer.js';
+export { Emitter, compileParticle } from './Emitter.js';
+export { slashArc, energyShell, auraGeometry, groundRing, Ribbon, arcGeometry } from './meshes.js';
+export { PALETTES, DUST, lin, col, resolve } from './palette.js';
+export { curve, gradient, ease, rand, pick } from './curves.js';
+export { ringFx, hitSpark, setDust, dust, EMBER, emberParticle } from './effects/common.js';
+export { slash, slashCombo } from './effects/slash.js';
+export { dash } from './effects/dash.js';
+export { Aura } from './effects/aura.js';
+export { powerUp } from './effects/powerup.js';
+export { rimAuraMaterials, attachRim, bladeGlow, WeaponTrail, groundPool, setBands } from './energy.js';
+export { BladeFX } from './effects/blade.js';

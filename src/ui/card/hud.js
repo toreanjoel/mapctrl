@@ -27,9 +27,8 @@ function currentStyle() {
 }
 
 // A card's number is its place on the run's shelf; a card off the shelf (the body's own) prints 00.
-function hudRecord(card, line = null) {
-  const no = poolCards().findIndex((entry) => entry.id === card.id) + 1;
-  return cardRecord(card, no, line);
+function hudRecord(card, line = null, no = null) {
+  return cardRecord(card, no ?? poolCards().findIndex((entry) => entry.id === card.id) + 1, line);
 }
 
 function wrap(inner, style, k) {
@@ -38,15 +37,27 @@ function wrap(inner, style, k) {
 }
 
 /** One hand or held-up card as the template's face. `layout`: 'mini' | 'full' | 'inspect'. `line` is the body's
- * live stat line, which the inspect face uses to say where each mod leaves it. */
-export function hudFaceHtml(card, layout = 'mini', k = 1, line = null) {
+ * live stat line, which the inspect face uses to say where each mod leaves it. `no` overrides the card's number
+ * in the shelf, which a card off the shelf (a base, in the shrine screen) has not got. */
+export function hudFaceHtml(card, layout = 'mini', k = 1, line = null, no = null) {
   readyTemplate();
   const style = currentStyle();
-  return wrap(cardHtml(hudRecord(card, line), layout), style, k);
+  return wrap(cardHtml(hudRecord(card, line, no), layout), style, k);
 }
 
 /** The deck: the template's neutral back. */
 export function hudBackHtml(layout = 'mini', k = 1) {
   readyTemplate();
   return wrap(backHtml(null, layout), currentStyle(), k);
+}
+
+/** The record a card draws as (ui/card/fullArt.js), in the look the room is wearing. */
+export function hudRecordOf(card, line = null) {
+  readyTemplate();
+  return hudRecord(card, line);
+}
+
+/** The look the room is wearing: CFG.cards.style over the template's defaults. */
+export function hudStyle() {
+  return currentStyle();
 }

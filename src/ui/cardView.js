@@ -9,9 +9,15 @@
 
 import { SUITS } from '../cards/shelf.js';
 import { hudFaceHtml } from './card/hud.js';
+import { createFullArt } from './card/fullArt.js';
 
-// The inspect face is 360 x 504; it takes the window's height less the buttons under it, within reason.
-const inspectScale = () => Math.max(0.56, Math.min(1.12, (window.innerHeight - 230) / 504));
+// The inspect face is 360 x 504; held up it takes the window's height less the buttons under it, within reason —
+// and never more than a third of the window's width, so the card is read as a card and not as a panel.
+const inspectScale = () => {
+  const byHeight = (window.innerHeight - 190) / 504;
+  const byWidth = (window.innerWidth * 0.33) / 360;
+  return Math.max(0.62, Math.min(1.5, byHeight, byWidth));
+};
 
 export function createCardView({ onDiscard = null, onClose = null } = {}) {
   const root = document.createElement('div');
@@ -29,8 +35,6 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   const card = document.createElement('div');
   tilt.append(card);
 
-  const foot = document.createElement('div');
-  foot.className = 'foot';
   const acts = document.createElement('div');
   acts.className = 'acts';
   const put = document.createElement('button');
@@ -41,32 +45,37 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   shut.type = 'button';
   shut.className = 'shut';
   shut.textContent = 'Back to the fight';
-  const note = document.createElement('div');
-  note.className = 'note';
   acts.append(put, shut);
-  board.append(tilt, foot, acts, note);
+  board.append(tilt, acts);
 
-  root.append(scrim, board);
+  // Full art is its own button in the top right of the screen, out of the row under the card, where it reads as
+  // the picture rather than as one more thing to do to the card.
+  const art = document.createElement('button');
+  art.type = 'button';
+  art.className = 'art';
+  art.textContent = 'Full art';
+
+  // Full art: the same card's picture to the edges, its text along the bottom (ui/card/fullArt.js).
+  const fullArt = createFullArt();
+
+  root.append(scrim, board, art);
   document.body.append(root);
 
   let visible = false;
   let current = null;
   let index = -1;
 
-  // The template's inspect face, big: every mod, the full rule and the flavour.
+  // The template's inspect face, big: every mod and the full rule, on the card and nowhere else.
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
     card.className = 'hcard big';
     card.dataset.suit = next.card.suit ?? 'ash';
     card.style.setProperty('--tint', next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8');
-    card.innerHTML = hudFaceHtml(next.card, 'inspect', inspectScale(), next.line ?? null) + '<span class="sheen"></span>';
-    foot.textContent = [next.foot, next.after ? `the body now — ${next.after}` : ''].filter(Boolean).join(' · ');
+    card.innerHTML = hudFaceHtml(next.card, 'inspect', inspectScale(), next.line ?? null);
     // The put-back is the deck's question, and only for a card that is not the body's own floor.
     put.hidden = !next.canDiscard;
-    note.textContent = next.canDiscard
-      ? 'it goes to the bottom of the deck and the wait starts again · esc to close'
-      : 'the fight is held while you read · esc to close';
+    fullArt.hide();
   }
 
   function open(next) {
@@ -78,6 +87,7 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   }
 
   function close() {
+    if (fullArt.visible) return fullArt.hide();
     if (!visible) return false;
     visible = false;
     root.classList.add('hidden');
@@ -85,28 +95,28 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
     return true;
   }
 
-  // The lean: where the cursor is over the board, in halves of its width and height, turned into a few degrees
-  // of turn about both axes and a pan of the card's own sheen. At the middle the card stands square.
+  // The lean: where the cursor is over the board, turned into a couple of degrees about each axis. Only the
+  // card moves, and only a little — it is being read, not panned.
   function lean(event) {
-    if (!visible) return;
+    if (!visible || fullArt.visible) return;
     const box = tilt.getBoundingClientRect();
     const dx = Math.max(-1, Math.min(1, (event.clientX - (box.left + box.width / 2)) / (box.width * 0.75)));
     const dy = Math.max(-1, Math.min(1, (event.clientY - (box.top + box.height / 2)) / (box.height * 0.75)));
-    tilt.style.transform = `perspective(1100px) rotateX(${(-dy * 9).toFixed(2)}deg) rotateY(${(dx * 12).toFixed(2)}deg) translate3d(${(dx * 6).toFixed(1)}px, ${(dy * 4).toFixed(1)}px, 0)`;
-    card.style.setProperty('--sheenX', `${(50 + dx * 42).toFixed(1)}%`);
-    card.style.setProperty('--sheenY', `${(50 + dy * 42).toFixed(1)}%`);
+    tilt.style.transform = `perspective(1400px) rotateX(${(-dy * 3.5).toFixed(2)}deg) rotateY(${(dx * 5).toFixed(2)}deg)`;
   }
 
   function square() {
-    tilt.style.transform = 'perspective(1100px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)';
-    card.style.setProperty('--sheenX', '50%');
-    card.style.setProperty('--sheenY', '50%');
+    tilt.style.transform = 'perspective(1400px) rotateX(0deg) rotateY(0deg)';
   }
 
   root.addEventListener('pointermove', lean);
   root.addEventListener('pointerleave', square);
   scrim.addEventListener('click', () => close());
   shut.addEventListener('click', () => close());
+  art.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (current) fullArt.show(current);
+  });
   put.addEventListener('click', () => {
     if (!current || index < 0) return;
     const done = onDiscard?.(index, current);
@@ -117,8 +127,9 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
     open,
     close,
     lean,
+    fullArt,
     get visible() {
-      return visible;
+      return visible || fullArt.visible;
     },
     get card() {
       return current;

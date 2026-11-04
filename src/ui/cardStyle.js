@@ -114,28 +114,8 @@ export const CARD_CSS = `
 .tcg.base.big .tcg-text li { font-size: 0.56em; }
 
 /* ---- in the hand ------------------------------------------------------------------------------ */
-#cards .hand .tcg { cursor: pointer; transition: transform 0.16s ease-out, border-color 0.16s, box-shadow 0.16s; }
-#cards .hand .tcg:hover, #cards .hand .tcg:focus-visible {
-  transform: translateY(-1.2em) scale(1.06);
-  border-color: rgba(232, 228, 220, 0.85);
-  box-shadow: 0 1.2em 2.4em rgba(0, 0, 0, 0.55), 0 0 1.4em color-mix(in srgb, var(--tint, #8a6fa8) 35%, transparent);
-  outline: none;
-  z-index: 2;
-}
-#cards .hand .tcg.empty {
-  cursor: default;
-  background: rgba(12, 12, 14, 0.22);
-  border: 0.1em dashed rgba(232, 228, 220, 0.2);
-  box-shadow: none;
-  display: grid;
-  place-items: center;
-}
-#cards .hand .tcg.empty::after { content: ''; width: 1em; height: 1em; transform: rotate(45deg); border: 0.08em solid rgba(232, 228, 220, 0.2); }
-#cards .hand .tcg.empty:hover { transform: none; }
-#cards .hand.cutting .tcg:not(.empty) { border-color: rgba(255, 217, 168, 0.65); }
-#cards .rule { margin-bottom: 5.4em; font-size: 10px; }
-#cards .hint { bottom: 222px; }
-#cards .ticker { bottom: 240px; }
+/* The hand's cards are laid out by ui/cardHud.js; the rules beside them are ui/overlayStyle.js. A slot still
+   open is drawn as nothing at all: the hand is as wide as the cards in it. */
 
 /* ---- the deck: the same card, face down, with its count and its wait to its left ---------------- */
 #cards .pile { pointer-events: auto; display: flex; align-items: flex-end; gap: 14px; cursor: default; }
@@ -206,47 +186,35 @@ export const CARD_CSS = `
 /* ---- the template's face in the hand, the deck and held up (ui/card/hud.js) -------------------- */
 .hcard { all: unset; position: relative; display: block; box-sizing: border-box; flex: none; border-radius: 6px; }
 .hcard .hud-face, #cards .pile .back .hud-face { display: block; line-height: 0; }
-#cards .hand .hcard { cursor: pointer; transition: transform 0.16s ease-out, box-shadow 0.16s; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
-#cards .hand .hcard:hover, #cards .hand .hcard:focus-visible {
-  transform: translateY(-12px) scale(1.06);
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55), 0 0 14px color-mix(in srgb, var(--tint, #8a6fa8) 35%, transparent);
-  outline: none;
-  z-index: 2;
+/* A hand of cards: a clear space between them, each leaning by its own few degrees (cardHud.js sets --rot), with the
+   bottom corners as the pivot. Nothing glows and no card gains a line: a card is its own shape. */
+#cards .hand .hcard {
+  cursor: pointer;
+  z-index: var(--z, 0);
+  transform: translateY(var(--dy, 0px)) rotate(var(--rot, 0deg));
+  transform-origin: 50% 100%;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+  transition: transform 0.16s ease-out, box-shadow 0.16s;
 }
-#cards .hand.cutting .hcard { box-shadow: 0 0 0 1px rgba(255, 217, 168, 0.65), 0 6px 16px rgba(0, 0, 0, 0.45); }
-#cards .pile .tcg.back { padding: 0; border: 0; background: none; }
+/* No outline in any state: a hovered card lifts, and nothing more. */
+#cards .hand .hcard:hover, #cards .hand .hcard:focus-visible {
+  transform: translateY(-20px) rotate(0deg) scale(1.05);
+  z-index: 9;
+  box-shadow: 0 16px 28px rgba(0, 0, 0, 0.6);
+  outline: none;
+}
+#cards .pile .tcg.back { padding: 0; border: 0; background: none; width: var(--hand-w); height: var(--hand-h); }
 #cards .pile .back .hud-face { position: absolute; inset: 0; }
 #cards .pile .back .fill { z-index: 1; border-radius: 0 0 4px 4px; }
 #cards .pile .back .call { z-index: 2; }
 #cardview .hcard.big { border-radius: 8px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7); overflow: hidden; }
-#cardview .hcard.big .sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(38% 30% at var(--sheenX, 50%) var(--sheenY, 50%), rgba(255, 255, 255, 0.12), transparent 70%);
-  pointer-events: none;
-}
 
 /* ---- held up (ui/cardView.js) ------------------------------------------------------------------ */
 #cardview .tcg.big { font-size: clamp(16px, calc((100vh - 230px) / 17.6), 32px); border-radius: 0.5em; box-shadow: 0 1.2em 3em rgba(0, 0, 0, 0.7); overflow: hidden; }
-#cardview .tcg.big .sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(38% 30% at var(--sheenX, 50%) var(--sheenY, 50%), rgba(255, 255, 255, 0.12), transparent 70%);
-  pointer-events: none;
-}
-#cardview .foot {
-  max-width: 560px;
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  text-align: center;
-  color: var(--ov-faint, #5f5d58);
-  line-height: 1.7;
-}
 #cardview .acts { display: flex; gap: 14px; }
-#cardview .acts button {
+/* A button cut at two corners. The cut is the clip-path; the line along it is drawn by the ::after in two pieces,
+   because a clipped border stops short of the corner it is cut at. */
+#cardview .acts button, #cardview .art {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -264,12 +232,88 @@ export const CARD_CSS = `
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-#cardview .acts button::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
-#cardview .acts button:hover { background: rgba(232, 228, 220, 0.14); border-color: rgba(232, 228, 220, 0.85); }
+#cardview .acts button::after, #cardview .art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px)),
+    linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px));
+  background-size: 11px 11px, 11px 11px;
+  background-position: -0.5px -0.5px, calc(100% + 0.5px) calc(100% + 0.5px);
+  background-repeat: no-repeat;
+}
+#cardview .acts button::before, #cardview .art::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
+#cardview .acts button:hover, #cardview .art:hover { background: rgba(232, 228, 220, 0.14); border-color: rgba(232, 228, 220, 0.85); }
+/* Full art stands in the top right of the screen, clear of the card. */
+#cardview .art { position: fixed; top: 22px; right: 26px; }
 #cardview .acts button.shut { color: #101012; background: var(--ov-ink, #e8e4dc); border-color: var(--ov-ink, #e8e4dc); }
 #cardview .acts button.shut:hover { background: #fff; }
 #cardview .acts button.put { color: var(--ov-down, #d0716a); border-color: rgba(208, 113, 106, 0.55); }
 #cardview .acts button.put:hover { background: rgba(208, 113, 106, 0.16); border-color: var(--ov-down, #d0716a); }
 #cardview .acts button[hidden] { display: none; }
-#cardview .note { color: var(--ov-faint, #5f5d58); font-size: 10px; letter-spacing: 0.12em; }
+
+/* ---- full art (ui/card/fullArt.js): the card's picture to the edges, its text along the bottom ------------ */
+#fullart { position: fixed; inset: 0; z-index: 24; background: #08090c; }
+#fullart.hidden { display: none; }
+#fullart .art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: 50% 42%;
+  background-color: #121417;
+}
+#fullart .veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(9, 10, 13, 0) 42%, rgba(9, 10, 13, 0.72) 68%, #090a0d 100%);
+  pointer-events: none;
+}
+#fullart .word {
+  position: absolute;
+  left: 8vw;
+  right: 8vw;
+  bottom: 6vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+  color: var(--ov-ink, #e8e4dc);
+}
+#fullart .name {
+  font-family: var(--font-display, inherit);
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(28px, 5.2vw, 64px);
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+}
+#fullart .type { font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--ov-dim, #9a978f); }
+#fullart .rows { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+#fullart .row { display: flex; align-items: center; gap: 8px; font-size: 13px; letter-spacing: 0.14em; color: var(--ov-ink, #e8e4dc); }
+#fullart .row .mc-ic { width: 16px; height: 16px; color: var(--ov-dim, #9a978f); }
+#fullart .row.gain .val { color: var(--ov-up, #a9c98f); }
+#fullart .row.deduct .val { color: var(--ov-down, #d0716a); }
+#fullart .rule { line-height: 1.55; font-size: 14px; color: var(--ov-ink, #e8e4dc); max-width: 72ch; }
+#fullart .rule b { font-weight: 600; }
+#fullart .flavor { font-style: italic; font-size: 13px; color: var(--ov-dim, #9a978f); }
+#fullart .shut {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  height: 38px;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ov-ink, #e8e4dc);
+  background: rgba(10, 10, 12, 0.6);
+  border: 1px solid rgba(232, 228, 220, 0.4);
+  cursor: pointer;
+}
+#fullart .shut:hover { background: rgba(232, 228, 220, 0.16); }
+/* the word block is a .mcui so it wears the card's own fonts and tokens */
+#fullart .word { box-sizing: border-box; }
 `;

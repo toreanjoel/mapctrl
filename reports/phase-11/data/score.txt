@@ -1,0 +1,23 @@
+Phase 11 — score, read off score-bb55cb67.svg in this folder.
+Card reads: NULLROUTER SCORE · MAPCTRL · BUILD · 2026-11-04 · N° BB55CB67 · COST REPORT · 510 TURNS
+
+TOTAL SPEND                                     $3.63
+Tokens                                          27.8M
+Turns                                            510
+Read per written                                 134:1
+$ per M output                                   $17.56
+$ per 100 lines                                  $0.01
+
+Where the money went
+  cache reads          $1.29    36%
+  new context          $1.13    31%
+  output               $1.06    29%
+  uncached input       $0.15     4%
+
+Which models
+  claude-opus-5-5                     $3.07    85%
+  ollama/deepseek-v4.1-flash          $0.56    15%
+
+Derived
+  $ per turn                                      0.0071   (2.8x the phase-1 baseline of 0.0025)
+  $ per delivered item                            0.726    (5 delivered, 3 carried)

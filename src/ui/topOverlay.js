@@ -1,8 +1,9 @@
 // The two top corners of the fight's overlay (ui/overlayStyle.js).
 //
 // Top left: the body in a diamond, health as a long pale bar with armour and the breath as hairlines under it,
-// and the numbers under those. Top right: how many foes are still standing out of how many the room holds, on a
-// rule that fades in from the left, with the body's base card under it.
+// and the numbers on one line under those, each field in its own fixed column so the row never reflows.
+// Top right: how many foes are still standing out of how many the room holds, and the body's base card beside it
+// on the same line, on a rule that fades in from the right. Both corners are single lines: nothing here wraps.
 //
 // Drawn only while a deck is armed, and written only when a number it shows changes.
 
@@ -19,13 +20,15 @@ export function createTopOverlay() {
     '<em class="bar hp"><b></b></em>' +
     '<em class="bar arm"><b></b></em>' +
     '<em class="bar stam"><b></b></em>' +
-    '<span class="num"></span>' +
+    '<span class="num"><b></b><i></i><em></em></span>' +
     '</div>' +
     '</div>' +
     '<div class="foes">' +
-    '<div class="row"><span class="ov-dia"><i></i></span><span class="label"></span></div>' +
     '<span class="rule"></span>' +
-    '<span class="sub"></span>' +
+    '<div class="row">' +
+    '<span class="ov-dia"><i></i></span>' +
+    '<span class="label"></span>' +
+    '</div>' +
     '</div>';
   document.body.append(root);
 
@@ -34,9 +37,10 @@ export function createTopOverlay() {
   const hp = fill('hp');
   const arm = fill('arm');
   const stam = fill('stam');
-  const num = root.querySelector('.vitals .num');
+  const numHealth = root.querySelector('.vitals .num b');
+  const numMax = root.querySelector('.vitals .num i');
+  const numArm = root.querySelector('.vitals .num em');
   const foeLabel = root.querySelector('.foes .label');
-  const foeSub = root.querySelector('.foes .sub');
   let last = '';
 
   const share = (value, max) => (max > 0 ? `${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(1)}%` : '0%');
@@ -53,7 +57,7 @@ export function createTopOverlay() {
     const maxHealth = Math.round(Number(v.maxHealth) || 0);
     const armor = Math.round(Number(v.armor) || 0);
     const maxArmor = Math.round(Number(v.maxArmor) || 0);
-    const key = `${health}/${maxHealth}/${armor}/${maxArmor}/${Math.round(s.value)}/${s.max}/${s.broken}/${standing}/${foes.length}/${battle.base?.name}`;
+    const key = `${health}/${maxHealth}/${armor}/${maxArmor}/${Math.round(s.value)}/${s.max}/${s.broken}/${standing}/${foes.length}`;
     if (key === last) return;
     last = key;
     hp.style.width = share(health, maxHealth);
@@ -62,9 +66,12 @@ export function createTopOverlay() {
     stam.style.width = share(s.value, s.max);
     track('stam').classList.toggle('bare', !(s.max > 0));
     track('stam').classList.toggle('broken', s.broken === true);
-    num.innerHTML = `<b>${health}</b> / ${maxHealth}` + (maxArmor > 0 ? `<em>ARM ${armor}</em>` : '');
+    numHealth.textContent = String(health);
+    numMax.textContent = `/ ${maxHealth}`;
+    // The armour field keeps its place whether or not the body has any, so the row's columns never shift.
+    numArm.textContent = maxArmor > 0 ? `ARM ${armor}` : 'ARM —';
+    numArm.classList.toggle('bare', maxArmor <= 0);
     foeLabel.textContent = `FOES ${standing} / ${foes.length}`;
-    foeSub.textContent = battle.base?.name ?? '';
   }
 
   return { update, root };

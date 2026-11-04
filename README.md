@@ -8,9 +8,9 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 10 — Twenty goals in one night](./reports/phase-10/) · [video](./reports/phase-10/phase-10.mov) |
+| Latest phase | [Phase 11 — The card template in the HUD](./reports/phase-11/) · [video](./reports/phase-11/phase-11.mov) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 10 (spec-8efe45's twenty goals in one night: clip slots, boot from a named config, the guard's pose, the gradual turn, the Creep's swing on its own frame, the deflect, breath, the body's reactions, the cards as data, the enemy line, grass and wind on a dying body, shrine and dummy placement, the VFX pass and the cut, and the overlay) closed for report on 2026-11-02 — scored $13.11 over 2,129 turns, 13 goals delivered at $1.01 each, ledger `s10` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 has one Creep. |
+| Status | Phase 11 (spec-bb55cb's first two goals: the page split into `?mode=cards`, `?mode=vfx` and the room by a mode router; the Style Lab card template ported, then worn by the HUD's hand, deck back and opened card — plus the UI pass the user drove by hand on the corners, the hand's fan, the shrine and the full-art view) closed for report on 2026-11-04 — scored $3.63 over 510 turns, 5 items delivered at $0.73 each, ledger `s11` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 has one Creep. |
 
 ## Milestones
 
@@ -47,6 +47,11 @@ Open the printed URL rather than the file directly — browsers block model load
 `file://`, and the arena is built from `assets/mapctrl_kit.glb` at run time. The lab's Room
 control switches back to the placeholder room; Camera → Yaw turns the view. Drop a GLB into `assets/<character>/` and the scene picks it up on reload;
 otherwise each character uses its placeholder body.
+
+The page has three modes, picked before anything is built: no `?mode=` is the room, `?mode=cards` is the card
+sandbox (every card in the run's set at full, mini and inspect size, each back, a turntable, an art upload and
+the card style sliders), and `?mode=vfx` is the effects sandbox, which is not built yet — it says so and opens
+the room. An unknown value opens the room and leaves a note in the corner.
 
 ## Controls
 
@@ -114,6 +119,7 @@ index.html            generated bundle, committed
 index.template.html   page shell, styles, import map
 build.mjs             joins src/ + template into index.html
 src/                  ES modules, all tunables in config.js
+  main.js             reads ?mode= and picks a page; room.js is the room itself
   assets/             model paths and the GLB loader seam
   camera/             rig, follow, free-fly, punch and shake
   characters/         hero body, Vagrant stats, the Creep's model and clips
@@ -130,8 +136,11 @@ src/                  ES modules, all tunables in config.js
     smokePlan.js      the smoke field and its stride, in plain numbers
     smokeStir.js      the mass-and-velocity grid that makes smoke move
   shaders/            slash, dust, outline GLSL
+  sandbox/            ?mode=cards: the card grid, its turntable and the style sliders (no room, no post)
   ui/                 panel, fields, presets, lab, hud; the shrine screen, the hand, one card held up, the
                       bars over the bodies
+    card/             the Style Lab's card template: the element, its record, the blend, the icons, the art
+                      painted on a canvas, and full art. DOM and cards only — no three.js
   vfx/                bolts, the charge wind, glow, dust, damage numbers, flash, blade trail, ground force
   world/              kit loader, layout and room; the hub's shrine, ground, grass, wind, portal, collision
 assets/<character>/   reference views, then models; assets/room/ for props; assets/creep/ for the enemy
@@ -161,6 +170,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | 8 | The feel pass: fixed 60 Hz tick, per-body hitstop, moves as data, a three-cut combo that blends, roll through enemies, string on a held attack, a one-arm guard, tuning lab and verify suite | [report](./reports/phase-8/) · [video](./reports/phase-8/phase-8.mov) | [commits](./reports/README.md#phase-8) |
 | 9 | The shrine and the deck: the camera's lip clamp, turning by degrees, ground force per impact, the 12.85 m robed shrine, four base cards and thirty pool cards, the deck and its 30 s clock, the stats line that is the body, nameplates, the hand and deck as cards | [report](./reports/phase-9/) · [video](./reports/phase-9/phase-9.mov) | [commits](./reports/README.md#phase-9) |
 | 10 | Twenty goals in one night (spec-8efe45): clip slots and boot from a file, the guard's pose, the gradual run turn, the Creep's blow on its clip's contact frame, the perfect deflect, breath as a pool, the body's flinch, stagger and fall, the cards rebuilt as twenty +5/−2 cards with a blend of colour, enemy lines and decks, grass and wind to a dying body, shrine and dummy placement, the VFX pass and the three-band cut, and the overlay after the reference sheet | [report](./reports/phase-10/) · [video](./reports/phase-10/phase-10.mov) | [commits](./reports/README.md#phase-10) |
+| 11 | The card template in the HUD (spec-bb55cb goals 1–2): `?mode=` splits the page into the room, the card sandbox and a vfx mode still to come; the Style Lab's card ported to `src/ui/card/` and fed by the run's own shelf, then worn by the hand, the deck back and the opened card; full art on the held-up card. Plus the pass the user drove by hand: the corner rules, the hand's fan and spacing, the shrine four columns wide with no camera zoom, and the opened card alone on the screen | [report](./reports/phase-11/) · [video](./reports/phase-11/phase-11.mov) | [commits](./reports/README.md#phase-11) |
 
 ## Notes
 
@@ -170,6 +180,12 @@ the index: one entry per phase, with its commits and the state the phase closed 
   is copied into that phase's folder under `reports/`.
 - Closing a phase means the score, the report, the session ledger in `sessions/` and these docs
   together; the checklist is in [`reports/README.md`](./reports/README.md#layout).
+- Phase 11 is scored: $3.63 over 510 turns, 27.8M tokens, 5 items delivered at $0.73 each, ledger
+  `s11` `overrun` ([score](./reports/phase-11/score-bb55cb67.svg)). It ran the first two goals of
+  `spec-bb55cb` — the mode router, the card sandbox, the Style Lab's card template in the hand, the deck and
+  the opened card — and then the UI pass the user drove by hand, turn by turn, which is most of the phase and
+  all of what they asked for. Goals 3, 4 and 5 (the VFX sandbox, the sword VFX behind a toggle, the low-life
+  grade) were not started; the pass itself is uncommitted, as the spec's scope asked.
 - Phase 10 is scored: $13.11 over 2,129 turns, 168.0M tokens, 13 goals delivered at $1.01 each, ledger
   `s10` `overrun` ([score](./reports/phase-10/score-8efe453a.svg)). It ran the twenty goals of `spec-8efe45`
   goal by goal in one session: thirteen landed, two are partial, one waits on clips only the asset session

@@ -60,6 +60,13 @@ reports/
     data/             the night as text: commits with dates, the checks and their results, the goals
                       goal by goal, the score read off the card, the diffstat
     phase-10.mov      the night in play, 50 s (82 MB)
+  phase-11/
+    README.md         the phase report (the card template in the HUD: the mode router, the card
+                      sandbox, the template in the hand, the deck and the opened card, full art,
+                      and the UI pass the user drove by hand)
+    score-bb55cb67.svg  raw score data the report quotes
+    data/             the score, the checks and the commits as text
+    phase-11.mov      the card system and the HUD in play, 66 s (132 MB)
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -90,6 +97,64 @@ asked for, every item is done, not just the report:
 | [8](#phase-8) | [phase-8/](./phase-8/) | 3 | scored 2026-10-29 · $26.87, `s08` `overrun` |
 | [9](#phase-9) | [phase-9/](./phase-9/) | 3 | closed for report 2026-10-30 · $1.13, `s09` `overrun` |
 | [10](#phase-10) | [phase-10/](./phase-10/) | 34 | closed for report 2026-11-02 · $13.11, `s10` `overrun` · video 50 s |
+| [11](#phase-11) | [phase-11/](./phase-11/) | 2 | closed for report 2026-11-04 · $3.63, `s11` `overrun` · UI pass uncommitted by design · video 66 s |
+
+---
+
+<a id="phase-11"></a>
+## Phase 11
+
+**The card template in the HUD**
+Closed for report 2026-11-04 · [report](./phase-11/) · [video](./phase-11/phase-11.mov) · ledger
+[`s11`](../sessions/data/s11.json) · [back to top](#phase-index)
+
+Two of spec-bb55cb's five goals, then twenty turns of the user taking the result apart. The page became three
+places — the room, `?mode=cards` and a `?mode=vfx` that says it is not built — and the room's hand, deck back and
+opened card stopped being the old trading-card frame and became the Style Lab's card, ported into
+`src/ui/card/` with no three.js in it. What followed was not planned: icons at 300 × 150 px because the lab sized
+them inline and the port dropped the line, outlines nobody asked for at four corners, empty hand slots read as
+cards, a shrine that zoomed and fanned its cards in white, a held-up card that panned with a glow. All of that is
+in the working tree uncommitted, as the spec's scope asks.
+
+```mermaid
+flowchart LR
+  q["?mode="] --> m["core/mode.js"]
+  m -->|cards| s["sandbox/cards.js<br/>grid · turntable · art upload"]
+  m -->|room or unknown| r["room.js"]
+  s --> t["ui/card/<br/>one template"]
+  r --> h["ui/card/hud.js<br/>hand · deck · inspect · full art"]
+  h --> t
+```
+
+### Phase 11 state
+
+- **Modes** — `?mode=` is read before anything is built: `cards` is the sandbox, `vfx` prints a boot note and
+  opens the room, anything else is the room. `src/main.js` is only that branch; the room moved whole to
+  `src/room.js`, with the settings file and the card set loaded once for both pages.
+- **Template** — `src/ui/card/` (`card`, `data`, `colour`, `icons`, `art`, `styles`) plus `hud.js`, `fullArt.js`;
+  the hand's faces at 176 × 245 with a 92 px rule to the fan's middle, the deck's back, the inspect face capped
+  to a third of the window, and full art on a button at the top right. Outline defaults to 0.
+- **Sandbox** — `src/sandbox/cards.js`, `turntable.js`, `cardStyleControls.js`: every card at 240 × 336,
+  360 × 504 and 112 × 156, each back, a turn, a reset and an upload through the card's filter, on
+  `CFG.cards.style` (cel art, levels, ink, border, fade, stat icons).
+- **Fight** — untouched. The hand's fan follows the count (one card upright, two at ±4°, more fanning about
+  the middle), and no empty slot waits beside a drawn card.
+- **Checks** — `build` 171 modules, 1411.4 kB · `modes` 27/27, no page errors · `smoke` no page errors ·
+  `name-collide` clean.
+- **Open** — spec goals 3, 4 and 5 (the VFX sandbox, the sword VFX behind a lab toggle, the low-life grade);
+  `modes.mjs` covers the cards half only; the UI pass is uncommitted; the video is in.
+- **Score** — $3.63, 27.8M tokens, 510 turns, $0.0071 a turn and $0.73 a delivered item.
+  [Source](./phase-11/score-bb55cb67.svg). Ledger `s11` closed, verdict `overrun`, 5 delivered and 3 carried.
+
+<a id="phase-11-commits"></a>
+### Phase 11 commits
+
+| Commit | Time | Subject |
+| --- | --- | --- |
+| `7ccc42d` | 03:03 | spec: Modes and card sandbox |
+| `67fff32` | 03:29 | spec: Card template in the HUD |
+| — | — | the UI pass, uncommitted at close: 10 files, +1,154 / −852 |
+| — | — | this report, named in the commit after it |
 
 ---
 

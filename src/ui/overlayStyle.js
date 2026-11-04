@@ -86,91 +86,107 @@ const CSS = `
 #ov-top.hidden { display: none; }
 #ov-top .vitals { position: absolute; top: 22px; left: 26px; display: flex; align-items: center; gap: 12px; }
 #ov-top .vitals .ov-dia { --d: 40px; }
-#ov-top .vitals .col { display: flex; flex-direction: column; gap: 5px; }
-#ov-top .vitals .bar { width: 168px; height: 6px; background: rgba(232, 228, 220, 0.14); overflow: hidden; }
+#ov-top .vitals .col { display: flex; flex-direction: column; gap: 5px; width: 184px; }
+#ov-top .vitals .bar { width: 100%; height: 6px; background: rgba(232, 228, 220, 0.14); overflow: hidden; }
 #ov-top .vitals .bar b { display: block; height: 100%; background: linear-gradient(90deg, #d8d3c9, #f6f3ec); transition: width 0.15s; }
 #ov-top .vitals .bar.arm, #ov-top .vitals .bar.stam { height: 2px; }
 #ov-top .vitals .bar.arm b { background: #8fb4cc; }
 #ov-top .vitals .bar.stam b { background: #b9c48e; }
 #ov-top .vitals .bar.stam.broken b { background: var(--ov-down); }
 #ov-top .vitals .bar.bare { display: none; }
-#ov-top .vitals .num { font-size: 11px; letter-spacing: 0.12em; color: var(--ov-dim); font-variant-numeric: tabular-nums; }
-#ov-top .vitals .num b { color: var(--ov-ink); font-weight: 400; }
-#ov-top .vitals .num em { font-style: normal; color: #8fb4cc; margin-left: 10px; }
-#ov-top .foes { position: absolute; top: 26px; right: 30px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-#ov-top .foes .row { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: 0.2em; color: var(--ov-ink); }
-#ov-top .foes .ov-dia { --d: 16px; }
+/* One line, three fields, each on its own column: the numbers never wrap and never push each other along. */
+#ov-top .vitals .num {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  height: 15px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--ov-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#ov-top .vitals .num b { width: 44px; text-align: right; color: var(--ov-ink); font-weight: 400; }
+#ov-top .vitals .num i { width: 52px; font-style: normal; }
+#ov-top .vitals .num em { flex: 1 1 auto; font-style: normal; text-align: right; color: #8fb4cc; }
+#ov-top .vitals .num em.bare { color: var(--ov-faint); }
+#ov-top .foes { position: absolute; top: 26px; right: 30px; display: flex; align-items: center; gap: 10px; }
+#ov-top .foes .row { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: 0.2em; color: var(--ov-ink); white-space: nowrap; }
+#ov-top .foes .ov-dia { --d: 17px; }
 #ov-top .foes .ov-dia i { width: 4px; height: 4px; transform: rotate(45deg); background: var(--ov-ink); }
-#ov-top .foes .rule { width: 118px; height: 1px; background: linear-gradient(90deg, transparent, var(--ov-line)); }
-#ov-top .foes .sub { font-size: 9px; letter-spacing: 0.18em; color: var(--ov-faint); text-transform: uppercase; }
-body.battle #hud { top: 92px; opacity: 0.55; }
+#ov-top .foes .label { width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+#ov-top .foes .rule { width: 100px; height: 1px; background: linear-gradient(90deg, transparent, var(--ov-line)); }
+body.battle #hud { top: 92px; opacity: 0.55; max-width: 300px; }
+body.battle #hud > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- the bottom band (src/ui/cardHud.js, src/ui/statColumn.js) -------------------------------- */
-#cards { position: fixed; inset: 0; pointer-events: none; z-index: 8; font-family: inherit; }
+#cards { position: fixed; inset: 0; pointer-events: none; z-index: 8; font-family: inherit; --hand-w: 150px; --hand-h: 209px; }
 #cards.hidden { display: none; }
+/* Three columns, the two sides the same width: the hand sits in the middle of the screen whatever it holds. */
 #cards .band {
   position: absolute;
   left: 26px;
   right: 30px;
   bottom: 18px;
-  display: flex;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  column-gap: 22px;
 }
-/* The thin rule the whole band hangs on: stats to hand, hand to deck. */
-#cards .rule { flex: 1 1 40px; height: 1px; margin: 0 14px 40px; background: var(--ov-line); min-width: 24px; }
-#cards .rule.left { background: linear-gradient(90deg, var(--ov-line), var(--ov-line) 80%, rgba(232,228,220,0.12)); }
-#cards .rule.right { background: linear-gradient(90deg, rgba(232,228,220,0.12), var(--ov-line) 20%, var(--ov-line)); }
 
-/* The stat column: icon, name, number, and what the hand has done to it. */
+/* The stat column: icon, name, number, and what the hand has done to it — one row each, in fixed columns. */
 #cards .stats {
+  grid-column: 1;
+  justify-self: start;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 2px 18px 6px 0;
-  border-right: 1px solid var(--ov-line);
+  padding: 2px 0 6px;
   cursor: pointer;
-  min-width: 112px;
+  width: 256px;
 }
-#cards .stats .s { display: grid; grid-template-columns: 16px minmax(34px, auto) auto auto; align-items: center; gap: 0 8px; font-size: 11px; letter-spacing: 0.14em; color: var(--ov-dim); }
-#cards .stats .s svg { width: 15px; height: 15px; color: var(--ov-dim); }
-#cards .stats .s b { font-weight: 400; color: var(--ov-ink); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
-#cards .stats .s em { font-style: normal; font-size: 9px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+#cards .stats .s {
+  display: grid;
+  grid-template-columns: 19px 104px 58px 50px;
+  align-items: center;
+  gap: 0 8px;
+  height: 21px;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  color: var(--ov-dim);
+  white-space: nowrap;
+}
+#cards .stats .s svg { width: 18px; height: 18px; color: var(--ov-dim); }
+#cards .stats .s span { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+#cards .stats .s b { text-align: right; font-weight: 400; color: var(--ov-ink); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+#cards .stats .s em { font-style: normal; font-size: 12px; text-align: right; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 #cards .stats .s.up em, #cards .stats .s.up svg { color: var(--ov-up); }
 #cards .stats .s.down em, #cards .stats .s.down svg { color: var(--ov-down); }
 #cards .stats:hover .s b { color: #fff; }
 
-/* The hand's cards and the deck: src/ui/cardStyle.js. */
-#cards .hand { pointer-events: auto; display: flex; gap: 14px; align-items: flex-end; }
-
-#cards .hint {
-  position: absolute;
-  left: 50%;
-  bottom: 146px;
-  transform: translateX(-50%);
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ov-faint);
-  opacity: 0;
-  transition: opacity 0.2s;
+/* The hand's cards and the deck: src/ui/cardStyle.js. The hand stands between two rules drawn to its middle — the
+   same line the top corners rule their headings with. */
+#cards .pile { grid-column: 3; justify-self: end; }
+#cards .mid {
+  grid-column: 2;
+  justify-self: center;
+  align-self: end;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  min-width: 0;
 }
-#cards .hint.on { opacity: 1; }
-#cards .ticker {
-  position: absolute;
-  left: 50%;
-  bottom: 164px;
-  transform: translateX(-50%);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ov-ink);
-  opacity: 0;
-  transition: opacity 0.6s;
+#cards .mid .rule {
+  flex: 0 1 auto;
+  width: 92px;
+  min-width: 0;
+  align-self: center;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ov-line));
 }
-#cards .ticker.show { opacity: 1; transition: opacity 0.12s; }
-#cards .ticker.hurt { color: var(--ov-down); }
-#cards .ticker.draw { color: #ffd9a8; }
+#cards .mid .rule.right { background: linear-gradient(90deg, var(--ov-line), transparent); }
+#cards .hand { pointer-events: auto; display: flex; align-items: flex-end; gap: 14px; padding-top: 24px; }
 
 `;
 

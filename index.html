@@ -344,6 +344,8 @@
   #panel .note.head:first-child { margin-top: 2px; }
 
   /* ---- the shrine screen (src/ui/shrineMenu.js) --------------------------------------------- */
+  /* The same language as the hand: pale hairlines on dark glass, spaced capitals, and the cards themselves —
+     each one the card template's own face. Nothing here is a list of names. */
   #shrine {
     position: fixed;
     inset: 0;
@@ -353,129 +355,159 @@
     justify-content: center;
     padding: 18px;
     box-sizing: border-box;
-    background:
-      radial-gradient(120% 90% at 50% 0%, rgba(20, 16, 24, 0.45), rgba(8, 9, 13, 0.86) 70%),
-      rgba(8, 9, 13, 0.55);
-    backdrop-filter: blur(2px);
+    background: radial-gradient(120% 90% at 50% 40%, rgba(10, 10, 14, 0.5), rgba(6, 7, 10, 0.88) 70%);
+    backdrop-filter: blur(3px);
+    font-family: Archivo, 'Helvetica Neue', Arial, sans-serif;
+    color: #e8e4dc;
   }
   #shrine.hidden { display: none; }
   #shrine .sheet {
-    width: min(1180px, 100%);
+    width: min(1240px, 100%);
     max-height: 100%;
     display: flex;
     flex-direction: column;
-    background: rgba(14, 15, 20, 0.92);
-    border: 1px solid #34343d;
-    border-radius: 8px;
+    background: rgba(12, 13, 17, 0.9);
+    border: 1px solid rgba(232, 228, 220, 0.28);
     box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
-    overflow: hidden;
   }
   #shrine .head, #shrine .foot {
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 11px 16px;
-    border-bottom: 1px solid #2b2c34;
+    padding: 12px 18px;
+    border-bottom: 1px solid rgba(232, 228, 220, 0.16);
   }
-  #shrine .foot { border-bottom: 0; border-top: 1px solid #2b2c34; }
-  #shrine .head .title {
-    color: #e8dcc4;
-    font-size: 14px;
-    letter-spacing: 0.16em;
+  #shrine .foot { border-bottom: 0; border-top: 1px solid rgba(232, 228, 220, 0.16); }
+  #shrine .head .title { color: #e8e4dc; font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; }
+  #shrine .head .count {
+    flex: 1;
+    text-align: right;
+    color: #9a978f;
+    font-size: 11px;
+    letter-spacing: 0.2em;
     text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
   }
-  #shrine .head .count { flex: 1; color: #8b8f99; font-variant-numeric: tabular-nums; }
   #shrine .body { flex: 1; display: flex; min-height: 0; }
   #shrine .left {
-    width: 300px;
-    padding: 12px 14px;
-    border-right: 1px solid #2b2c34;
+    width: 320px;
+    padding: 14px 18px;
+    border-right: 1px solid rgba(232, 228, 220, 0.16);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 14px;
   }
-  #shrine .right { flex: 1; padding: 12px 14px; overflow-y: auto; min-width: 0; }
+  #shrine .right { flex: 1; padding: 14px 18px; overflow-y: auto; min-width: 0; }
+  /* A heading and a hairline to its right: the same rule the top corners and the hand use. */
   #shrine .label {
-    color: #b8925a;
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-  #shrine .bases { display: flex; flex-direction: column; gap: 6px; }
-  #shrine .basecard, #shrine .card {
-    position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 9px 10px;
-    background: linear-gradient(180deg, rgba(38, 39, 48, 0.9), rgba(22, 23, 30, 0.9));
-    border: 1px solid #34343d;
-    border-radius: 5px;
-    color: #d8d8d8;
-    font: inherit;
-    text-align: left;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 2px;
+    color: #6e685e;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  #shrine .label::after { content: ''; flex: 1; height: 1px; background: rgba(232, 228, 220, 0.16); }
+  #shrine .bases { display: flex; flex-wrap: wrap; gap: 14px; }
+  #shrine .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; align-content: flex-start; justify-items: center; }
+
+  /* A card on the screen is the template's face and nothing else: no outline on hover and none when it is picked.
+     A card in the deck is marked by its number in the deck, at the top right, and by nothing drawn round it. */
+  #shrine .card, #shrine .basecard {
+    all: unset;
+    position: relative;
+    display: block;
+    flex: none;
     cursor: pointer;
-    transition: border-color 0.12s, transform 0.12s, background 0.12s;
+    border-radius: 4px;
+    outline: none;
+    transition: transform 0.14s;
   }
-  #shrine .basecard { border-left: 3px solid var(--suit, #8a6fa8); }
-  #shrine .card { border-left: 2px solid var(--suit, #8a6fa8); }
-  #shrine .card:hover, #shrine .basecard:hover { border-color: #6b6c78; transform: translateY(-1px); }
-  #shrine .basecard.on, #shrine .card.on {
-    background: linear-gradient(180deg, rgba(64, 54, 38, 0.95), rgba(30, 26, 20, 0.95));
-    border-color: #b8925a;
-  }
-  #shrine [data-suit="blade"] { --suit: #c25a48; }
-  #shrine [data-suit="ward"] { --suit: #4f7fa8; }
-  #shrine [data-suit="step"] { --suit: #7fa05a; }
-  #shrine [data-suit="ash"] { --suit: #8a6fa8; }
-  #shrine .cname { font-size: 12px; color: #ece7dd; }
-  #shrine .cstats, #shrine .cmods { display: flex; flex-wrap: wrap; gap: 6px; font-size: 10px; color: #9aa6ad; }
-  #shrine .cmods i.up { color: #93c27a; }
-  #shrine .cmods i.down { color: #cf7a74; }
-  #shrine .ctext { color: #6d717a; font-size: 10px; line-height: 1.35; }
+  #shrine .card .hud-face, #shrine .basecard .hud-face { display: block; line-height: 0; }
+  #shrine .card:hover, #shrine .basecard:hover { transform: translateY(-2px); }
   #shrine .pip {
     position: absolute;
-    top: 6px;
-    right: 8px;
-    color: #ffd9a8;
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
-  }
-  #shrine .grid {
+    top: -7px;
+    right: -7px;
+    width: 20px;
+    height: 20px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
-    gap: 6px;
+    place-items: center;
+    font-size: 10px;
+    letter-spacing: 0;
+    color: #101012;
+    background: #e8e4dc;
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    opacity: 0;
+    transition: opacity 0.12s;
   }
-  #shrine .totals { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+  #shrine .card.on .pip { opacity: 1; }
+
+  /* What the picks add up to: one row a stat, in fixed columns, so nothing reflows as the deck grows. */
+  #shrine .totals { display: flex; flex-direction: column; }
+  #shrine .totals .label { margin-bottom: 6px; }
   #shrine .totals .stat {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    color: #8b8f99;
-    font-size: 11px;
+    display: grid;
+    grid-template-columns: 1fr 56px 44px;
+    align-items: center;
+    gap: 0 8px;
+    height: 18px;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #9a978f;
+    border-top: 1px solid rgba(232, 228, 220, 0.1);
     font-variant-numeric: tabular-nums;
-    border-top: 1px solid #23242b;
-    padding-top: 3px;
+    white-space: nowrap;
   }
-  #shrine .totals .stat b { color: #e8dcc4; font-weight: 600; }
-  #shrine .totals .stat i { width: 34px; text-align: right; font-style: normal; color: #5d616a; }
-  #shrine .totals .stat i.up { color: #93c27a; }
-  #shrine .totals .stat i.down { color: #cf7a74; }
-  #shrine .note { flex: 1; color: #6d717a; font-size: 11px; }
+  #shrine .totals .stat > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #shrine .totals .stat b { text-align: right; color: #e8e4dc; font-weight: 400; }
+  #shrine .totals .stat i { text-align: right; font-style: normal; font-size: 9px; color: #5f5d58; }
+  #shrine .totals .stat i.up { color: #a9c98f; }
+  #shrine .totals .stat i.down { color: #d0716a; }
+
+  #shrine .note { flex: 1; color: #6e685e; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; }
+  /* The screen's two buttons are the card view's buttons: cut twice, with the line along each cut. */
   #shrine .begin, #shrine .ghost {
-    padding: 6px 14px;
-    background: rgba(46, 38, 24, 0.9);
-    border: 1px solid #b8925a;
-    border-radius: 4px;
-    color: #ffd9a8;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 22px 0 18px;
     font: inherit;
     font-size: 11px;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: #e8e4dc;
+    background: rgba(14, 14, 16, 0.78);
+    border: 1px solid rgba(232, 228, 220, 0.38);
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
     cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
   }
-  #shrine .begin:disabled { background: rgba(24, 24, 30, 0.9); border-color: #34343d; color: #5d616a; cursor: default; }
-  #shrine .ghost { background: none; border-color: #3b3a3f; color: #b9bdc6; }
+  #shrine .begin::after, #shrine .ghost::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px)),
+      linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px));
+    background-size: 11px 11px, 11px 11px;
+    background-position: -0.5px -0.5px, calc(100% + 0.5px) calc(100% + 0.5px);
+    background-repeat: no-repeat;
+  }
+  #shrine .begin::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
+  #shrine .begin { color: #101012; background: #e8e4dc; border-color: #e8e4dc; }
+  #shrine .begin:hover { background: #fff; }
+  #shrine .begin:disabled { color: #5f5d58; background: rgba(14, 14, 16, 0.6); border-color: rgba(232, 228, 220, 0.16); cursor: default; }
+  #shrine .ghost { background: none; border-color: rgba(232, 228, 220, 0.38); color: #9a978f; }
+  #shrine .ghost:hover { color: #e8e4dc; background: rgba(232, 228, 220, 0.1); }
 
   /* The bars over the bodies, the hand, the deck, the stat column and the top corners: src/ui/overlayStyle.js. */
   body.battle #feel { bottom: 112px; }
@@ -505,11 +537,11 @@
     will-change: transform;
   }
   /* The card itself, its buttons and its note: src/ui/cardStyle.js. */
-  /* The shrine's offer, before there is a deck: one line, low on the screen, gone the moment the screen opens. */
+  /* The shrine's offer, before there is a deck: one line, above the hand, gone the moment the screen opens. */
   #shrine-hint {
     position: fixed;
     left: 50%;
-    bottom: 168px;
+    bottom: 300px;
     transform: translateX(-50%);
     padding: 5px 12px;
     background: rgba(14, 15, 20, 0.72);
@@ -27835,212 +27867,6 @@ function createBattle({ creeps, hero = null, onEvent = null } = {}) {
   };
 }
 
-// src/ui/shrineMenu.js
-// The shrine screen: choose what the body is, then choose the twenty cards it carries in.
-//
-// It is not the tuning panel. The panel is for building the game; this is the thing the player sees when they
-// walk up to the shrine and open it — a base card on the left, the pool they own on the right, and the running
-// totals of the deck they are making held under the base so every pick is felt immediately. Twenty exactly,
-// or it will not close. The same screen is where a deck is rebuilt between rounds, so it opens on whatever was
-// in the deck last time and the cards are simply put back.
-//
-// Everything here is DOM and data: `onBegin({ base, cardIds })` hands the finished deck to game/battle.js and
-// the 3D behind the scrim is the shrine itself (world/hub/altar.js), framed by the station camera.
-
-function createShrineMenu({ onBegin = null, onClose = null } = {}) {
-  const bases = baseCards();
-  const pool = poolCards();
-  // A deck is `deckSize` cards out of the pool the settings carry. A pool authored smaller than that cannot
-  // fill one, so the screen asks for as many as there are rather than never closing.
-  const deckSize = () => Math.min(Math.max(1, Math.round(Number(CFG.cards?.deckSize ?? 20))), Math.max(1, pool.length));
-
-  const root = document.createElement('div');
-  root.id = 'shrine';
-  root.className = 'hidden';
-
-  const sheet = document.createElement('div');
-  sheet.className = 'sheet';
-
-  // Head
-  const head = document.createElement('div');
-  head.className = 'head';
-  const title = document.createElement('div');
-  title.className = 'title';
-  title.textContent = 'The Shrine';
-  const count = document.createElement('div');
-  count.className = 'count';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'ghost';
-  close.textContent = 'back';
-  head.append(title, count, close);
-
-  const body = document.createElement('div');
-  body.className = 'body';
-
-  // Left: the base card, and what the deck adds up to.
-  const left = document.createElement('div');
-  left.className = 'left';
-  const baseHead = document.createElement('div');
-  baseHead.className = 'label';
-  baseHead.textContent = 'Base';
-  const baseList = document.createElement('div');
-  baseList.className = 'bases';
-  const totals = document.createElement('div');
-  totals.className = 'totals';
-  left.append(baseHead, baseList, totals);
-
-  // Right: the pool.
-  const right = document.createElement('div');
-  right.className = 'right';
-  const poolHead = document.createElement('div');
-  poolHead.className = 'label';
-  poolHead.textContent = 'Cards';
-  const grid = document.createElement('div');
-  grid.className = 'grid';
-  right.append(poolHead, grid);
-
-  body.append(left, right);
-
-  // Foot
-  const foot = document.createElement('div');
-  foot.className = 'foot';
-  const note = document.createElement('div');
-  note.className = 'note';
-  const begin = document.createElement('button');
-  begin.type = 'button';
-  begin.className = 'begin';
-  begin.textContent = 'Take it up';
-  foot.append(note, begin);
-
-  sheet.append(head, body, foot);
-  root.append(sheet);
-  document.body.append(root);
-
-  // State: the body's base, and the pool ids picked, in the order they were picked.
-  let base = bases[0];
-  let picked = [];
-  let open = false;
-
-  const baseNodes = new Map();
-  for (const card of bases) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.className = 'basecard';
-    node.dataset.suit = card.suit;
-    node.dataset.id = card.id;
-    node.innerHTML =
-      `<span class="cname">${card.name}</span>` +
-      `<span class="cstats">${STAT_ROWS.map((row) => `<i>${row.name} ${statText(row.key, card.stats[row.key])}</i>`).join('')}</span>` +
-      `<span class="ctext">${card.text}</span>`;
-    node.addEventListener('click', () => {
-      base = card;
-      sync();
-    });
-    baseNodes.set(card.id, node);
-    baseList.append(node);
-  }
-
-  const poolNodes = new Map();
-  for (const card of pool) {
-    const node = document.createElement('button');
-    node.type = 'button';
-    node.className = 'card';
-    node.dataset.suit = card.suit;
-    const mods = modLines(card.mods);
-    node.innerHTML =
-      `<span class="cname">${card.name}</span>` +
-      `<span class="cmods">${mods.map((m) => `<i class="${m.good ? 'up' : 'down'}">${m.name} ${m.shown}</i>`).join('')}</span>` +
-      `<span class="ctext">${card.text}</span>` +
-      '<span class="pip"></span>';
-    node.addEventListener('click', () => toggle(card.id));
-    poolNodes.set(card.id, node);
-    grid.append(node);
-  }
-
-  function toggle(id) {
-    const at = picked.indexOf(id);
-    if (at >= 0) picked.splice(at, 1);
-    else if (picked.length < deckSize()) picked.push(id);
-    sync();
-  }
-
-  // The running totals of what is picked so far.
-  function sync() {
-    const cards = picked.map((id) => pool.find((card) => card.id === id)).filter(Boolean);
-    const stats = deriveStats(base, cards);
-    const was = base.stats;
-    for (const [id, node] of baseNodes) node.classList.toggle('on', id === base.id);
-    totals.innerHTML = `<span class="label">this deck</span>${STAT_ROWS.map((row) => {
-      const value = row.key === 'speed' ? Math.round(stats.speed * 100) : stats[row.key];
-      const before = row.key === 'speed' ? Math.round(was.speed * 100) : was[row.key];
-      const delta = value - before;
-      const sign = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
-      const suffix = row.key === 'speed' ? '%' : '';
-      return `<div class="stat"><span>${row.name}</span><b>${value}${suffix}</b><i class="${sign}">${delta > 0 ? '+' : ''}${delta || ''}</i></div>`;
-    }).join('')}`;
-    for (const [id, node] of poolNodes) {
-      const at = picked.indexOf(id);
-      node.classList.toggle('on', at >= 0);
-      node.querySelector('.pip').textContent = at >= 0 ? String(at + 1) : '';
-    }
-    const full = picked.length === deckSize();
-    count.textContent = `${picked.length} / ${deckSize()} cards`;
-    begin.disabled = !full;
-    note.textContent = full
-      ? 'Twenty. The deck is what you will have, and what you will have to draw.'
-      : `${deckSize() - picked.length} more to choose.`;
-  }
-
-  function show() {
-    open = true;
-    root.classList.remove('hidden');
-    sync();
-  }
-
-  function hide() {
-    if (!open) return;
-    open = false;
-    root.classList.add('hidden');
-  }
-
-  close.addEventListener('click', () => {
-    hide();
-    onClose?.();
-  });
-  begin.addEventListener('click', () => {
-    if (picked.length !== deckSize()) return;
-    hide();
-    onBegin?.({ base, cardIds: picked.slice() });
-  });
-
-  // `prefill` is the deck as it was: the screen opens on it rather than empty, which is what a rebuild between
-  // rounds wants.
-  function openWith(prefill = null) {
-    if (prefill?.base) base = bases.find((card) => card.id === prefill.base.id) ?? base;
-    if (Array.isArray(prefill?.cardIds)) picked = prefill.cardIds.slice(0, deckSize());
-    show();
-  }
-
-  sync();
-
-  return {
-    open: openWith,
-    close: hide,
-    get visible() {
-      return open;
-    },
-    get base() {
-      return base;
-    },
-    get picked() {
-      return picked.slice();
-    },
-    // For the checks: what the screen would hand over, without a click.
-    build: () => ({ base, cardIds: picked.slice() }),
-  };
-}
-
 // src/ui/card/colour.js
 // OKLab / OKLCH helpers for card colours (same maths as the VFX colour-blend code).
 // Ported from the Style Lab's `src/card-ui/color.js`, kept as it was apart from its name: the card template's
@@ -29240,9 +29066,8 @@ function currentStyle() {
 }
 
 // A card's number is its place on the run's shelf; a card off the shelf (the body's own) prints 00.
-function hudRecord(card, line = null) {
-  const no = poolCards().findIndex((entry) => entry.id === card.id) + 1;
-  return cardRecord(card, no, line);
+function hudRecord(card, line = null, no = null) {
+  return cardRecord(card, no ?? poolCards().findIndex((entry) => entry.id === card.id) + 1, line);
 }
 
 function wrap(inner, style, k) {
@@ -29251,17 +29076,239 @@ function wrap(inner, style, k) {
 }
 
 /** One hand or held-up card as the template's face. `layout`: 'mini' | 'full' | 'inspect'. `line` is the body's
- * live stat line, which the inspect face uses to say where each mod leaves it. */
-function hudFaceHtml(card, layout = 'mini', k = 1, line = null) {
+ * live stat line, which the inspect face uses to say where each mod leaves it. `no` overrides the card's number
+ * in the shelf, which a card off the shelf (a base, in the shrine screen) has not got. */
+function hudFaceHtml(card, layout = 'mini', k = 1, line = null, no = null) {
   readyTemplate();
   const style = currentStyle();
-  return wrap(cardHtml(hudRecord(card, line), layout), style, k);
+  return wrap(cardHtml(hudRecord(card, line, no), layout), style, k);
 }
 
 /** The deck: the template's neutral back. */
 function hudBackHtml(layout = 'mini', k = 1) {
   readyTemplate();
   return wrap(backHtml(null, layout), currentStyle(), k);
+}
+
+/** The record a card draws as (ui/card/fullArt.js), in the look the room is wearing. */
+function hudRecordOf(card, line = null) {
+  readyTemplate();
+  return hudRecord(card, line);
+}
+
+/** The look the room is wearing: CFG.cards.style over the template's defaults. */
+function hudStyle() {
+  return currentStyle();
+}
+
+// src/ui/shrineMenu.js
+// The shrine screen: choose what the body is, then choose the twenty cards it carries in.
+//
+// It is not the tuning panel. The panel is for building the game; this is the thing the player sees when they
+// walk up to the shrine and open it — a base card on the left, the pool they own on the right, and the running
+// totals of the deck they are making held under the base so every pick is felt immediately. Twenty exactly,
+// or it will not close. The same screen is where a deck is rebuilt between rounds, so it opens on whatever was
+// in the deck last time and the cards are simply put back.
+//
+// Everything here is DOM and data: `onBegin({ base, cardIds })` hands the finished deck to game/battle.js. The
+// 3D behind the scrim is the shrine itself (world/hub/altar.js); the camera does not move for it. Every card on
+// the screen is the card template's own face (ui/card/hud.js), in the look tuned in `?mode=cards`, and the sheet
+// around them is the fight's overlay chrome — pale hairlines on dark glass — so the menu and the hand are one
+// language.
+
+// Each card on the screen is the template's mini face, laid out four to a row in the pool column: 196 x 273,
+// the size the grid's own columns are cut for. The same size is used for a base card on the left.
+const SHRINE_K = 196 / 112;
+
+function createShrineMenu({ onBegin = null, onClose = null } = {}) {
+  const bases = baseCards();
+  const pool = poolCards();
+  // A deck is `deckSize` cards out of the pool the settings carry. A pool authored smaller than that cannot
+  // fill one, so the screen asks for as many as there are rather than never closing.
+  const deckSize = () => Math.min(Math.max(1, Math.round(Number(CFG.cards?.deckSize ?? 20))), Math.max(1, pool.length));
+
+  const root = document.createElement('div');
+  root.id = 'shrine';
+  root.className = 'hidden';
+
+  const sheet = document.createElement('div');
+  sheet.className = 'sheet';
+
+  // Head
+  const head = document.createElement('div');
+  head.className = 'head';
+  const title = document.createElement('div');
+  title.className = 'title';
+  title.textContent = 'The Shrine';
+  const count = document.createElement('div');
+  count.className = 'count';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'ghost';
+  close.textContent = 'back';
+  head.append(title, count, close);
+
+  const body = document.createElement('div');
+  body.className = 'body';
+
+  // Left: the base card, and what the deck adds up to.
+  const left = document.createElement('div');
+  left.className = 'left';
+  const baseHead = document.createElement('div');
+  baseHead.className = 'label';
+  baseHead.textContent = 'Base';
+  const baseList = document.createElement('div');
+  baseList.className = 'bases';
+  const totals = document.createElement('div');
+  totals.className = 'totals';
+  left.append(baseHead, baseList, totals);
+
+  // Right: the pool.
+  const right = document.createElement('div');
+  right.className = 'right';
+  const poolHead = document.createElement('div');
+  poolHead.className = 'label';
+  poolHead.textContent = 'Cards';
+  const grid = document.createElement('div');
+  grid.className = 'grid';
+  right.append(poolHead, grid);
+
+  body.append(left, right);
+
+  // Foot
+  const foot = document.createElement('div');
+  foot.className = 'foot';
+  const note = document.createElement('div');
+  note.className = 'note';
+  const begin = document.createElement('button');
+  begin.type = 'button';
+  begin.className = 'begin';
+  begin.textContent = 'Take it up';
+  foot.append(note, begin);
+
+  sheet.append(head, body, foot);
+  root.append(sheet);
+  document.body.append(root);
+
+  // State: the body's base, and the pool ids picked, in the order they were picked.
+  let base = bases[0];
+  let picked = [];
+  let open = false;
+
+  const baseNodes = new Map();
+  for (const [index, card] of bases.entries()) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'basecard';
+    node.dataset.suit = card.suit;
+    node.dataset.id = card.id;
+    // A base is a card like any other, so it is drawn as one: the same face the hand and the deck wear.
+    node.innerHTML = hudFaceHtml(card, 'mini', SHRINE_K, null, index + 1);
+    node.addEventListener('click', () => {
+      base = card;
+      sync();
+    });
+    baseNodes.set(card.id, node);
+    baseList.append(node);
+  }
+
+  const poolNodes = new Map();
+  for (const card of pool) {
+    const node = document.createElement('button');
+    node.type = 'button';
+    node.className = 'card';
+    node.dataset.suit = card.suit;
+    node.dataset.id = card.id;
+    node.innerHTML = hudFaceHtml(card, 'mini', SHRINE_K) + '<span class="pip"></span>';
+    node.addEventListener('click', () => toggle(card.id));
+    poolNodes.set(card.id, node);
+    grid.append(node);
+  }
+
+  function toggle(id) {
+    const at = picked.indexOf(id);
+    if (at >= 0) picked.splice(at, 1);
+    else if (picked.length < deckSize()) picked.push(id);
+    sync();
+  }
+
+  // The running totals of what is picked so far.
+  function sync() {
+    const cards = picked.map((id) => pool.find((card) => card.id === id)).filter(Boolean);
+    const stats = deriveStats(base, cards);
+    const was = base.stats;
+    for (const [id, node] of baseNodes) node.classList.toggle('on', id === base.id);
+    totals.innerHTML = `<span class="label">this deck</span>${STAT_ROWS.map((row) => {
+      // Both figures go through the same printer, so a share prints as a whole percent and a change of a share
+      // is the change of that percent — never a raw float.
+      const value = Number(stats[row.key]);
+      const before = Number(was[row.key]);
+      const shown = statText(row.key, value);
+      const moved = Number.isFinite(value) && Number.isFinite(before) ? statText(row.key, value - before) : '';
+      const sign = Number.isFinite(value) && Number.isFinite(before) ? (value > before ? 'up' : value < before ? 'down' : '') : '';
+      const delta = moved && moved !== statText(row.key, 0) ? `${value > before ? '+' : ''}${moved}` : '';
+      return `<div class="stat"><span>${row.name}</span><b>${shown}</b><i class="${sign}">${delta}</i></div>`;
+    }).join('')}`;
+    for (const [id, node] of poolNodes) {
+      const at = picked.indexOf(id);
+      node.classList.toggle('on', at >= 0);
+      node.querySelector('.pip').textContent = at >= 0 ? String(at + 1) : '';
+    }
+    const full = picked.length === deckSize();
+    count.textContent = `${picked.length} / ${deckSize()} cards`;
+    begin.disabled = !full;
+    note.textContent = full
+      ? 'Twenty. The deck is what you will have, and what you will have to draw.'
+      : `${deckSize() - picked.length} more to choose.`;
+  }
+
+  function show() {
+    open = true;
+    root.classList.remove('hidden');
+    sync();
+  }
+
+  function hide() {
+    if (!open) return;
+    open = false;
+    root.classList.add('hidden');
+  }
+
+  close.addEventListener('click', () => {
+    hide();
+    onClose?.();
+  });
+  begin.addEventListener('click', () => {
+    if (picked.length !== deckSize()) return;
+    hide();
+    onBegin?.({ base, cardIds: picked.slice() });
+  });
+
+  // `prefill` is the deck as it was: the screen opens on it rather than empty, which is what a rebuild between
+  // rounds wants.
+  function openWith(prefill = null) {
+    if (prefill?.base) base = bases.find((card) => card.id === prefill.base.id) ?? base;
+    if (Array.isArray(prefill?.cardIds)) picked = prefill.cardIds.slice(0, deckSize());
+    show();
+  }
+
+  sync();
+
+  return {
+    open: openWith,
+    close: hide,
+    get visible() {
+      return open;
+    },
+    get base() {
+      return base;
+    },
+    get picked() {
+      return picked.slice();
+    },
+    // For the checks: what the screen would hand over, without a click.
+    build: () => ({ base, cardIds: picked.slice() }),
+  };
 }
 
 // src/ui/icons.js
@@ -29385,6 +29432,97 @@ function createStatColumn({ onOpen = null } = {}) {
   return { el, update };
 }
 
+// src/ui/card/fullArt.js
+// Full art: the card's picture to the edges of the screen, its name and its text along the bottom.
+//
+// Opened from the held-up card (ui/cardView.js) with the card it is showing, so the two always agree. The picture
+// is the card's own art — the player's upload through the anime filter, or the painted placeholder — painted the
+// way every other face paints it, at whatever size the window gives it.
+
+const artEscape = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const artRich = (s) => artEscape(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+
+function artRows(card) {
+  const mods = [...card.gains.map((m) => ({ ...m, g: true })), ...card.deducts.map((m) => ({ ...m, g: false }))];
+  return mods
+    .map((m) => {
+      const s = STATS[m.stat];
+      return (
+        `<span class="row ${m.g ? 'gain' : 'deduct'}">${icon(s.icon, 'mc-ic')}` +
+        `<span class="lbl">${artEscape(s.name.toUpperCase())}</span>` +
+        `<span class="val">${fmtMod(m.stat, m.value)}</span></span>`
+      );
+    })
+    .join('');
+}
+
+function createFullArt({ onClose = null } = {}) {
+  ensureSprite();
+  const root = document.createElement('div');
+  root.id = 'fullart';
+  root.className = 'hidden';
+  root.innerHTML =
+    '<div class="art"></div>' +
+    '<div class="veil"></div>' +
+    '<div class="word mcui">' +
+    '<div class="name"></div>' +
+    '<div class="type"></div>' +
+    '<div class="rows"></div>' +
+    '<p class="rule"></p>' +
+    '<p class="flavor"></p>' +
+    '</div>' +
+    '<button type="button" class="shut">Close</button>';
+  document.body.append(root);
+
+  const art = root.querySelector('.art');
+  const name = root.querySelector('.name');
+  const type = root.querySelector('.type');
+  const rows = root.querySelector('.rows');
+  const rule = root.querySelector('.rule');
+  const flavor = root.querySelector('.flavor');
+
+  let visible = false;
+
+  /** `card` is a shelf card (cards/shelf.js); the face is built from it exactly as the held-up card is. */
+  function show(card) {
+    if (!card) return false;
+    const record = hudRecordOf(card);
+    art.style.backgroundImage = `url('${artUrl(record, hudStyle())}')`;
+    name.textContent = record.name;
+    type.textContent = `${typeLabel(record)} · ${String(record.no).padStart(2, '0')}`;
+    rows.innerHTML = artRows(record);
+    rule.innerHTML = artRich(record.passiveFull);
+    rule.hidden = !record.passiveFull;
+    flavor.textContent = record.flavor;
+    flavor.hidden = !record.flavor;
+    visible = true;
+    root.classList.remove('hidden');
+    return true;
+  }
+
+  function hide() {
+    if (!visible) return false;
+    visible = false;
+    root.classList.add('hidden');
+    onClose?.();
+    return true;
+  }
+
+  root.querySelector('.shut').addEventListener('click', (event) => {
+    event.stopPropagation();
+    hide();
+  });
+
+  return {
+    show,
+    hide,
+    get visible() {
+      return visible;
+    },
+    root,
+  };
+}
+
 // src/ui/cardView.js
 // The card, looked at: one card, big, in the middle of the screen, while the game stands still.
 //
@@ -29395,8 +29533,13 @@ function createStatColumn({ onOpen = null } = {}) {
 // While it is open the fight is held (main.js stops stepping the simulation), so reading a card costs no time
 // on the draw clock. A drawn card can be put back under the deck from here at any time.
 
-// The inspect face is 360 x 504; it takes the window's height less the buttons under it, within reason.
-const inspectScale = () => Math.max(0.56, Math.min(1.12, (window.innerHeight - 230) / 504));
+// The inspect face is 360 x 504; held up it takes the window's height less the buttons under it, within reason —
+// and never more than a third of the window's width, so the card is read as a card and not as a panel.
+const inspectScale = () => {
+  const byHeight = (window.innerHeight - 190) / 504;
+  const byWidth = (window.innerWidth * 0.33) / 360;
+  return Math.max(0.62, Math.min(1.5, byHeight, byWidth));
+};
 
 function createCardView({ onDiscard = null, onClose = null } = {}) {
   const root = document.createElement('div');
@@ -29414,8 +29557,6 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
   const card = document.createElement('div');
   tilt.append(card);
 
-  const foot = document.createElement('div');
-  foot.className = 'foot';
   const acts = document.createElement('div');
   acts.className = 'acts';
   const put = document.createElement('button');
@@ -29426,32 +29567,37 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
   shut.type = 'button';
   shut.className = 'shut';
   shut.textContent = 'Back to the fight';
-  const note = document.createElement('div');
-  note.className = 'note';
   acts.append(put, shut);
-  board.append(tilt, foot, acts, note);
+  board.append(tilt, acts);
 
-  root.append(scrim, board);
+  // Full art is its own button in the top right of the screen, out of the row under the card, where it reads as
+  // the picture rather than as one more thing to do to the card.
+  const art = document.createElement('button');
+  art.type = 'button';
+  art.className = 'art';
+  art.textContent = 'Full art';
+
+  // Full art: the same card's picture to the edges, its text along the bottom (ui/card/fullArt.js).
+  const fullArt = createFullArt();
+
+  root.append(scrim, board, art);
   document.body.append(root);
 
   let visible = false;
   let current = null;
   let index = -1;
 
-  // The template's inspect face, big: every mod, the full rule and the flavour.
+  // The template's inspect face, big: every mod and the full rule, on the card and nowhere else.
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
     card.className = 'hcard big';
     card.dataset.suit = next.card.suit ?? 'ash';
     card.style.setProperty('--tint', next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8');
-    card.innerHTML = hudFaceHtml(next.card, 'inspect', inspectScale(), next.line ?? null) + '<span class="sheen"></span>';
-    foot.textContent = [next.foot, next.after ? `the body now — ${next.after}` : ''].filter(Boolean).join(' · ');
+    card.innerHTML = hudFaceHtml(next.card, 'inspect', inspectScale(), next.line ?? null);
     // The put-back is the deck's question, and only for a card that is not the body's own floor.
     put.hidden = !next.canDiscard;
-    note.textContent = next.canDiscard
-      ? 'it goes to the bottom of the deck and the wait starts again · esc to close'
-      : 'the fight is held while you read · esc to close';
+    fullArt.hide();
   }
 
   function open(next) {
@@ -29463,6 +29609,7 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
   }
 
   function close() {
+    if (fullArt.visible) return fullArt.hide();
     if (!visible) return false;
     visible = false;
     root.classList.add('hidden');
@@ -29470,28 +29617,28 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
     return true;
   }
 
-  // The lean: where the cursor is over the board, in halves of its width and height, turned into a few degrees
-  // of turn about both axes and a pan of the card's own sheen. At the middle the card stands square.
+  // The lean: where the cursor is over the board, turned into a couple of degrees about each axis. Only the
+  // card moves, and only a little — it is being read, not panned.
   function lean(event) {
-    if (!visible) return;
+    if (!visible || fullArt.visible) return;
     const box = tilt.getBoundingClientRect();
     const dx = Math.max(-1, Math.min(1, (event.clientX - (box.left + box.width / 2)) / (box.width * 0.75)));
     const dy = Math.max(-1, Math.min(1, (event.clientY - (box.top + box.height / 2)) / (box.height * 0.75)));
-    tilt.style.transform = `perspective(1100px) rotateX(${(-dy * 9).toFixed(2)}deg) rotateY(${(dx * 12).toFixed(2)}deg) translate3d(${(dx * 6).toFixed(1)}px, ${(dy * 4).toFixed(1)}px, 0)`;
-    card.style.setProperty('--sheenX', `${(50 + dx * 42).toFixed(1)}%`);
-    card.style.setProperty('--sheenY', `${(50 + dy * 42).toFixed(1)}%`);
+    tilt.style.transform = `perspective(1400px) rotateX(${(-dy * 3.5).toFixed(2)}deg) rotateY(${(dx * 5).toFixed(2)}deg)`;
   }
 
   function square() {
-    tilt.style.transform = 'perspective(1100px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0)';
-    card.style.setProperty('--sheenX', '50%');
-    card.style.setProperty('--sheenY', '50%');
+    tilt.style.transform = 'perspective(1400px) rotateX(0deg) rotateY(0deg)';
   }
 
   root.addEventListener('pointermove', lean);
   root.addEventListener('pointerleave', square);
   scrim.addEventListener('click', () => close());
   shut.addEventListener('click', () => close());
+  art.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (current) fullArt.show(current);
+  });
   put.addEventListener('click', () => {
     if (!current || index < 0) return;
     const done = onDiscard?.(index, current);
@@ -29502,8 +29649,9 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
     open,
     close,
     lean,
+    fullArt,
     get visible() {
-      return visible;
+      return visible || fullArt.visible;
     },
     get card() {
       return current;
@@ -29517,39 +29665,56 @@ function createCardView({ onDiscard = null, onClose = null } = {}) {
 // src/ui/cardHud.js
 // The fight's own hand, in the overlay's look (ui/overlayStyle.js), along the bottom of the screen as one band:
 //
-//   [stat column] ── rule ── [the drawn cards, then an outline per empty slot] ── rule ── [the deck]
+//   [stat column] ── rule ── [the drawn cards, spaced] ── rule ── [the deck]
 //
-// The stat column (ui/statColumn.js) is the body's own card: each stat with what the hand has done to it, and a
-// click on it holds that card up. A drawn card is the card template's mini face (ui/card/hud.js):
-// its art, its name and its first gain and deduct, in the look tuned in `?mode=cards`. Clicking one opens
-// ui/cardView.js, where it can be put back under the deck at any time. The deck is the template's back, its count
-// and wait to its left. The wait only gates:
-// once it has passed the deck lights up and the player draws (a click on it, or R — game/battle.js drawCard).
+// The band is three columns, the two sides equal and the hand in the middle, so the hand is centred on the screen
+// whatever it holds, with a rule drawn to its middle on either side. The drawn cards stand apart from one another
+// and lean a few degrees each way, in a fixed order derived from the card itself, so a hand reads as a hand of
+// cards and never reshuffles under the eye. The stat column
+// (ui/statColumn.js) is the body's own card: each stat with what the hand has done to it, and a click on it holds
+// that card up. A drawn card is the card template's mini face (ui/card/hud.js): its art, its name and its first
+// gain and deduct, in the look tuned in `?mode=cards`. Clicking one opens ui/cardView.js, where it can be put back
+// under the deck at any time. The deck is the template's back, its count and wait to its left. The wait only
+// gates: once it has passed the deck lights up and the player draws (a click on it, or R — game/battle.js drawCard).
 //
 // It is DOM, rewritten only when something it shows changes; the wait and the count are touched every frame.
 // Nothing here knows what a card does; it reads game/battle.js and nothing else.
 
-// The template's mini face (112 x 156) scaled to the hand slot the band was laid out for (126 x 176).
-const HAND_K = 126 / 112;
+// The template's mini face (112 x 156) scaled to the hand slot the band was laid out for (176 x 245); the deck is
+// the same card at the smaller 150 x 209 it has always been.
+const HAND_K = 176 / 112;
+const DECK_K = 150 / 112;
+
+// A card's lean in the hand, from where it stands in the fan: one card stands upright and centred, two tip apart
+// one each way, three or more fan evenly about the middle. The outer cards sit a touch lower, so the fan reads as
+// one shape. Its z runs from the edge of the fan in, so no card hides the middle one's face.
+function leanOf(index, count) {
+  if (count < 2) return { rot: 0, dy: 0, z: 4 };
+  const half = (count - 1) / 2;
+  const spread = count === 2 ? 4 : Math.min(7, 3.2 + count * 0.9);
+  const off = (index - half) / half;
+  return { rot: off * spread, dy: Math.round(Math.abs(off) * 7), z: 4 - Math.round(Math.abs(off) * 2) };
+}
 
 function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
   const root = document.createElement('div');
   root.id = 'cards';
   root.className = 'hidden';
 
-  // The band along the bottom: stats, a rule, the hand, a rule, the deck.
+  // The band along the bottom: stats, a rule, the hand, a rule, the deck — the sides equal, the hand in the middle.
   const band = document.createElement('div');
   band.className = 'band';
   const statCol = createStatColumn({ onOpen: () => openBase() });
-  const ruleLeft = document.createElement('span');
-  ruleLeft.className = 'rule left';
   const hand = document.createElement('div');
   hand.className = 'hand';
+  // The hand sits between two rules drawn to the hand's middle, the same line the top corners use.
+  const mid = document.createElement('div');
+  mid.className = 'mid';
+  const ruleLeft = document.createElement('span');
+  ruleLeft.className = 'rule left';
   const ruleRight = document.createElement('span');
   ruleRight.className = 'rule right';
-  const hint = document.createElement('div');
-  hint.className = 'hint';
-  hint.textContent = 'open a card to put it back under the deck';
+  mid.append(ruleLeft, hand, ruleRight);
 
   const pile = document.createElement('div');
   pile.className = 'pile';
@@ -29559,7 +29724,7 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
     '<span class="count"></span>' +
     '<span class="under"></span>' +
     '</div>' +
-    `<div class="tcg back">${hudBackHtml('mini', HAND_K)}<span class="fill"></span><span class="call">DRAW · R</span></div>`;
+    `<div class="tcg back">${hudBackHtml('mini', DECK_K)}<span class="fill"></span><span class="call">DRAW · R</span></div>`;
   const pileFill = pile.querySelector('.fill');
   const pileCount = pile.querySelector('.count');
   const pileUnder = pile.querySelector('.under');
@@ -29570,12 +29735,8 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
     else battle?.drawCard?.();
   });
 
-  // One line of what just happened: a card drawn, a card put back, a blow taken.
-  const ticker = document.createElement('div');
-  ticker.className = 'ticker';
-
-  band.append(statCol.el,ruleLeft, hand, ruleRight, pile);
-  root.append(band, hint, ticker);
+  band.append(statCol.el, mid, pile);
+  root.append(band);
   document.body.append(root);
 
   // The shrine's offer, drawn whether or not there is a deck yet: it is the one thing on screen before the
@@ -29586,7 +29747,6 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
   document.body.append(promptEl);
 
   let handKey = '';
-  let lastEvent = null;
 
   // Reading a card holds the game (main.js), so the viewer is the HUD's to open and close.
   const view = createCardView({
@@ -29595,10 +29755,7 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
       // Any card that is not the body's own floor can go back under the deck at any time, not only when the hand
       // is full: a card you do not want is a card you should not have to carry until the next one arrives.
       if (!deck || index <= 0 || index >= deck.hand.length) return false;
-      const card = deck.hand[index];
       onDiscard ? onDiscard(index) : battle.discard(index);
-      // The hand behind the viewer is redrawn on the next frame; this only says it went.
-      if (card) lastEvent = null;
       return true;
     },
   });
@@ -29611,10 +29768,6 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
       index,
       canDiscard: Boolean(deck && !card.base && index > 0),
       line: live,
-      after: appliedSummary(battle?.stats),
-      foot: card.base
-        ? `the body's floor · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim()
-        : `drawn · ${deck ? `${deck.hand.length - 1} of ${deck.capacity - 1} slots` : ''}`.trim(),
     });
   }
 
@@ -29624,25 +29777,21 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
     if (card) openCard(card, 0);
   }
 
-  function cardNode(card, index) {
+  function cardNode(card, index, at, count) {
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'hcard';
     node.dataset.suit = card.suit ?? 'ash';
     node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
+    const lean = leanOf(at, count);
+    node.style.setProperty('--rot', `${lean.rot.toFixed(2)}deg`);
+    node.style.setProperty('--dy', `${lean.dy}px`);
+    node.style.setProperty('--z', String(lean.z));
     node.innerHTML = hudFaceHtml(card, 'mini', HAND_K);
-    node.title = `${card.name} — open the card`;
     node.addEventListener('click', (event) => {
       event.stopPropagation();
       openCard(card, index);
     });
-    return node;
-  }
-
-  function emptyNode() {
-    const node = document.createElement('div');
-    node.className = 'tcg empty';
-    node.title = 'an empty slot — the deck fills it';
     return node;
   }
 
@@ -29655,9 +29804,10 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
     if (key === handKey) return;
     handKey = key;
     hand.textContent = '';
-    // The base card is the stat column; the hand is the drawn cards and the slots still open.
-    for (const [index, card] of deck.hand.entries()) if (index > 0 && !card.base) hand.append(cardNode(card, index));
-    for (let i = deck.hand.length; i < deck.capacity; i += 1) hand.append(emptyNode());
+    // The base card is the stat column; the hand is the drawn cards only. A slot still open is nothing on screen:
+    // the hand is as wide as what it holds, and grows a card when one is drawn.
+    const drawn = deck.hand.filter((card, i) => i > 0 && !card.base);
+    for (const [at, card] of drawn.entries()) hand.append(cardNode(card, deck.hand.indexOf(card), at, drawn.length));
   }
 
   // Every frame: the clock, the deck's count, and whether the hand is asking to be cut down.
@@ -29677,10 +29827,6 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
     statCol.update(battle?.line ?? null);
 
     const needs = deck.needsDiscard();
-    hand.classList.toggle('cutting', needs);
-    // Any card but the body's own can go back, so the hint is up whenever there is one to put back — not only
-    // when the hand is full.
-    hint.classList.toggle('on', deck.hand.length > 1);
     const held = deck.hand.filter((card) => !card.base).length;
     pileCount.innerHTML = `${deck.pile.length}<small> / ${deck.pile.length + held}</small>`;
     const wait = Number(deck.wait) || 0;
@@ -29698,15 +29844,6 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
             ? `ready in ${deck.countdown.toFixed(1)}s`
             : 'waits for the fight';
     pile.classList.toggle('waiting', deck.needsDiscard());
-
-    const event = battle.events[battle.events.length - 1];
-    if (event !== lastEvent) {
-      lastEvent = event;
-      ticker.textContent = event?.text ?? '';
-      ticker.className = `ticker show ${event?.kind ?? ''}`;
-    } else if (event && performance.now() - event.at > 2400) {
-      ticker.classList.remove('show');
-    }
   }
 
   return {
@@ -29728,7 +29865,6 @@ function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
     // A rebuilt deck (or none) is a different hand.
     reset() {
       handKey = '';
-      lastEvent = battle?.events[battle.events.length - 1] ?? null;
     },
   };
 }
@@ -29878,8 +30014,9 @@ function createNameplates() {
 // The two top corners of the fight's overlay (ui/overlayStyle.js).
 //
 // Top left: the body in a diamond, health as a long pale bar with armour and the breath as hairlines under it,
-// and the numbers under those. Top right: how many foes are still standing out of how many the room holds, on a
-// rule that fades in from the left, with the body's base card under it.
+// and the numbers on one line under those, each field in its own fixed column so the row never reflows.
+// Top right: how many foes are still standing out of how many the room holds, and the body's base card beside it
+// on the same line, on a rule that fades in from the right. Both corners are single lines: nothing here wraps.
 //
 // Drawn only while a deck is armed, and written only when a number it shows changes.
 
@@ -29894,13 +30031,15 @@ function createTopOverlay() {
     '<em class="bar hp"><b></b></em>' +
     '<em class="bar arm"><b></b></em>' +
     '<em class="bar stam"><b></b></em>' +
-    '<span class="num"></span>' +
+    '<span class="num"><b></b><i></i><em></em></span>' +
     '</div>' +
     '</div>' +
     '<div class="foes">' +
-    '<div class="row"><span class="ov-dia"><i></i></span><span class="label"></span></div>' +
     '<span class="rule"></span>' +
-    '<span class="sub"></span>' +
+    '<div class="row">' +
+    '<span class="ov-dia"><i></i></span>' +
+    '<span class="label"></span>' +
+    '</div>' +
     '</div>';
   document.body.append(root);
 
@@ -29909,9 +30048,10 @@ function createTopOverlay() {
   const hp = fill('hp');
   const arm = fill('arm');
   const stam = fill('stam');
-  const num = root.querySelector('.vitals .num');
+  const numHealth = root.querySelector('.vitals .num b');
+  const numMax = root.querySelector('.vitals .num i');
+  const numArm = root.querySelector('.vitals .num em');
   const foeLabel = root.querySelector('.foes .label');
-  const foeSub = root.querySelector('.foes .sub');
   let last = '';
 
   const share = (value, max) => (max > 0 ? `${Math.max(0, Math.min(100, (value / max) * 100)).toFixed(1)}%` : '0%');
@@ -29928,7 +30068,7 @@ function createTopOverlay() {
     const maxHealth = Math.round(Number(v.maxHealth) || 0);
     const armor = Math.round(Number(v.armor) || 0);
     const maxArmor = Math.round(Number(v.maxArmor) || 0);
-    const key = `${health}/${maxHealth}/${armor}/${maxArmor}/${Math.round(s.value)}/${s.max}/${s.broken}/${standing}/${foes.length}/${battle.base?.name}`;
+    const key = `${health}/${maxHealth}/${armor}/${maxArmor}/${Math.round(s.value)}/${s.max}/${s.broken}/${standing}/${foes.length}`;
     if (key === last) return;
     last = key;
     hp.style.width = share(health, maxHealth);
@@ -29937,9 +30077,12 @@ function createTopOverlay() {
     stam.style.width = share(s.value, s.max);
     track('stam').classList.toggle('bare', !(s.max > 0));
     track('stam').classList.toggle('broken', s.broken === true);
-    num.innerHTML = `<b>${health}</b> / ${maxHealth}` + (maxArmor > 0 ? `<em>ARM ${armor}</em>` : '');
+    numHealth.textContent = String(health);
+    numMax.textContent = `/ ${maxHealth}`;
+    // The armour field keeps its place whether or not the body has any, so the row's columns never shift.
+    numArm.textContent = maxArmor > 0 ? `ARM ${armor}` : 'ARM —';
+    numArm.classList.toggle('bare', maxArmor <= 0);
     foeLabel.textContent = `FOES ${standing} / ${foes.length}`;
-    foeSub.textContent = battle.base?.name ?? '';
   }
 
   return { update, root };
@@ -30062,28 +30205,8 @@ const CARD_CSS = `
 .tcg.base.big .tcg-text li { font-size: 0.56em; }
 
 /* ---- in the hand ------------------------------------------------------------------------------ */
-#cards .hand .tcg { cursor: pointer; transition: transform 0.16s ease-out, border-color 0.16s, box-shadow 0.16s; }
-#cards .hand .tcg:hover, #cards .hand .tcg:focus-visible {
-  transform: translateY(-1.2em) scale(1.06);
-  border-color: rgba(232, 228, 220, 0.85);
-  box-shadow: 0 1.2em 2.4em rgba(0, 0, 0, 0.55), 0 0 1.4em color-mix(in srgb, var(--tint, #8a6fa8) 35%, transparent);
-  outline: none;
-  z-index: 2;
-}
-#cards .hand .tcg.empty {
-  cursor: default;
-  background: rgba(12, 12, 14, 0.22);
-  border: 0.1em dashed rgba(232, 228, 220, 0.2);
-  box-shadow: none;
-  display: grid;
-  place-items: center;
-}
-#cards .hand .tcg.empty::after { content: ''; width: 1em; height: 1em; transform: rotate(45deg); border: 0.08em solid rgba(232, 228, 220, 0.2); }
-#cards .hand .tcg.empty:hover { transform: none; }
-#cards .hand.cutting .tcg:not(.empty) { border-color: rgba(255, 217, 168, 0.65); }
-#cards .rule { margin-bottom: 5.4em; font-size: 10px; }
-#cards .hint { bottom: 222px; }
-#cards .ticker { bottom: 240px; }
+/* The hand's cards are laid out by ui/cardHud.js; the rules beside them are ui/overlayStyle.js. A slot still
+   open is drawn as nothing at all: the hand is as wide as the cards in it. */
 
 /* ---- the deck: the same card, face down, with its count and its wait to its left ---------------- */
 #cards .pile { pointer-events: auto; display: flex; align-items: flex-end; gap: 14px; cursor: default; }
@@ -30154,47 +30277,35 @@ const CARD_CSS = `
 /* ---- the template's face in the hand, the deck and held up (ui/card/hud.js) -------------------- */
 .hcard { all: unset; position: relative; display: block; box-sizing: border-box; flex: none; border-radius: 6px; }
 .hcard .hud-face, #cards .pile .back .hud-face { display: block; line-height: 0; }
-#cards .hand .hcard { cursor: pointer; transition: transform 0.16s ease-out, box-shadow 0.16s; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45); }
-#cards .hand .hcard:hover, #cards .hand .hcard:focus-visible {
-  transform: translateY(-12px) scale(1.06);
-  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55), 0 0 14px color-mix(in srgb, var(--tint, #8a6fa8) 35%, transparent);
-  outline: none;
-  z-index: 2;
+/* A hand of cards: a clear space between them, each leaning by its own few degrees (cardHud.js sets --rot), with the
+   bottom corners as the pivot. Nothing glows and no card gains a line: a card is its own shape. */
+#cards .hand .hcard {
+  cursor: pointer;
+  z-index: var(--z, 0);
+  transform: translateY(var(--dy, 0px)) rotate(var(--rot, 0deg));
+  transform-origin: 50% 100%;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+  transition: transform 0.16s ease-out, box-shadow 0.16s;
 }
-#cards .hand.cutting .hcard { box-shadow: 0 0 0 1px rgba(255, 217, 168, 0.65), 0 6px 16px rgba(0, 0, 0, 0.45); }
-#cards .pile .tcg.back { padding: 0; border: 0; background: none; }
+/* No outline in any state: a hovered card lifts, and nothing more. */
+#cards .hand .hcard:hover, #cards .hand .hcard:focus-visible {
+  transform: translateY(-20px) rotate(0deg) scale(1.05);
+  z-index: 9;
+  box-shadow: 0 16px 28px rgba(0, 0, 0, 0.6);
+  outline: none;
+}
+#cards .pile .tcg.back { padding: 0; border: 0; background: none; width: var(--hand-w); height: var(--hand-h); }
 #cards .pile .back .hud-face { position: absolute; inset: 0; }
 #cards .pile .back .fill { z-index: 1; border-radius: 0 0 4px 4px; }
 #cards .pile .back .call { z-index: 2; }
 #cardview .hcard.big { border-radius: 8px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7); overflow: hidden; }
-#cardview .hcard.big .sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(38% 30% at var(--sheenX, 50%) var(--sheenY, 50%), rgba(255, 255, 255, 0.12), transparent 70%);
-  pointer-events: none;
-}
 
 /* ---- held up (ui/cardView.js) ------------------------------------------------------------------ */
 #cardview .tcg.big { font-size: clamp(16px, calc((100vh - 230px) / 17.6), 32px); border-radius: 0.5em; box-shadow: 0 1.2em 3em rgba(0, 0, 0, 0.7); overflow: hidden; }
-#cardview .tcg.big .sheen {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(38% 30% at var(--sheenX, 50%) var(--sheenY, 50%), rgba(255, 255, 255, 0.12), transparent 70%);
-  pointer-events: none;
-}
-#cardview .foot {
-  max-width: 560px;
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  text-align: center;
-  color: var(--ov-faint, #5f5d58);
-  line-height: 1.7;
-}
 #cardview .acts { display: flex; gap: 14px; }
-#cardview .acts button {
+/* A button cut at two corners. The cut is the clip-path; the line along it is drawn by the ::after in two pieces,
+   because a clipped border stops short of the corner it is cut at. */
+#cardview .acts button, #cardview .art {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -30212,14 +30323,90 @@ const CARD_CSS = `
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-#cardview .acts button::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
-#cardview .acts button:hover { background: rgba(232, 228, 220, 0.14); border-color: rgba(232, 228, 220, 0.85); }
+#cardview .acts button::after, #cardview .art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px)),
+    linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px));
+  background-size: 11px 11px, 11px 11px;
+  background-position: -0.5px -0.5px, calc(100% + 0.5px) calc(100% + 0.5px);
+  background-repeat: no-repeat;
+}
+#cardview .acts button::before, #cardview .art::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
+#cardview .acts button:hover, #cardview .art:hover { background: rgba(232, 228, 220, 0.14); border-color: rgba(232, 228, 220, 0.85); }
+/* Full art stands in the top right of the screen, clear of the card. */
+#cardview .art { position: fixed; top: 22px; right: 26px; }
 #cardview .acts button.shut { color: #101012; background: var(--ov-ink, #e8e4dc); border-color: var(--ov-ink, #e8e4dc); }
 #cardview .acts button.shut:hover { background: #fff; }
 #cardview .acts button.put { color: var(--ov-down, #d0716a); border-color: rgba(208, 113, 106, 0.55); }
 #cardview .acts button.put:hover { background: rgba(208, 113, 106, 0.16); border-color: var(--ov-down, #d0716a); }
 #cardview .acts button[hidden] { display: none; }
-#cardview .note { color: var(--ov-faint, #5f5d58); font-size: 10px; letter-spacing: 0.12em; }
+
+/* ---- full art (ui/card/fullArt.js): the card's picture to the edges, its text along the bottom ------------ */
+#fullart { position: fixed; inset: 0; z-index: 24; background: #08090c; }
+#fullart.hidden { display: none; }
+#fullart .art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: 50% 42%;
+  background-color: #121417;
+}
+#fullart .veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(9, 10, 13, 0) 42%, rgba(9, 10, 13, 0.72) 68%, #090a0d 100%);
+  pointer-events: none;
+}
+#fullart .word {
+  position: absolute;
+  left: 8vw;
+  right: 8vw;
+  bottom: 6vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 1100px;
+  color: var(--ov-ink, #e8e4dc);
+}
+#fullart .name {
+  font-family: var(--font-display, inherit);
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(28px, 5.2vw, 64px);
+  line-height: 1.02;
+  letter-spacing: 0.01em;
+}
+#fullart .type { font-size: 11px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--ov-dim, #9a978f); }
+#fullart .rows { display: flex; flex-wrap: wrap; gap: 8px 26px; }
+#fullart .row { display: flex; align-items: center; gap: 8px; font-size: 13px; letter-spacing: 0.14em; color: var(--ov-ink, #e8e4dc); }
+#fullart .row .mc-ic { width: 16px; height: 16px; color: var(--ov-dim, #9a978f); }
+#fullart .row.gain .val { color: var(--ov-up, #a9c98f); }
+#fullart .row.deduct .val { color: var(--ov-down, #d0716a); }
+#fullart .rule { line-height: 1.55; font-size: 14px; color: var(--ov-ink, #e8e4dc); max-width: 72ch; }
+#fullart .rule b { font-weight: 600; }
+#fullart .flavor { font-style: italic; font-size: 13px; color: var(--ov-dim, #9a978f); }
+#fullart .shut {
+  position: absolute;
+  top: 22px;
+  right: 26px;
+  height: 38px;
+  padding: 0 20px;
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ov-ink, #e8e4dc);
+  background: rgba(10, 10, 12, 0.6);
+  border: 1px solid rgba(232, 228, 220, 0.4);
+  cursor: pointer;
+}
+#fullart .shut:hover { background: rgba(232, 228, 220, 0.16); }
+/* the word block is a .mcui so it wears the card's own fonts and tokens */
+#fullart .word { box-sizing: border-box; }
 `;
 
 // src/ui/overlayStyle.js
@@ -30309,91 +30496,107 @@ const CSS = `
 #ov-top.hidden { display: none; }
 #ov-top .vitals { position: absolute; top: 22px; left: 26px; display: flex; align-items: center; gap: 12px; }
 #ov-top .vitals .ov-dia { --d: 40px; }
-#ov-top .vitals .col { display: flex; flex-direction: column; gap: 5px; }
-#ov-top .vitals .bar { width: 168px; height: 6px; background: rgba(232, 228, 220, 0.14); overflow: hidden; }
+#ov-top .vitals .col { display: flex; flex-direction: column; gap: 5px; width: 184px; }
+#ov-top .vitals .bar { width: 100%; height: 6px; background: rgba(232, 228, 220, 0.14); overflow: hidden; }
 #ov-top .vitals .bar b { display: block; height: 100%; background: linear-gradient(90deg, #d8d3c9, #f6f3ec); transition: width 0.15s; }
 #ov-top .vitals .bar.arm, #ov-top .vitals .bar.stam { height: 2px; }
 #ov-top .vitals .bar.arm b { background: #8fb4cc; }
 #ov-top .vitals .bar.stam b { background: #b9c48e; }
 #ov-top .vitals .bar.stam.broken b { background: var(--ov-down); }
 #ov-top .vitals .bar.bare { display: none; }
-#ov-top .vitals .num { font-size: 11px; letter-spacing: 0.12em; color: var(--ov-dim); font-variant-numeric: tabular-nums; }
-#ov-top .vitals .num b { color: var(--ov-ink); font-weight: 400; }
-#ov-top .vitals .num em { font-style: normal; color: #8fb4cc; margin-left: 10px; }
-#ov-top .foes { position: absolute; top: 26px; right: 30px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-#ov-top .foes .row { display: flex; align-items: center; gap: 10px; font-size: 11px; letter-spacing: 0.2em; color: var(--ov-ink); }
-#ov-top .foes .ov-dia { --d: 16px; }
+/* One line, three fields, each on its own column: the numbers never wrap and never push each other along. */
+#ov-top .vitals .num {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  height: 15px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--ov-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#ov-top .vitals .num b { width: 44px; text-align: right; color: var(--ov-ink); font-weight: 400; }
+#ov-top .vitals .num i { width: 52px; font-style: normal; }
+#ov-top .vitals .num em { flex: 1 1 auto; font-style: normal; text-align: right; color: #8fb4cc; }
+#ov-top .vitals .num em.bare { color: var(--ov-faint); }
+#ov-top .foes { position: absolute; top: 26px; right: 30px; display: flex; align-items: center; gap: 10px; }
+#ov-top .foes .row { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: 0.2em; color: var(--ov-ink); white-space: nowrap; }
+#ov-top .foes .ov-dia { --d: 17px; }
 #ov-top .foes .ov-dia i { width: 4px; height: 4px; transform: rotate(45deg); background: var(--ov-ink); }
-#ov-top .foes .rule { width: 118px; height: 1px; background: linear-gradient(90deg, transparent, var(--ov-line)); }
-#ov-top .foes .sub { font-size: 9px; letter-spacing: 0.18em; color: var(--ov-faint); text-transform: uppercase; }
-body.battle #hud { top: 92px; opacity: 0.55; }
+#ov-top .foes .label { width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+#ov-top .foes .rule { width: 100px; height: 1px; background: linear-gradient(90deg, transparent, var(--ov-line)); }
+body.battle #hud { top: 92px; opacity: 0.55; max-width: 300px; }
+body.battle #hud > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- the bottom band (src/ui/cardHud.js, src/ui/statColumn.js) -------------------------------- */
-#cards { position: fixed; inset: 0; pointer-events: none; z-index: 8; font-family: inherit; }
+#cards { position: fixed; inset: 0; pointer-events: none; z-index: 8; font-family: inherit; --hand-w: 150px; --hand-h: 209px; }
 #cards.hidden { display: none; }
+/* Three columns, the two sides the same width: the hand sits in the middle of the screen whatever it holds. */
 #cards .band {
   position: absolute;
   left: 26px;
   right: 30px;
   bottom: 18px;
-  display: flex;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  column-gap: 22px;
 }
-/* The thin rule the whole band hangs on: stats to hand, hand to deck. */
-#cards .rule { flex: 1 1 40px; height: 1px; margin: 0 14px 40px; background: var(--ov-line); min-width: 24px; }
-#cards .rule.left { background: linear-gradient(90deg, var(--ov-line), var(--ov-line) 80%, rgba(232,228,220,0.12)); }
-#cards .rule.right { background: linear-gradient(90deg, rgba(232,228,220,0.12), var(--ov-line) 20%, var(--ov-line)); }
 
-/* The stat column: icon, name, number, and what the hand has done to it. */
+/* The stat column: icon, name, number, and what the hand has done to it — one row each, in fixed columns. */
 #cards .stats {
+  grid-column: 1;
+  justify-self: start;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 2px 18px 6px 0;
-  border-right: 1px solid var(--ov-line);
+  padding: 2px 0 6px;
   cursor: pointer;
-  min-width: 112px;
+  width: 256px;
 }
-#cards .stats .s { display: grid; grid-template-columns: 16px minmax(34px, auto) auto auto; align-items: center; gap: 0 8px; font-size: 11px; letter-spacing: 0.14em; color: var(--ov-dim); }
-#cards .stats .s svg { width: 15px; height: 15px; color: var(--ov-dim); }
-#cards .stats .s b { font-weight: 400; color: var(--ov-ink); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
-#cards .stats .s em { font-style: normal; font-size: 9px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+#cards .stats .s {
+  display: grid;
+  grid-template-columns: 19px 104px 58px 50px;
+  align-items: center;
+  gap: 0 8px;
+  height: 21px;
+  font-size: 14px;
+  letter-spacing: 0.14em;
+  color: var(--ov-dim);
+  white-space: nowrap;
+}
+#cards .stats .s svg { width: 18px; height: 18px; color: var(--ov-dim); }
+#cards .stats .s span { overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; }
+#cards .stats .s b { text-align: right; font-weight: 400; color: var(--ov-ink); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+#cards .stats .s em { font-style: normal; font-size: 12px; text-align: right; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
 #cards .stats .s.up em, #cards .stats .s.up svg { color: var(--ov-up); }
 #cards .stats .s.down em, #cards .stats .s.down svg { color: var(--ov-down); }
 #cards .stats:hover .s b { color: #fff; }
 
-/* The hand's cards and the deck: src/ui/cardStyle.js. */
-#cards .hand { pointer-events: auto; display: flex; gap: 14px; align-items: flex-end; }
-
-#cards .hint {
-  position: absolute;
-  left: 50%;
-  bottom: 146px;
-  transform: translateX(-50%);
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ov-faint);
-  opacity: 0;
-  transition: opacity 0.2s;
+/* The hand's cards and the deck: src/ui/cardStyle.js. The hand stands between two rules drawn to its middle — the
+   same line the top corners rule their headings with. */
+#cards .pile { grid-column: 3; justify-self: end; }
+#cards .mid {
+  grid-column: 2;
+  justify-self: center;
+  align-self: end;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  min-width: 0;
 }
-#cards .hint.on { opacity: 1; }
-#cards .ticker {
-  position: absolute;
-  left: 50%;
-  bottom: 164px;
-  transform: translateX(-50%);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--ov-ink);
-  opacity: 0;
-  transition: opacity 0.6s;
+#cards .mid .rule {
+  flex: 0 1 auto;
+  width: 92px;
+  min-width: 0;
+  align-self: center;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--ov-line));
 }
-#cards .ticker.show { opacity: 1; transition: opacity 0.12s; }
-#cards .ticker.hurt { color: var(--ov-down); }
-#cards .ticker.draw { color: #ffd9a8; }
+#cards .mid .rule.right { background: linear-gradient(90deg, var(--ov-line), transparent); }
+#cards .hand { pointer-events: auto; display: flex; align-items: flex-end; gap: 14px; padding-top: 24px; }
 
 `;
 
@@ -30786,9 +30989,7 @@ const topOverlay = createTopOverlay();
 // The two pools are not on the HUD: they float over the bodies that own them — the hero's base sigil and its
 // two bars, and every Creep's health — projected from the world each frame (ui/nameplates.js).
 const nameplates = createNameplates();
-// Where the shrine's camera stands while the screen is open, and how far it has eased toward it (0 to 1).
-let shrineShot = 0;
-const shrineStation = { position: null, target: null };
+// Opening the shrine screen leaves the camera where it is; there is no station move to ease back from.
 // The nearest shrine's answer: whether the body is standing in front of it, close enough to be offered.
 let atShrine = false;
 
@@ -31057,21 +31258,9 @@ function placeCamera(dt, flyDt) {
   const altar = shrineNow();
   atShrine = Boolean(altar) && !flying && altar.offers(lead.position);
 
-  // The shrine's station. While the card screen is open the camera steps out of the follow frame and stands in
-  // front of the shrine looking up at it, then eases back behind the hero when the screen closes. The blend is
-  // on real time, so it reads at any frame rate.
-  const want = shrineMenu.visible && altar ? 1 : 0;
-  shrineShot += (want - shrineShot) * Math.min(1, Math.max(0, dt) * 7);
-  if (Math.abs(want - shrineShot) < 0.002) shrineShot = want;
-  if (shrineShot > 0.002 && altar && !flying) {
-    // Smoothstep, so the camera leaves and arrives without a kick at either end.
-    const t = shrineShot * shrineShot * (3 - 2 * shrineShot);
-    const stationPos = altar.station.position;
-    const stationAt = altar.station.target;
-    const position = cameras.active().position.clone().lerp(new THREE.Vector3(stationPos.x, stationPos.y, stationPos.z), t);
-    const target = follow.target.clone().lerp(new THREE.Vector3(stationAt.x, stationAt.y, stationAt.z), t);
-    cameras.place(position, target);
-  }
+  // The shrine's station. The screen opened over the room leaves the camera where the player left it: no step
+  // in, no cut, nothing to come back from. (The shrine still offers a station — world/hub/altar.js — for a
+  // photograph of itself; nothing in play uses it.)
 }
 
 // The feel harness (tests/feel/) drives the game from here while the time control holds it: `count`

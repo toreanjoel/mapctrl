@@ -6,14 +6,21 @@
 // or it will not close. The same screen is where a deck is rebuilt between rounds, so it opens on whatever was
 // in the deck last time and the cards are simply put back.
 //
-// Everything here is DOM and data: `onBegin({ base, cardIds })` hands the finished deck to game/battle.js and
-// the 3D behind the scrim is the shrine itself (world/hub/altar.js), framed by the station camera.
+// Everything here is DOM and data: `onBegin({ base, cardIds })` hands the finished deck to game/battle.js. The
+// 3D behind the scrim is the shrine itself (world/hub/altar.js); the camera does not move for it. Every card on
+// the screen is the card template's own face (ui/card/hud.js), in the look tuned in `?mode=cards`, and the sheet
+// around them is the fight's overlay chrome — pale hairlines on dark glass — so the menu and the hand are one
+// language.
 
 import { CFG } from '../config.js';
-import { baseCards, poolCards, SUITS } from '../cards/shelf.js';
-import { modLines } from '../cards/labels.js';
+import { baseCards, poolCards } from '../cards/shelf.js';
 import { deriveStats } from '../cards/stats.js';
 import { STAT_ROWS, statText } from '../cards/labels.js';
+import { hudFaceHtml } from './card/hud.js';
+
+// Each card on the screen is the template's mini face, laid out four to a row in the pool column: 196 x 273,
+// the size the grid's own columns are cut for. The same size is used for a base card on the left.
+const SHRINE_K = 196 / 112;
 
 export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
   const bases = baseCards();
@@ -91,16 +98,14 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
   let open = false;
 
   const baseNodes = new Map();
-  for (const card of bases) {
+  for (const [index, card] of bases.entries()) {
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'basecard';
     node.dataset.suit = card.suit;
     node.dataset.id = card.id;
-    node.innerHTML =
-      `<span class="cname">${card.name}</span>` +
-      `<span class="cstats">${STAT_ROWS.map((row) => `<i>${row.name} ${statText(row.key, card.stats[row.key])}</i>`).join('')}</span>` +
-      `<span class="ctext">${card.text}</span>`;
+    // A base is a card like any other, so it is drawn as one: the same face the hand and the deck wear.
+    node.innerHTML = hudFaceHtml(card, 'mini', SHRINE_K, null, index + 1);
     node.addEventListener('click', () => {
       base = card;
       sync();
@@ -115,12 +120,8 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
     node.type = 'button';
     node.className = 'card';
     node.dataset.suit = card.suit;
-    const mods = modLines(card.mods);
-    node.innerHTML =
-      `<span class="cname">${card.name}</span>` +
-      `<span class="cmods">${mods.map((m) => `<i class="${m.good ? 'up' : 'down'}">${m.name} ${m.shown}</i>`).join('')}</span>` +
-      `<span class="ctext">${card.text}</span>` +
-      '<span class="pip"></span>';
+    node.dataset.id = card.id;
+    node.innerHTML = hudFaceHtml(card, 'mini', SHRINE_K) + '<span class="pip"></span>';
     node.addEventListener('click', () => toggle(card.id));
     poolNodes.set(card.id, node);
     grid.append(node);
@@ -140,12 +141,15 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
     const was = base.stats;
     for (const [id, node] of baseNodes) node.classList.toggle('on', id === base.id);
     totals.innerHTML = `<span class="label">this deck</span>${STAT_ROWS.map((row) => {
-      const value = row.key === 'speed' ? Math.round(stats.speed * 100) : stats[row.key];
-      const before = row.key === 'speed' ? Math.round(was.speed * 100) : was[row.key];
-      const delta = value - before;
-      const sign = delta > 0 ? 'up' : delta < 0 ? 'down' : '';
-      const suffix = row.key === 'speed' ? '%' : '';
-      return `<div class="stat"><span>${row.name}</span><b>${value}${suffix}</b><i class="${sign}">${delta > 0 ? '+' : ''}${delta || ''}</i></div>`;
+      // Both figures go through the same printer, so a share prints as a whole percent and a change of a share
+      // is the change of that percent — never a raw float.
+      const value = Number(stats[row.key]);
+      const before = Number(was[row.key]);
+      const shown = statText(row.key, value);
+      const moved = Number.isFinite(value) && Number.isFinite(before) ? statText(row.key, value - before) : '';
+      const sign = Number.isFinite(value) && Number.isFinite(before) ? (value > before ? 'up' : value < before ? 'down' : '') : '';
+      const delta = moved && moved !== statText(row.key, 0) ? `${value > before ? '+' : ''}${moved}` : '';
+      return `<div class="stat"><span>${row.name}</span><b>${shown}</b><i class="${sign}">${delta}</i></div>`;
     }).join('')}`;
     for (const [id, node] of poolNodes) {
       const at = picked.indexOf(id);

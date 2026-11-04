@@ -1,0 +1,10 @@
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+const out = await build({ entryPoints: ['src/main.js'], bundle: true, format: 'esm', write: false, external: ['three', 'three/addons/*'], target: 'es2020', loader: { '.txt': 'text' } });
+const bundle = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+const tpl = readFileSync('src/page.html', 'utf8');
+const make = (a, b) => tpl.replace('%THREE%', () => a).replace('%ADDONS%', () => b).replace('%BUNDLE%', () => bundle);
+mkdirSync('dist', { recursive: true });
+writeFileSync('dist/index.html', make('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js', 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/'));
+writeFileSync('dist/test.html', '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + make('/node_modules/three/build/three.module.js', '/node_modules/three/examples/jsm/'));
+console.log('built', (bundle.length / 1024).toFixed(1) + ' KB');

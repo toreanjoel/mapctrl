@@ -17,9 +17,10 @@ worth beating, and it moves independently of `$/turn`.
 | `s08` | phase 8: the feel pass — fixed tick, per-body hitstop, data moves, three-cut combo, roll, string, guard, tuning lab, verify suite | $26.87 / $1.00 | 421 | 0.064 | 16 | $1.68 | 8 | overrun | closed |
 | `s09` | phase 9: the shrine and the deck — the lip clamp, turning by degrees, ground force, the robed shrine, the 30-card pool, the deck clock, the stats line, nameplates and the card screens | $1.13 / $1.00 | 672 | 0.002 | 13 | $0.087 | 7 | overrun | closed |
 | `s10` | phase 10: spec-8efe45 run goal by goal in one night — clip slots, named config, the guard, the turn, the swing's frame, the deflect, breath, the body's reactions, the cards as data with a colour per card, the enemy line, grass and wind, placement, the VFX pass, the cut off the blade tip, and the card-and-overlay pass | $13.11 / $1.00 | 2129 | 0.006 | 13 | $1.01 | 6 | overrun | closed |
-| **Total** | | **$75.22** | **7098** | | **101** | **$0.74** | **59** | | |
+| `s11` | phase 11: spec-bb55cb — the mode router, the card sandbox, the card template in the HUD, and the UI pass on the HUD, the hand, the shrine and the full-art view | $3.63 / $1.00 | 510 | 0.007 | 5 | $0.73 | 3 | overrun | closed |
+| **Total** | | **$78.85** | **7608** | | **106** | **$0.74** | **62** | | |
 
 Baseline — `s01`: $0.93 over 366 turns, $0.003/turn.
-Cost vs outcome — $75.22 over 9 sessions bought 101 delivered items at $0.74 each, with 59 carried forward.
+Cost vs outcome — $78.85 over 10 sessions bought 106 delivered items at $0.74 each, with 62 carried forward.
 
 Unmeasured — `s06` (Claude Code + Opus on the user's subscription, outside nullrouter): 20 delivered, 6 carried. Listed, and kept out of the totals: there is no per-call record to put a cost beside them.

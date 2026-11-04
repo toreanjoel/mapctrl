@@ -1,0 +1,14 @@
+Phase 11 — checks, run at close from the repo root on 2026-11-04.
+Every line below is copied from the tool's own last line.
+
+node build.mjs                                index.html — 171 modules, 1411.4 kB
+node tests/feel/modes.mjs                     no page errors (27 rows: every card at 240x336,
+                                              360x504 and 112x156, each back, turntable turn and
+                                              reset, art uploaded through the filter and removed,
+                                              no room behind the sandbox)
+node tests/feel/smoke.mjs                     no page errors (the room boots, the fight plays)
+node .nullrouter/tools/name-collide.mjs       no collisions
+
+Not run at close: deck-check, overlay-check, panel-check, hub-smoke, creep-check — unchanged this
+phase, and none of them touches the modes, the template or the HUD pass.
+mode=vfx is not covered by modes.mjs yet: the sandbox's second half is spec goal 3.

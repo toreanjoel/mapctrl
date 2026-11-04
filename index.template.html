@@ -344,6 +344,8 @@
   #panel .note.head:first-child { margin-top: 2px; }
 
   /* ---- the shrine screen (src/ui/shrineMenu.js) --------------------------------------------- */
+  /* The same language as the hand: pale hairlines on dark glass, spaced capitals, and the cards themselves —
+     each one the card template's own face. Nothing here is a list of names. */
   #shrine {
     position: fixed;
     inset: 0;
@@ -353,129 +355,159 @@
     justify-content: center;
     padding: 18px;
     box-sizing: border-box;
-    background:
-      radial-gradient(120% 90% at 50% 0%, rgba(20, 16, 24, 0.45), rgba(8, 9, 13, 0.86) 70%),
-      rgba(8, 9, 13, 0.55);
-    backdrop-filter: blur(2px);
+    background: radial-gradient(120% 90% at 50% 40%, rgba(10, 10, 14, 0.5), rgba(6, 7, 10, 0.88) 70%);
+    backdrop-filter: blur(3px);
+    font-family: Archivo, 'Helvetica Neue', Arial, sans-serif;
+    color: #e8e4dc;
   }
   #shrine.hidden { display: none; }
   #shrine .sheet {
-    width: min(1180px, 100%);
+    width: min(1240px, 100%);
     max-height: 100%;
     display: flex;
     flex-direction: column;
-    background: rgba(14, 15, 20, 0.92);
-    border: 1px solid #34343d;
-    border-radius: 8px;
+    background: rgba(12, 13, 17, 0.9);
+    border: 1px solid rgba(232, 228, 220, 0.28);
     box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
-    overflow: hidden;
   }
   #shrine .head, #shrine .foot {
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 11px 16px;
-    border-bottom: 1px solid #2b2c34;
+    padding: 12px 18px;
+    border-bottom: 1px solid rgba(232, 228, 220, 0.16);
   }
-  #shrine .foot { border-bottom: 0; border-top: 1px solid #2b2c34; }
-  #shrine .head .title {
-    color: #e8dcc4;
-    font-size: 14px;
-    letter-spacing: 0.16em;
+  #shrine .foot { border-bottom: 0; border-top: 1px solid rgba(232, 228, 220, 0.16); }
+  #shrine .head .title { color: #e8e4dc; font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; }
+  #shrine .head .count {
+    flex: 1;
+    text-align: right;
+    color: #9a978f;
+    font-size: 11px;
+    letter-spacing: 0.2em;
     text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
   }
-  #shrine .head .count { flex: 1; color: #8b8f99; font-variant-numeric: tabular-nums; }
   #shrine .body { flex: 1; display: flex; min-height: 0; }
   #shrine .left {
-    width: 300px;
-    padding: 12px 14px;
-    border-right: 1px solid #2b2c34;
+    width: 320px;
+    padding: 14px 18px;
+    border-right: 1px solid rgba(232, 228, 220, 0.16);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 14px;
   }
-  #shrine .right { flex: 1; padding: 12px 14px; overflow-y: auto; min-width: 0; }
+  #shrine .right { flex: 1; padding: 14px 18px; overflow-y: auto; min-width: 0; }
+  /* A heading and a hairline to its right: the same rule the top corners and the hand use. */
   #shrine .label {
-    color: #b8925a;
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-  }
-  #shrine .bases { display: flex; flex-direction: column; gap: 6px; }
-  #shrine .basecard, #shrine .card {
-    position: relative;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 9px 10px;
-    background: linear-gradient(180deg, rgba(38, 39, 48, 0.9), rgba(22, 23, 30, 0.9));
-    border: 1px solid #34343d;
-    border-radius: 5px;
-    color: #d8d8d8;
-    font: inherit;
-    text-align: left;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 2px;
+    color: #6e685e;
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  #shrine .label::after { content: ''; flex: 1; height: 1px; background: rgba(232, 228, 220, 0.16); }
+  #shrine .bases { display: flex; flex-wrap: wrap; gap: 14px; }
+  #shrine .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; align-content: flex-start; justify-items: center; }
+
+  /* A card on the screen is the template's face and nothing else: no outline on hover and none when it is picked.
+     A card in the deck is marked by its number in the deck, at the top right, and by nothing drawn round it. */
+  #shrine .card, #shrine .basecard {
+    all: unset;
+    position: relative;
+    display: block;
+    flex: none;
     cursor: pointer;
-    transition: border-color 0.12s, transform 0.12s, background 0.12s;
+    border-radius: 4px;
+    outline: none;
+    transition: transform 0.14s;
   }
-  #shrine .basecard { border-left: 3px solid var(--suit, #8a6fa8); }
-  #shrine .card { border-left: 2px solid var(--suit, #8a6fa8); }
-  #shrine .card:hover, #shrine .basecard:hover { border-color: #6b6c78; transform: translateY(-1px); }
-  #shrine .basecard.on, #shrine .card.on {
-    background: linear-gradient(180deg, rgba(64, 54, 38, 0.95), rgba(30, 26, 20, 0.95));
-    border-color: #b8925a;
-  }
-  #shrine [data-suit="blade"] { --suit: #c25a48; }
-  #shrine [data-suit="ward"] { --suit: #4f7fa8; }
-  #shrine [data-suit="step"] { --suit: #7fa05a; }
-  #shrine [data-suit="ash"] { --suit: #8a6fa8; }
-  #shrine .cname { font-size: 12px; color: #ece7dd; }
-  #shrine .cstats, #shrine .cmods { display: flex; flex-wrap: wrap; gap: 6px; font-size: 10px; color: #9aa6ad; }
-  #shrine .cmods i.up { color: #93c27a; }
-  #shrine .cmods i.down { color: #cf7a74; }
-  #shrine .ctext { color: #6d717a; font-size: 10px; line-height: 1.35; }
+  #shrine .card .hud-face, #shrine .basecard .hud-face { display: block; line-height: 0; }
+  #shrine .card:hover, #shrine .basecard:hover { transform: translateY(-2px); }
   #shrine .pip {
     position: absolute;
-    top: 6px;
-    right: 8px;
-    color: #ffd9a8;
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
-  }
-  #shrine .grid {
+    top: -7px;
+    right: -7px;
+    width: 20px;
+    height: 20px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
-    gap: 6px;
+    place-items: center;
+    font-size: 10px;
+    letter-spacing: 0;
+    color: #101012;
+    background: #e8e4dc;
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    opacity: 0;
+    transition: opacity 0.12s;
   }
-  #shrine .totals { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+  #shrine .card.on .pip { opacity: 1; }
+
+  /* What the picks add up to: one row a stat, in fixed columns, so nothing reflows as the deck grows. */
+  #shrine .totals { display: flex; flex-direction: column; }
+  #shrine .totals .label { margin-bottom: 6px; }
   #shrine .totals .stat {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    color: #8b8f99;
-    font-size: 11px;
+    display: grid;
+    grid-template-columns: 1fr 56px 44px;
+    align-items: center;
+    gap: 0 8px;
+    height: 18px;
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #9a978f;
+    border-top: 1px solid rgba(232, 228, 220, 0.1);
     font-variant-numeric: tabular-nums;
-    border-top: 1px solid #23242b;
-    padding-top: 3px;
+    white-space: nowrap;
   }
-  #shrine .totals .stat b { color: #e8dcc4; font-weight: 600; }
-  #shrine .totals .stat i { width: 34px; text-align: right; font-style: normal; color: #5d616a; }
-  #shrine .totals .stat i.up { color: #93c27a; }
-  #shrine .totals .stat i.down { color: #cf7a74; }
-  #shrine .note { flex: 1; color: #6d717a; font-size: 11px; }
+  #shrine .totals .stat > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #shrine .totals .stat b { text-align: right; color: #e8e4dc; font-weight: 400; }
+  #shrine .totals .stat i { text-align: right; font-style: normal; font-size: 9px; color: #5f5d58; }
+  #shrine .totals .stat i.up { color: #a9c98f; }
+  #shrine .totals .stat i.down { color: #d0716a; }
+
+  #shrine .note { flex: 1; color: #6e685e; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; }
+  /* The screen's two buttons are the card view's buttons: cut twice, with the line along each cut. */
   #shrine .begin, #shrine .ghost {
-    padding: 6px 14px;
-    background: rgba(46, 38, 24, 0.9);
-    border: 1px solid #b8925a;
-    border-radius: 4px;
-    color: #ffd9a8;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 22px 0 18px;
     font: inherit;
     font-size: 11px;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: #e8e4dc;
+    background: rgba(14, 14, 16, 0.78);
+    border: 1px solid rgba(232, 228, 220, 0.38);
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
     cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
   }
-  #shrine .begin:disabled { background: rgba(24, 24, 30, 0.9); border-color: #34343d; color: #5d616a; cursor: default; }
-  #shrine .ghost { background: none; border-color: #3b3a3f; color: #b9bdc6; }
+  #shrine .begin::after, #shrine .ghost::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px)),
+      linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px), currentColor calc(50% + 0.2px), transparent calc(50% + 0.2px));
+    background-size: 11px 11px, 11px 11px;
+    background-position: -0.5px -0.5px, calc(100% + 0.5px) calc(100% + 0.5px);
+    background-repeat: no-repeat;
+  }
+  #shrine .begin::before { content: ''; width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
+  #shrine .begin { color: #101012; background: #e8e4dc; border-color: #e8e4dc; }
+  #shrine .begin:hover { background: #fff; }
+  #shrine .begin:disabled { color: #5f5d58; background: rgba(14, 14, 16, 0.6); border-color: rgba(232, 228, 220, 0.16); cursor: default; }
+  #shrine .ghost { background: none; border-color: rgba(232, 228, 220, 0.38); color: #9a978f; }
+  #shrine .ghost:hover { color: #e8e4dc; background: rgba(232, 228, 220, 0.1); }
 
   /* The bars over the bodies, the hand, the deck, the stat column and the top corners: src/ui/overlayStyle.js. */
   body.battle #feel { bottom: 112px; }
@@ -505,11 +537,11 @@
     will-change: transform;
   }
   /* The card itself, its buttons and its note: src/ui/cardStyle.js. */
-  /* The shrine's offer, before there is a deck: one line, low on the screen, gone the moment the screen opens. */
+  /* The shrine's offer, before there is a deck: one line, above the hand, gone the moment the screen opens. */
   #shrine-hint {
     position: fixed;
     left: 50%;
-    bottom: 168px;
+    bottom: 300px;
     transform: translateX(-50%);
     padding: 5px 12px;
     background: rgba(14, 15, 20, 0.72);
