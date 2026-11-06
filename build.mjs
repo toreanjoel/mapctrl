@@ -13,26 +13,105 @@ const OUT = 'index.html';
 const relativeImport = /import\s+(?:\*\s+as\s+\w+|\{[^}]*\})\s+from\s+'(\.\.?\/[^']+)';?/g;
 const bareImport = /import\s+(?:\*\s+as\s+\w+|\{[^}]*\})\s+from\s+'([^'.][^']*)';?/g;
 
+// `export { … } from '…'` pulls a module in as an import does; the VFX kit's index is made of them.
+const relativeReexport = /^export\s+\{[^}]*\}\s*from\s*'(\.\.?\/[^']+)';?/gm;
+
+// The VFX kit (src/vfx/, from the Style Lab handoff) is written as real modules whose private names
+// overlap each other's and the game's, so it cannot share the one scope. Each of its modules is wrapped
+// in its own function and hands back an object of its exports; the game reaches it only through
+// `import * as Name from '…/vfx/index.js'`. Everything reachable from this entry is wrapped.
+const KIT_ENTRY = 'src/vfx/index.js';
+
 const order = [];
 const seen = new Set();
+const visiting = new Set();
 const bare = new Set();
+const deps = new Map();
+const cycles = [];
 
 function collect(file) {
   const abs = resolve(root, file);
+  // A cycle is harmless in the shared scope, but a kit module must come after what it reads (checked below).
+  if (visiting.has(abs)) return void cycles.push(abs);
   if (seen.has(abs)) return;
   seen.add(abs);
+  visiting.add(abs);
   const src = readFileSync(abs, 'utf8');
-  for (const m of src.matchAll(relativeImport)) collect(resolve(dirname(abs), m[1]));
+  const mine = [];
+  for (const re of [relativeImport, relativeReexport]) {
+    for (const m of src.matchAll(re)) {
+      const dep = resolve(dirname(abs), m[1]);
+      mine.push(dep);
+      collect(dep);
+    }
+  }
   for (const m of src.matchAll(bareImport)) bare.add(m[0]);
+  visiting.delete(abs);
+  deps.set(abs, mine);
   order.push({ file: relative(root, abs), src });
 }
 
 collect('src/config.js');
 collect(ENTRY);
 
+const kit = new Set();
+(function mark(abs) {
+  if (kit.has(abs) || !deps.has(abs)) return;
+  kit.add(abs);
+  for (const d of deps.get(abs)) mark(d);
+})(resolve(root, KIT_ENTRY));
+for (const abs of cycles) if (kit.has(abs)) throw new Error(`import cycle through ${relative(root, abs)}, inside the VFX kit`);
+
+const kitId = (abs) => `__vfx_${relative(resolve(root, 'src/vfx'), abs).replace(/\.js$/, '').replace(/[^\w]/g, '_')}`;
+const names = (list) => list.split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+  const [from, to = from] = s.split(/\s+as\s+/);
+  return [from.trim(), to.trim()];
+});
+
+// One kit module as a function scope: its imports become reads off the modules before it, its exports
+// live getters on the object it returns.
+function scopeKit(file, src) {
+  const dir = dirname(resolve(root, file));
+  const at = (p) => kitId(resolve(dir, p));
+  const out = [];
+  let code = src
+    .replace(bareImport, '')
+    .replace(/^import\s+\*\s+as\s+(\w+)\s+from\s+'(\.\.?\/[^']+)';?/gm, (_, ns, p) => `const ${ns} = ${at(p)};`)
+    .replace(/^import\s+\{([^}]*)\}\s+from\s+'(\.\.?\/[^']+)';?/gm, (_, list, p) =>
+      `const { ${names(list).map(([a, b]) => (a === b ? a : `${a}: ${b}`)).join(', ')} } = ${at(p)};`)
+    .replace(/^export\s+\{([^}]*)\}\s*from\s*'(\.\.?\/[^']+)';?/gm, (_, list, p) => {
+      for (const [a, b] of names(list)) out.push([b, `${at(p)}.${a}`]);
+      return '';
+    })
+    .replace(/^export\s+\{([^}]*)\};?/gm, (_, list) => {
+      for (const [a, b] of names(list)) out.push([b, a]);
+      return '';
+    })
+    .replace(/^export\s+((?:async\s+)?(?:const|let|var|function\*?|class)\s+([A-Za-z_$][\w$]*))/gm, (_, decl, name) => {
+      out.push([name, name]);
+      return decl;
+    });
+  if (/^export\s/m.test(code) || /^import\s/m.test(code)) throw new Error(`${file}: an import or export the kit wrapper cannot read`);
+  const api = out.map(([n, e]) => `get ${n}() { return ${e}; }`).join(', ');
+  return `const ${kitId(resolve(root, file))} = (() => {\n${code.trim()}\nreturn { ${api} };\n})();`;
+}
+
+// A game module reaches the kit by namespace only, so no kit name lands in the shared scope.
+function kitImports(file, src) {
+  const dir = dirname(resolve(root, file));
+  return src.replace(/^import\s+(\*\s+as\s+\w+|\{[^}]*\})\s+from\s+'(\.\.?\/[^']+)';?/gm, (whole, what, p) => {
+    const abs = resolve(dir, p);
+    if (!kit.has(abs)) return whole;
+    const ns = /^\*\s+as\s+(\w+)$/.exec(what.trim());
+    if (!ns) throw new Error(`${file} imports names from the VFX kit; use import * as Name from '${p}'`);
+    return `const ${ns[1]} = ${kitId(abs)};`;
+  });
+}
+
 const body = order
   .map(({ file, src }) => {
-    const code = src
+    if (kit.has(resolve(root, file))) return `// ${file}\n${scopeKit(file, src)}`;
+    const code = kitImports(file, src)
       .replace(relativeImport, '')
       .replace(bareImport, '')
       .replace(/^export\s+(?=(async\s+)?(const|let|var|function|class)\s)/gm, '')
@@ -52,10 +131,26 @@ const body = order
 // `smoothstep` reach the page as a SyntaxError.
 const topLevel = /^(?:export\s+(?:default\s+)?)?(?:const|let|var|function|class|async function)\s+([A-Za-z_$][\w$]*)/;
 
+// Only the kit gets a namespace. A star import of another game module is stripped with the rest of the import
+// line, so the name it binds never exists and the page dies on the first frame that reads it. Export an object
+// and import it by name instead (cards/actives.js does this).
+const starImport = /^import\s+\*\s+as\s+\w+\s+from\s+'(\.\.?\/[^']+)';?/gm;
+function checkStarImports(file, src) {
+  for (const [, p] of src.matchAll(starImport)) {
+    if (!kit.has(resolve(dirname(resolve(root, file)), p))) throw new Error(`${file} star-imports ${p}; export an object and import it by name`);
+  }
+}
+
 function checkCollisions() {
   const owner = new Map();
   for (const { file, src } of order) {
-    for (const line of src.split('\n')) {
+    if (!kit.has(resolve(root, file))) checkStarImports(file, src);
+    // A kit module keeps its names in its own scope; a game module's namespace for the kit is a name here.
+    if (kit.has(resolve(root, file))) {
+      owner.set(kitId(resolve(root, file)), file);
+      continue;
+    }
+    for (const line of kitImports(file, src).split('\n')) {
       const m = topLevel.exec(line);
       if (!m) continue;
       const name = m[1];

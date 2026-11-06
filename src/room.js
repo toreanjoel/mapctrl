@@ -22,7 +22,7 @@ import { createHitboxView } from './render/hitboxView.js';
 import { createPost } from './render/post.js';
 import { toonSync } from './render/toon.js';
 import { xraySync } from './render/xray.js';
-import { outlineSync } from './render/outline.js';
+import { outlineSync, setSeeThrough } from './render/outline.js';
 import { createCameraRig } from './camera/camera.js';
 import { createFollowCamera } from './camera/follow.js';
 import { createFreeFly } from './camera/freefly.js';
@@ -36,11 +36,15 @@ import { createDamageNumbers } from './vfx/damageNumbers.js';
 import { createDust } from './vfx/dust.js';
 import { createGroundForce } from './vfx/groundForce.js';
 import { createDashTrail } from './vfx/dashTrail.js';
-import { createSmear } from './vfx/smear.js';
 import { createLook } from './vfx/look.js';
-import { createAura } from './vfx/aura.js';
-import { auraNameOf } from './cards/colour.js';
-import { smokeStir, stirWalk, stirSlash } from './render/smokeStir.js';
+import { createVfx, elementsOf } from './game/vfx.js';
+import { actives } from './cards/actives.js';
+import { resolveSpecial, isBoon, boonFor, BOON_STATUS, specialRadius, PLACED_STYLES } from './cards/specials.js';
+import { createUltAim } from './game/ultAim.js';
+import { dots } from './game/dot.js';
+import { afflict } from './game/afflict.js';
+import { smokeStir, stirWalk, stirSlash, stirVortex, stirImpact } from './render/smokeStir.js';
+import { setSmokeColumn } from './render/smokeColumn.js';
 import { createLab } from './ui/lab.js';
 import { createHud } from './ui/hud.js';
 import { probeModels, onClipReport } from './assets/paths.js';
@@ -55,7 +59,7 @@ import { createTopOverlay } from './ui/topOverlay.js';
 import { installOverlayStyle } from './ui/overlayStyle.js';
 import { createDevToggle } from './ui/devToggle.js';
 import { edgeRadius } from './world/hub/groundShape.js';
-import { cardById, startDeck } from './cards/shelf.js';
+import { cardById, startDeck, STATUSES } from './cards/shelf.js';
 
 // The room as a callable unit: `main.js` picks the page from `?mode=` and calls this for the room.
 export function startRoom() {
@@ -66,6 +70,22 @@ const lights = createLights(stage.scene);
 const dayNight = createDayNight({ lights, scene: stage.scene });
 const post = createPost({ renderer: stage.renderer, scene: stage.scene, lights });
 const cameras = createCameraRig();
+// The VFX kit (src/vfx/, game/vfx.js): every slash, hit, aura, status and death the fight draws, and the light
+// bending and screen grade the post chain runs for it.
+const kit = createVfx({ scene: stage.scene, camera: () => cameras.active(), groundAt: (x, z) => (worlds ? worlds.groundAt(x, z) : 0) });
+post.useVfx(kit.vfx);
+// The room's own floor smoke (render/smokeStir.js) for the specials to move: the kit only says where and how hard
+// (vfx.stir?.impact / line / push / spin) and the smoke that is already lying there does the rest — blown off a
+// blast, cut along a lane, shoved ahead of a wave, wound round a funnel. Scaled by the slash setting like a cut.
+const stirScale = () => Number(CFG.smoke?.stir?.slash ?? 1);
+kit.vfx.stir = {
+  impact: ({ x, z, radius = 2, strength = 1 }) => stirImpact(smokeStir(), { x, z, radius, strength, scale: stirScale() }),
+  line: ({ ax, az, bx, bz, radius = 0.8, drag = 2, clear = 0.7 }) => smokeStir().line({ ax, az, bx, bz, radius, drag: drag * stirScale(), clear: Math.min(1, clear * stirScale()) }),
+  push: ({ x, z, radius = 1, dirX = 0, dirZ = 0, strength = 2, clear = 0 }) => smokeStir().stamp({ x, z, radius, alongX: dirX * strength * stirScale(), alongZ: dirZ * strength * stirScale(), out: 0.3 * strength * stirScale(), clear }),
+  spin: ({ x, z, radius = 3, spin = 3, pull = 0, dt }) => stirVortex(smokeStir(), { x, z, radius, spin, pull, dt, scale: stirScale() }),
+  // a standing column of the same volumetric smoke (render/smokeColumn.js): the tornado's funnel
+  column: (o) => setSmokeColumn(o),
+};
 stage.onResize((width, height) => cameras.resize(width, height));
 stage.onResize((width, height) => post.resize(width, height));
 
@@ -124,10 +144,10 @@ const timeControl = createTimeControl();
 let feel = null;
 const landHit = (payload) => {
   feel?.beforeHit(payload);
-  resolver.hit(payload);
-  // The blow's own light, at the point it landed, in the striker's ramp: brightness on an impact comes from a real
-  // light rather than a sprite drawn over it (vfx/smear.js). Nothing here draws when no cut is under way.
-  for (const player of players) player.smear.hit(payload);
+  const result = resolver.hit(payload);
+  // The kit's hit grammar on top of the game's own flash and freeze (game/vfx.js): cut lines, sparks, the
+  // element's hit, the splat. A blow the guard stopped draws none of it.
+  if (!result?.blocked) kit.hit({ ...payload, crit: result?.crit === true });
 };
 const freefly = createFreeFly(cameras, stage.renderer.domElement);
 // The summit's own outline, so the frame is never walked out over the lip (camera/clamp.js).
@@ -167,27 +187,6 @@ const players = CFG.players.map((entry, index) => {
   // is tinted from it, and the aura it wears is the shape of its heaviest card in the same colour.
   const look = createLook({ colour: () => battle?.colour ?? null, glow: CFG.vfx.aura?.glow });
   const rig = buildVagrant(color);
-  const aura = createAura({ look, cfg: CFG.vfx.aura });
-  rig.add(aura.group);
-  // The smear a cut leaves (vfx/smear.js): swept along the blade tip's own path and drawn in the body's ramp, so a
-  // card attached mid-fight changes the cut's colour a fade later. `weight` is how much the body is carrying, which
-  // the ramp reads to raise its chroma and its light.
-  // Read the blade's two ends into these every frame while a cut sweeps, so nothing is allocated in the loop.
-  const tipBase = new THREE.Vector3();
-  const tipEnd = new THREE.Vector3();
-  const smear = createSmear({
-    scene: stage.scene,
-    look,
-    dust,
-    weight: () => Number(battle?.colour?.weight ?? 1) || 1,
-    // The blade tip's own pose, read every frame while a cut sweeps, so the bands follow the sword rather than a
-    // guessed arc (vfx/smear.js). Null until the model is mounted, which falls back to the move's arc.
-    tip: () => {
-      if (CFG.vfx.smear?.tip === false || !rig.userData.bladeEnds) return null;
-      rig.userData.bladeEnds(tipBase, tipEnd, 0.3);
-      return [tipEnd.x, tipEnd.y, tipEnd.z];
-    },
-  });
   // Each footstep of the rigged model puts a small round gust through the grass where the foot lands.
   rig.userData.onStep = (at) => {
     const step = CFG.vagrant.model?.step ?? {};
@@ -245,26 +244,9 @@ const players = CFG.players.map((entry, index) => {
       for (let d = pathStep; pathStep > 0 && d < ahead - pathStep * 0.5; d += pathStep) {
         grass.gust({ x: state.position.x + Math.sin(way) * d, z: state.position.z + Math.cos(way) * d, radius: CFG.gust.pathRadius ?? 1, strength: 0.6, arc: 360 });
       }
-      // The banded smear (vfx/smear.js) is the cut's own swipe, and it is the only slash there is: it starts on the
-      // active frame and follows the blade tip's own pose, so the bands sweep exactly where the sword went — a
-      // backhand cut comes out a backhand. The reach and arc below are only the fallback path, for a body whose
-      // blade cannot be read (a model still loading, or the smear's `tip` switched off).
-      smear.start({
-        x: land.x,
-        y: state.position.y,
-        z: land.z,
-        facing: state.facing,
-        radius: def.hitbox.radius,
-        arc: def.hitbox.arc,
-        shape: def.hitbox.shape,
-        // The move's own blade path and direction for the fallback (config moves.*.smear), measured off its clip.
-        keys: def.smear?.keys,
-        sweep: def.smear?.sweep,
-        height: def.smear?.height,
-        // No swing clock for a blade that can be read: its own trail is timed by age (smear.js `lifeMs`). The
-        // clock below only drives the fallback arc of a body whose blade cannot be read yet.
-        strength: def.hit === 'heavy' ? 1.4 : 1,
-      });
+      // The kit's sweep (game/vfx.js): it follows the blade's own pose from here, so a backhand cut comes out a
+      // backhand. Each cut in a string is bigger than the last, and the heavy finisher the biggest.
+      kit.swing(hero.owner, { heavy: def.hit === 'heavy', facing: state.facing, arc: def.hitbox.arc });
       // The cut stirs the grass: a gust at the body's feet, as wide as the move reaches, aimed the way the
       // body was facing and as wide as the move's own arc — so the blades in front of the swing move and
       // the ones behind the character are left standing. It is pushed whatever the smear is set to —
@@ -299,8 +281,6 @@ const players = CFG.players.map((entry, index) => {
     control,
     rig,
     look,
-    aura,
-    smear,
     trail: createDashTrail(dust, { look, smoke: () => smokeStir() }),
   };
 });
@@ -353,7 +333,15 @@ const shrineMenu = createShrineMenu({
 installOverlayStyle();
 // The developer's overlays behind one switch (button at the top centre, or H).
 const devToggle = createDevToggle();
-const cardHud = createCardHud({ battle });
+const cardHud = createCardHud({
+  battle,
+  // Shift-click a card pins it, and F fires it (pinCard above). Shift-click the pinned one again to let it go.
+  onPin: (card) => pinCard(CFG.cards?.pinned === card.id ? null : card.id),
+  isPinned: (card) => CFG.cards?.pinned === card.id,
+  // What F fires right now (ultCard above): the pinned card's special, none when nothing is pinned.
+  // Drawn in the band, so the special is on screen whether or not a card is pinned.
+  special: () => ultCard(),
+});
 // The vitals in the top left and the foe count in the top right (ui/topOverlay.js).
 const topOverlay = createTopOverlay();
 // The two pools are not on the HUD: they float over the bodies that own them — the hero's base sigil and its
@@ -390,6 +378,49 @@ window.mapctrl.topOverlay = topOverlay;
 window.mapctrl.devToggle = devToggle;
 // The shelf's lookups, so a check can arm a deck without walking to the shrine.
 window.mapctrl.cards = { cardById, startDeck };
+// Why the body is wearing what it is (mapctrl.look() in the console): the whole chain from the settings to the
+// blade, and the one step that is stopping it. A body with no card smoke and a blade that never changes colour is
+// one of five things — no deck armed, a hand with nothing drawn, every card put out, `vfx.kit.cardSmoke` at 0, or
+// `vfx.kit.bladeAura` at 0 — and every one of them looks the same on screen. A hand holding only boon cards is the
+// other: their keys land on the body and never on the blade, so `boon` below is what they did.
+window.mapctrl.ultLog = () => ultLog;
+window.mapctrl.look = () => {
+  const hero = players[0]?.hero?.owner ?? null;
+  const hand = battle?.deck?.hand ?? [];
+  const state = hero ? kit.bladeState(hero) : null;
+  const k = CFG.vfx?.kit ?? {};
+  const cards = hand.filter((card, i) => i > 0 && !card.base);
+  const lit = state?.cards ?? [];
+  // The cards whose key does not touch the blade: their special is a boon, so they land on the body (fireActive).
+  const boons = cards.filter((card) => boonFor(card)).map((card) => `${card.id} ${boonFor(card).id}`);
+  const blade = cards.filter((card) => !boonFor(card)).map((card) => card.id);
+  const why = !battle?.deck ? 'no deck: open the shrine (E) and begin'
+    : !cards.length ? 'the hand holds only the base card: draw one (R) once the wait has passed'
+    : !blade.length ? 'this hand holds only boon cards: their keys land on the body, not the blade'
+    : !lit.length ? 'nothing is lit: press 1, 2 or 3 on a card that is not a boon'
+    : !(Number(k.bladeAura ?? 1) > 0) ? 'vfx.kit.bladeAura is 0: the sheath has no strength, so the blade cannot show its colour'
+    : !(Number(k.cardSmoke ?? 1) > 0) ? 'vfx.kit.cardSmoke is 0: the lit card\'s smoke has no amount'
+    : null;
+  const look = {
+    why: why ?? 'the lit card is on the blade and its smoke is on',
+    deck: battle?.deck ? `${hand.length} in hand, ${battle.deck.pile.length} under it` : 'none',
+    cards: cards.map((card) => card.id),
+    bladeCards: blade,
+    boonCards: boons,
+    lit,
+    blade: state?.imbued ? `${state.elements.join('+') || 'energy'} ${state.main}` : 'bare steel',
+    sheath: state?.sheath ?? 0,
+    // The last buff a key landed on the body: what it said, in what colour, and how long it is worn (game/vfx.js
+    // boon). A boon card's key leaves the blade bare on purpose — this is what it did instead.
+    boon: kit.boonState(),
+    // The smoke's amount is `vfx.kit.cardSmoke`, set from the settings either way; its gain is what is actually
+    // being drawn, and it is 0 while nothing is lit. Two numbers, so an idle body is not mistaken for a dead one.
+    smoke: { gain: hero?.vfxActor?.aura?.smoke?.gain ?? 0, amount: hero?.vfxActor?.aura?.smoke?.amount ?? 0 },
+    settings: { cardSmoke: k.cardSmoke, bladeAura: k.bladeAura, bodyAura: k.bodyAura },
+  };
+  if (typeof console !== 'undefined') console.log(look.why, look);
+  return look;
+};
 // A body moving through the ground smoke (render/smokeStir.js stirWalk); a roll is just a faster walk
 // and parts the smoke harder. The body's motion is read from where it went this frame, not its velocity,
 // because a roll moves the body without one.
@@ -420,7 +451,452 @@ function suspend() {
   for (const player of players) player.control.suspended = held;
 }
 
+// Keys 1, 2, 3: the drawn card in that place is lit on the blade for its own `imbue` seconds. That is the
+// whole of it — no cast, nothing landing anywhere: the card's element, its colour and the marks that element
+// leaves on the blade are what the key buys, and a blow that lands while the card is lit leaves that effect
+// (game/vfx.js hit). There is no wait: pressing the key again only refreshes the light (cards/actives.js).
+// The one card that does not go on the blade is the one whose special is a boon: a buff is worn, not swung, so its
+// key lands it on the body — outline, a little smoke, and the word (game/vfx.js boon) — and the blade is left alone.
+function drawnCards() {
+  return (battle?.deck?.hand ?? []).filter((card, i) => i > 0 && !card.base);
+}
+function fireActive(index) {
+  const card = drawnCards()[index];
+  const hero = players[0]?.hero;
+  if (!card || !hero || players[0]?.control?.suspended || !actives.hasActive(card)) return false;
+  // The pinned card is the special (F), not an imbue: its key does nothing, so a card can never be both the
+  // body's signature move and a light on the steel. It says so over the body rather than doing nothing at all.
+  if (CFG.cards?.pinned && card.id === CFG.cards.pinned) {
+    kit.tag(hero.owner, 'Pinned — F fires it', { color: '#FFD166', glow: 'rgba(255,209,102,0.45)', size: 0.65, px: 128, rise: 0.3, life: 1.8 });
+    return false;
+  }
+  // A boon card (its special is a heal, armour or a buff): the body takes it, the blade does not. Whatever the other
+  // cards have lit stays lit — pressing a buff is not a reason to change the steel.
+  const boon = boonFor(card);
+  if (boon) {
+    actives.douse(card);
+    return boonRelease(boon, { quiet: true });
+  }
+  // The light starts on the trigger and drains from there, for the card's own `imbue` seconds. Several cards can
+  // be lit at once, each on its own clock, and the blade wears all of them (game/vfx.js refreshBlade).
+  actives.light(card, Number(card.imbue ?? CFG.ult?.imbue ?? 8));
+  return true;
+}
+
+// G: the special. Its card is pinned on the body rather than drawn (cards/specials.js), and it is what decides
+// the colour, the shape and the numbers. Held, it charges to the card's stages; let go and it fires the way the
+// hero faces. Each of its hit points strikes every body within the card's radius, once per point, for its damage
+// × the stage reached (the last point hits twice as hard).
+let ultHeld = null;
+// What F fires: the pinned card, else the equipped special card (cards/specials.js resolveSpecial).
+const ultCard = () => resolveSpecial({
+  pinned: CFG.cards?.pinned ?? null,
+  special: CFG.cards?.special ?? null,
+  pool: CFG.cards?.pool ?? [],
+  specials: CFG.cards?.specials,
+});
+// Pin a card: it becomes the body's signature move, and F fires it. `null` leaves the body with no special at all
+// (cards/specials.js resolveSpecial). Pinning a different card puts the last one's light out: the imbue a special
+// left on the hand belongs to the card that fired it, so the smoke and the blade are the card pinned now, never
+// both — and a charge that was still held is dropped, since its card is no longer the one in hand.
+// The hand marks the pinned card on its next frame (ui/cardHud.js), so nothing has to be repainted here.
+function pinCard(id) {
+  const next = id ?? null;
+  const was = CFG.cards?.pinned ?? null;
+  CFG.cards.pinned = next;
+  // A card that was pinned and is not any more takes its light with it. The first pin (nothing → a card) leaves
+  // alone whatever a number key lit, because no card has been replaced.
+  if (was && was !== next) {
+    actives.lightAll(battle?.deck?.hand ?? [], 0);
+    // the held charge belonged to the old card: take it down, or its orb, grey and smoke hang on with no key-up
+    ultHeld?.cancel?.();
+    ultHeld = null;
+  }
+  // Whatever it was wearing, a card that becomes the special stops being an imbue: its light goes out on the pin,
+  // so the steel never shows the card F fires.
+  if (next) {
+    const card = (battle?.deck?.hand ?? []).find((c) => c.id === next);
+    if (card) actives.douse(card);
+  }
+  return CFG.cards.pinned;
+}
+// A pinned card that is no longer in the hand — put back under the deck, discarded, or the deck rebuilt at the
+// shrine — leaves its pin behind it. Held, that pin would still fire on F (cards/specials.js resolveSpecial finds
+// the card by id in the shelf, not in the hand), so the body would cast a card it is not carrying. Read every
+// frame, so the chip goes back to "pin a card" and the light and any held charge go with the card.
+function syncPin() {
+  const pinned = CFG.cards?.pinned ?? null;
+  if (!pinned) return;
+  if (!(battle?.deck?.hand ?? []).some((card) => card.id === pinned)) pinCard(null);
+}
+// One hit point of a special. The panel's special buttons (game/vfx.js devFire) land through here too. The
+// element cards in the hand join it: they are what its hits leave behind.
+function ultEffects() {
+  return [...new Set(elementsOf(battle?.deck?.hand ?? []).map((e) => e.onHit).filter(Boolean))];
+}
+// What the last release did, for the checks (`.nullrouter/tools/special-area-probe`): the special, the level, the
+// area on the floor, and every hit point it landed, in metres from where the body stood. The complaint it answers
+// is that a held special goes somewhere a tapped one does not, which is a question about these numbers.
+let ultLog = null;
+function ultHit(p, last, stage, ground = null, log = null) {
+  const S = ultCard(), U = CFG.ult ?? {};
+  if (log) log.points.push({ x: +(p.x - log.from.x).toFixed(2), z: +(p.z - log.from.z).toFixed(2), last });
+  // The area is the disc the release drew (`ground`: cards/specials.js specialRadius, centred one radius out along
+  // the facing) and the hold makes it bigger: `CFG.ult.levelRadius` more for each level after the first. A hit
+  // point is WHEN the special lands, not where — so a style's sparks are its rhythm, and everything standing in
+  // the circle takes them, at every level. Without a disc (a panel's `devFire`, an older caller) the point's own
+  // radius stands.
+  const r = ground ? Number(ground.radius) : specialRadius(S, stage, CFG.ult?.levelRadius);
+  const cx = ground ? ground.x : p.x, cz = ground ? ground.z : p.z;
+  const dmg = Number(S?.damage ?? U.damage ?? 30) * Math.max(1, stage) * (last ? 2 : 1);
+  // A card's `stages` are its hit points (cards/specials.js: one point per stage, the last one twice as hard). A
+  // shape may throw thirteen sparks, but it is still one special: a body inside the area takes that many points and
+  // no more — so a cloud of puffs cannot hit the same body thirteen times and the totals stay what the card says.
+  const pulses = Math.max(1, Math.floor(Number(S?.stages ?? 3)));
+  const leaving = ultEffects();
+  const card = S?.source ? cardById(S.source) : null;
+  const dotDps = Number(card?.dps ?? 0) * Number(U.dotMul ?? 3);
+  // every point a special lands blows the floor smoke off it; the finisher clears a wide ring
+  kit.vfx.stir.impact({ x: p.x, z: p.z, radius: last ? Math.max(2.5, r * 0.9) : 1.4, strength: last ? 1.4 : 0.6 });
+  for (const t of targetsNow()) {
+    const dx = t.position.x - cx, dz = t.position.z - cz, d = Math.hypot(dx, dz);
+    if (d > r + Number(t.radius ?? 0.5)) continue;
+    if (log) {
+      const taken = log.taken.get(t) ?? 0;
+      // the finisher always lands, so the sparks before it leave it a point of its own
+      if (last ? taken >= pulses : taken >= pulses - 1) continue;
+      log.taken.set(t, taken + 1);
+    }
+    // A style that drags (a black hole, a collapse: `ground.pull`) pulls its pulses IN to the middle and only the
+    // finisher throws them out; every other special knocks outward from the centre.
+    const n = d > 1e-3 ? 1 / d : 0, inward = ground?.pull && !last ? -1 : 1;
+    t.takeHit({ damage: dmg, flash: 0.12, knockback: last ? 6 : (inward < 0 ? Math.min(2, d) : 3), dirX: dx * n * inward, dirZ: dz * n * inward, reaction: 'heavy', poise: 100 });
+    for (const type of leaving) { kit.status(t, type); afflict.land(t, type, { from: players[0]?.hero.owner }); }
+    // the special leaves its card's own burn on everything it hits: the card's `dps`, times CFG.ult.dotMul, for the
+    // status's seconds (game/dot.js), so a special keeps hurting after it lands
+    if (card?.onHit && dotDps > 0) dots.apply(t, { status: card.onHit, dps: dotDps, seconds: Number(STATUSES[card.onHit]?.seconds ?? 3), hex: card.hex });
+  }
+}
+kit.hooks.ultHit = ultHit;
+
+// What a status DOES (game/afflict.js) needs three things only the room has: the words over the body, the bodies
+// round a shocked one for its discharge to jump to, and the hero's health for a curse to feed.
+afflict.hooks.say = (body, text, color) => kit.tag(body, text, { color, glow: color, size: 0.42, px: 112, rise: 0.35, life: 1.0 });
+afflict.hooks.leech = (amount) => { if (battle?.armed) battle.vitals.heal(amount); };
+afflict.hooks.discharge = (body) => {
+  const near = targetsNow()
+    .filter((t) => t !== body && t.alive !== false && t.position)
+    .map((t) => ({ t, d: Math.hypot(t.position.x - body.position.x, t.position.z - body.position.z) }))
+    .filter((e) => e.d < 4.5)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 2);
+  // half the hero's blow, to each of the two nearest, and the bolt drawn through them
+  const dmg = Math.max(1, Math.round(Number(battle?.stats?.atk ?? 10) * 1.5 * Number(players[0]?.hero.owner.attack ?? 1)));
+  kit.zap([body, ...near.map((e) => e.t)]);
+  for (const { t, d } of near) {
+    const n = d > 1e-3 ? 1 / d : 0;
+    t.takeHit({ damage: dmg, flash: 0.1, knockback: 1.5, dirX: (t.position.x - body.position.x) * n, dirZ: (t.position.z - body.position.z) * n, reaction: 'flinch', poise: 20 });
+    numbers.spawn(t.position, dmg, '#B9C8FF', Number(t.height ?? 1.8));
+    afflict.land(t, 'stun');
+  }
+};
+// A boon (cards/specials.js, kind 'buff'): the specials that land on the body that fired them. A heal and armour
+// move the fight's own pools (game/vitals.js); the rest are one of the kit's buffs, and those are looks only — the
+// kit's STATUS changes no stat, and a special does not silently rewrite the body's numbers (cards/stats.js does
+// that, from the deck). Nothing is charged and nothing is aimed: it lands where you stand. Both roads into it are
+// here — a buff card's own number key (fireActive above) and F on a pinned one — and both show the same thing on
+// the body: the outline, a little smoke, and a word for what happened.
+function boonRelease(S, { quiet = false } = {}) {
+  const hero = players[0]?.hero;
+  if (!hero || !S) return false;
+  const effect = S.effect ?? 'heal';
+  // A hand-written settings file can put anything in `amount`: a buff with no share is the library's third, not NaN
+  // (which would go straight into the health pool).
+  const share = Number(S.amount);
+  const amount = Number.isFinite(share) && share > 0 ? share : 0.3;
+  const v = battle?.armed ? battle.vitals : null;
+  const paid = v ? Math.max(1, Math.round(v.maxHealth * amount)) : 0;
+  if (v && effect === 'heal') v.heal(paid);
+  if (v && effect === 'armor') v.addArmor(paid);
+  // Evade: the one boon that stops the blows instead of paying for them. The window is the body's own (hero.js
+  // `evade`), so it runs while the body moves, swings or guards, and a blow inside it is rolled against `amount`.
+  if (effect === 'evade') hero.evade?.(Math.max(1, Number(S.dur) || 6), amount);
+  // A key press says what it did in its own word (`quiet`) and stops there: the outline, the smoke and the word are
+  // the whole of it, with no status look on top of them. F keeps the status, which is the lasting look of the buff.
+  kit.boon(hero.owner, S, quiet ? boonWord(S, paid) : '');
+  if (quiet) return true;
+  const type = BOON_STATUS[effect];
+  const held = Number(S.dur);
+  if (type) kit.status(hero.owner, type, { dur: Number.isFinite(held) && held > 0 ? Math.max(2, held) : 4, dps: 0 });
+  return true;
+}
+kit.hooks.boonRelease = boonRelease;
+
+// What a boon says over the body (game/vfx.js boon → the kit's wrap): what just happened, in the words the fight
+// uses — the health a heal gave back, the plate it added, the share of blows a dodge turns away, else the buff's own
+// name and how long it stays. It is the status word's size, so it reads at a glance and without stopping.
+function boonWord(S, paid = 0) {
+  const effect = S?.effect ?? 'heal';
+  const share = Number(S?.amount);
+  const amount = Number.isFinite(share) && share > 0 ? share : 0.3;
+  if (effect === 'heal') return `+${paid} health`;
+  if (effect === 'armor') return `+${paid} armour`;
+  if (effect === 'evade') return `${Math.round(Math.min(1, amount) * 100)}% evade`;
+  const dur = Math.max(0, Number(S?.dur ?? 0));
+  const name = S?.name ?? 'Buff';
+  return dur > 0 ? `${name} ${Math.round(dur)}s` : name;
+}
+
+// A lit card is a field as well as a blade. What a card leaves on what it hits — its element's `onHit` status and
+// the `dps` that goes with it (cards/starter.js, game/dot.js) — also lands on anything standing inside the aura
+// the card wears, once a tick, for as long as the card is lit. A fire card burns what walks into it, not only what
+// the steel cuts, and the same is true of every other element: nothing here is a new effect, it is the card's own
+// numbers reaching one more way. The radius is the aura's (CFG.cards.auraRadius, metres, off the body).
+let fieldAcc = 0, beatAcc = 0;
+function passiveField(dt) {
+  const hero = players[0]?.hero;
+  const lit = hero ? actives.litCards(battle?.deck?.hand ?? []).filter((card) => card.onHit) : [];
+  if (!lit.length) { fieldAcc = 0; beatAcc = 0; return; }
+  // the aura shows its element on the floor where it reaches: each lit element card, a beat every ~0.3 s
+  beatAcc += dt;
+  if (beatAcc >= 0.3) {
+    beatAcc = 0;
+    const R = Number(CFG.cards?.auraRadius ?? 2.4);
+    for (const card of lit) if (card.kind === 'element') kit.areaBeat(card.vfx, card.hex, hero.state.position, R);
+  }
+  fieldAcc += dt;
+  if (fieldAcc < dots.STEP) return;
+  fieldAcc -= dots.STEP;
+  const p = hero.state.position;
+  const R = Number(CFG.cards?.auraRadius ?? 2.4);
+  for (const t of targetsNow()) {
+    if (!t || t.alive === false || !t.position) continue;
+    const dx = t.position.x - p.x, dz = t.position.z - p.z;
+    if (Math.hypot(dx, dz) > R + Number(t.radius ?? 0.5)) continue;
+    for (const card of lit) {
+      // the look of it on the body (the kit's status) and the number of it (game/dot.js), both the card's own
+      kit.status(t, card.onHit);
+      afflict.land(t, card.onHit, { soft: true, from: hero.owner });
+      const dps = Number(card.dps);
+      if (dps > 0) dots.apply(t, { status: card.onHit, dps, seconds: Number(STATUSES[card.onHit]?.seconds ?? 3), hex: card.hex });
+    }
+  }
+}
+
+// Where a special lands. One that comes down somewhere (cards/specials.js PLACED_STYLES) lands on the cursor, held
+// inside the card's reach of the body; anything else, or no cursor (a stick, the keys), stands its disc one radius
+// out along the facing, so it starts under the body and reaches twice the radius ahead.
+const ultAimRing = createUltAim(stage.scene);
+function ultGround(S, area, reach) {
+  const p = players[0], body = p?.hero.owner.position;
+  if (!body) return { radius: area, x: 0, z: 0 };
+  if (PLACED_STYLES.has(S?.style) && p.aim?.mode === 'cursor') {
+    const dx = p.aim.point.x - body.x, dz = p.aim.point.z - body.z, d = Math.hypot(dx, dz);
+    const k = d > reach ? reach / d : 1;
+    return { radius: area, x: body.x + dx * k, z: body.z + dz * k, placed: true, clamped: d > reach };
+  }
+  const f = p.hero.owner.facing;
+  return { radius: area, x: body.x + Math.sin(f) * area, z: body.z + Math.cos(f) * area };
+}
+// Each frame while F is held: the ring where a placed special will land, as big as the hold has made it.
+function ultAimTick(dt) {
+  const S = ultHeld ? ultCard() : null;
+  if (!S || !PLACED_STYLES.has(S.style) || players[0]?.aim?.mode !== 'cursor') return ultAimRing.hide();
+  const g = ultGround(S, specialRadius(S, Math.max(1, ultHeld.stage ?? 1), CFG.ult?.levelRadius), Number(S.reach ?? CFG.ult?.length ?? 5));
+  ultAimRing.show({ x: g.x, z: g.z, y: worlds ? worlds.groundAt(g.x, g.z) : 0, radius: g.radius, hex: S.hex, dt });
+}
+
+function ultRelease() {
+  const h = ultHeld;
+  ultHeld = null;
+  const hero = players[0]?.hero;
+  if (!h || !hero) return;
+  const f = hero.owner.facing;
+  const S = ultCard(), U = CFG.ult ?? {};
+  // The special is the pinned card's alone: it does not light the rest of the hand. A card is lit only by its own
+  // key (fireActive above).
+  const reach = Number(S?.reach ?? U.length ?? 5);
+  // The area it lands on, in metres, at the level the hold reached: a disc of `specialRadius` centred one radius
+  // out along the facing, so it starts under the body and reaches twice the radius ahead. The release draws its
+  // floor circle on this disc and keeps every point of its own shape inside it, and ultHit tests bodies against
+  // the same disc — the ground shows the area that is hit, and a held special is a bigger area, not a longer shot.
+  const area = specialRadius(S, h.stage, CFG.ult?.levelRadius);
+  const ground = ultGround(S, area, reach);
+  ultAimRing.hide();
+  // a special that lands somewhere goes the way it was aimed, not the way the body happens to face
+  const gx = ground.x - hero.owner.position.x, gz = ground.z - hero.owner.position.z, gl = Math.hypot(gx, gz);
+  const dir = ground.placed && gl > 0.2 ? new THREE.Vector3(gx / gl, 0, gz / gl) : new THREE.Vector3(Math.sin(f), 0, Math.cos(f));
+  const log = ultLog = {
+    id: S?.id ?? null, style: S?.style ?? null, stage: h.stage, level: h.level,
+    ground, reach, from: hero.owner.position.clone(), facing: f, at: performance.now(), points: [], taken: new Map(),
+  };
+  const out = h.release({
+    dir,
+    length: reach,
+    ground,
+    onHitPoint: (p, el, last) => ultHit(p, last, h.stage, ground, log),
+  });
+  // A style with a well (vfx/effects/ult.js `c.well`: singularity, collapse) drags the bodies in for as long as it
+  // runs. Its seconds are the effect's own, and the release opens in slow motion (0.3× for 0.5 + 0.3 × level real
+  // seconds), so the real time is longer by what that slow motion stretched.
+  if (out) pendingWell = { out, ground, log, lv: Math.max(1, out.lv ?? h.stage), t: 0 };
+  // The aftermath (vfx/effects/linger.js): the special's element stays on the ground and the room's own sky and
+  // lights lean toward the card's colour until it dies down. Darker elements take more light out.
+  const L = out?.linger;
+  // the fighters show through the effects (render/outline.js) for as long as the special and its aftermath last
+  seeUntil = Math.max(seeUntil, performance.now() + (Number(L?.dur ?? 3) + 1.5) * 1000);
+  if (L?.hex) dayNight.mood(L.hex, L.dur, { dim: ({ dark: 0.45, lightning: 0.4, poison: 0.25, fire: 0.1, light: 0 })[L.element] ?? 0.2 });
+  // and what the area does to the bodies in it while it lasts (the void drags them in slowly, wind turns them)
+  if (L?.field) areaField = { ...L.field, t: 0 };
+  // and the ground itself hurts: anything standing in the aftermath burns while it lasts (burnField below)
+  const share = Number(U.lingerDps ?? 0.5);
+  if (L && out?.centre && share > 0) {
+    areaBurn = { x: out.centre.x, z: out.centre.z, radius: Number(out.area ?? ground.radius), dur: Number(L.dur) || 4, t: 0, hex: L.hex,
+      dps: Number(S?.damage ?? U.damage ?? 30) * Math.max(1, h.stage) * share, status: `ground-${L.element ?? 'area'}`, spots: L.spots ?? null };
+  }
+  log.extras = out?.extras ?? [];
+}
+let pendingWell = null;
+// until when the fighters show through effects (ultRelease), and how much they do now (eased in and out)
+let seeUntil = 0, seeK = 0;
+function startWell(dt) {
+  if (!pendingWell) return;
+  pendingWell.t += dt;
+  const { out, ground, log, lv } = pendingWell;
+  if (out.well) {
+    ground.pull = true;
+    well = { ...out.well, t: 0, real: Number(out.well.dur) + 0.7 * (0.5 + 0.3 * lv) };
+    log.well = { x: out.well.x, z: out.well.z, radius: out.well.radius, real: well.real };
+    pendingWell = null;
+  } else if (pendingWell.t > 3) {
+    pendingWell = null;
+  }
+}
+
+// The well a special left open (ultRelease above): every Creep inside it slides toward its middle, harder the
+// nearer it is, until the well closes. Dummies are planted (combat/dummies.js) and only lean into it.
+let well = null;
+// The aftermath's own field (vfx/effects/linger.js FIELD): slow, the whole time the element stays on the ground —
+// a black hole's area drags everything toward its middle at a walk, wind and sand turn it round, water shoves out.
+let areaField = null;
+// A well bends the world toward it, not only the smoke: the grass and the trees lean in (a held inward gust,
+// world/gusts.js — the canopies read the same field), and every body near it leans toward its middle as it
+// is dragged. `amount` 0..1; 0 lets the blades and the bodies stand back up.
+// `out` is a tornado's: the same field the other way, blades and boughs and bodies blown away from the middle.
+function voidLean(x, z, radius, amount, out = false) {
+  grass.holdGust('void', { x, z, radius: radius * 1.5, strength: (out ? 2.2 : 1.6) * amount, swirl: out ? 0.8 : 0.35, inward: !out });
+  if (amount <= 0) return;
+  for (const t of creeps.targets()) {
+    if (!t?.react?.tug || !t.position) continue;
+    const dx = x - t.position.x, dz = z - t.position.z, d = Math.hypot(dx, dz);
+    if (d > radius * 1.5 || d < 0.3) continue;
+    const way = out ? -1 : 1;
+    t.react.tug((way * dx) / d, (way * dz) / d, 0.32 * amount * (0.5 + 0.5 * (1 - d / (radius * 1.5))), t.facing ?? 0);
+  }
+}
+function lingerField(dt) {
+  const F = areaField;
+  if (!F) return;
+  F.t += dt;
+  if (F.t < F.delay) return;
+  const k = (F.t - F.delay) / F.dur;
+  if (k >= 1) { if (F.kind === 'pull' && !well) voidLean(F.x, F.z, F.radius, 0); areaField = null; return; }
+  const env = Math.min(1, k * 6) * (1 - Math.max(0, (k - 0.8) / 0.2));
+  // the void's aftermath turns the room's own ground smoke round its middle and draws it in
+  if (F.kind === 'pull') {
+    stirVortex(smokeStir(), { x: F.x, z: F.z, radius: F.radius * 1.1, spin: 1.2 * env, pull: 0.5 * env, dt, scale: CFG.smoke?.stir?.slash ?? 1 });
+    if (!well) voidLean(F.x, F.z, F.radius, 0.6 * env);
+  }
+  for (const t of creeps.targets()) {
+    if (!t?.react?.pull || !t.position) continue;
+    const dx = F.x - t.position.x, dz = F.z - t.position.z, d = Math.hypot(dx, dz);
+    if (d > F.radius || d < 0.5) continue;
+    const ux = dx / d, uz = dz / d, step = F.speed * env * dt * (0.5 + 0.5 * (1 - d / F.radius));
+    if (F.kind === 'pull') t.react.pull(ux * Math.min(step, d - 0.45), uz * Math.min(step, d - 0.45));
+    else if (F.kind === 'push') t.react.pull(-ux * step, -uz * step);
+    else t.react.pull((-uz + ux * 0.25) * step, (ux + uz * 0.25) * step); // round the middle, drifting in a little
+  }
+}
+
+// The aftermath's damage (ultRelease `areaBurn`): every body inside the area carries a ground burn (game/dot.js),
+// refreshed every frame it stands there, so it ticks every half second while inside and a moment after it leaves.
+// `dps` is the special's damage times its level times CFG.ult.lingerDps; it holds until the last 15% of the
+// aftermath, when the ground is dying down.
+let areaBurn = null;
+function burnField(dt) {
+  const B = areaBurn;
+  if (!B) return;
+  B.t += dt;
+  if (B.t >= B.dur) { areaBurn = null; return; }
+  if (B.t < 0.5 || B.t > B.dur * 0.85) return;
+  for (const t of targetsNow()) {
+    if (!t?.position || t.alive === false) continue;
+    const tr = Number(t.radius ?? 0.5);
+    // a fire that landed in places (a fireball volley's `spots`) burns only on its patches
+    if (B.spots?.length) { if (!B.spots.some((s) => Math.hypot(t.position.x - s.x, t.position.z - s.z) <= s.r + tr)) continue; }
+    else if (Math.hypot(t.position.x - B.x, t.position.z - B.z) > B.radius + tr) continue;
+    dots.apply(t, { status: B.status, dps: B.dps, seconds: 0.6, hex: B.hex });
+  }
+}
+
+function pullField(dt) {
+  burnField(dt);
+  lingerField(dt);
+  startWell(dt);
+  if (!well) return;
+  well.t += dt;
+  if (well.t >= well.real) { voidLean(well.x, well.z, well.radius, 0, well.out); well = null; return; }
+  const ramp = Math.min(1, well.t / 0.25);
+  // the black hole spins the ground smoke round under it and swallows it, harder than its aftermath does
+  // a tornado (`out`) spins it faster and throws it outward instead
+  const out = Boolean(well.out);
+  stirVortex(smokeStir(), { x: well.x, z: well.z, radius: well.radius, spin: (out ? 4 : 2.5) * ramp, pull: (out ? -1.6 : 1.2) * ramp, dt, scale: CFG.smoke?.stir?.slash ?? 1 });
+  voidLean(well.x, well.z, well.radius, ramp, out);
+  for (const t of creeps.targets()) {
+    if (!t?.react?.pull || !t.position) continue;
+    const dx = well.x - t.position.x, dz = well.z - t.position.z, d = Math.hypot(dx, dz);
+    if (d > well.radius || d < 0.45) continue;
+    // 3.2 m/s at the rim's inside, more as it closes in: the well takes them faster the deeper they are
+    const speed = 3.2 * Number(well.strength ?? 1) * ramp * (0.6 + 0.8 * (1 - d / well.radius));
+    if (out) {
+      // blown out and round: away from the middle, turning with the wind
+      const step = speed * 0.8 * dt;
+      t.react.pull((-dx / d + (dz / d) * 0.5) * step, (-dz / d - (dx / d) * 0.5) * step);
+      continue;
+    }
+    const step = Math.min(d - 0.4, speed * dt);
+    t.react.pull((dx / d) * step, (dz / d) * step);
+  }
+}
+window.addEventListener('keyup', (event) => {
+  if (event.code === 'KeyF') ultRelease();
+});
+
+// A key-up that lands outside the window never arrives: a hold left that way is dropped, not left charging.
+window.addEventListener('blur', () => {
+  ultHeld?.cancel?.();
+  ultHeld = null;
+});
+
 window.addEventListener('keydown', (event) => {
+  if (event.code === 'KeyF' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey && !shrineMenu.visible && !ultHeld) {
+    // A pinned card whose special is a boon (a heal, armour, a buff) fires on the press: there is nothing to aim
+    // and nothing to charge. Anything else charges to its stages and fires on the release, below. With nothing
+    // pinned there is no special at all (cards/specials.js resolveSpecial) — the moves are the cards, so F says so
+    // over the body rather than firing something the body does not carry.
+    const S = ultCard();
+    if (!S) {
+      kit.tag(players[0]?.hero.owner, 'Pin a card', { color: '#FFD166', glow: 'rgba(255,209,102,0.45)', size: 0.7, px: 128, rise: 0.3, life: 1.8 });
+      return;
+    }
+    if (isBoon(S)) {
+      boonRelease(S);
+      return;
+    }
+    // `move`: a special that carries the body (the dash) slides the hero itself, not just its effects
+    const hero = players[0]?.hero;
+    ultHeld = kit.ultCharge(hero?.owner, null, { move: (to, secs) => hero?.slide?.(to.x, to.z, secs) }) ?? null;
+  }
   if (event.target.closest?.('input, textarea, select')) return;
   // A card held up is closed before anything else it might sit behind.
   if (event.code === 'Escape' && cardHud.viewing) {
@@ -428,7 +904,13 @@ window.addEventListener('keydown', (event) => {
     suspend();
     return;
   }
-  if (event.code === 'KeyF' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+  // 1, 2, 3: the drawn cards' own spells (fireActive above). Held keys do not repeat, or the cast would stutter.
+  const slotKey = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[event.code];
+  if (slotKey !== undefined && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    fireActive(slotKey);
+    return;
+  }
+  if (event.code === 'KeyG' && !event.metaKey && !event.ctrlKey && !event.altKey) {
     freefly.toggle();
     suspend();
     lab.syncFly();
@@ -444,6 +926,41 @@ window.addEventListener('keydown', (event) => {
   // H hides or shows the developer overlays (ui/devToggle.js).
   if (event.code === 'KeyH' && !event.metaKey && !event.ctrlKey && !event.altKey) devToggle.toggle();
 });
+
+// Dev card buttons (ui/lab.js): each bumps a counter in CFG.cards.dev, and the frame answers it once.
+const devSeen = {};
+function devCards() {
+  const dev = CFG.cards?.dev;
+  if (!dev || !battle?.deck) return;
+  const hit = (k) => { const n = dev[k] ?? 0; const fire = devSeen[k] !== undefined && devSeen[k] !== n; devSeen[k] = n; return fire; };
+  const hand = () => battle.deck.hand;
+  if (hit('draw')) battle.drawCard();
+  if (hit('fill')) while (battle.drawCard());
+  if (hit('discardLast') && hand().length > 1) battle.discard(hand().length - 1);
+  if (hit('discardAll')) while (hand().length > 1 && battle.discard(hand().length - 1));
+}
+
+// The panel's card buttons (ui/lab.js "Cards (dev)"): firing a drawn card's spell by hand, clearing the waits, and
+// lighting a card on the blade without firing it.
+globalThis.__cardsDev = {
+  fire: (slot) => fireActive(Number(slot) || 0),
+  clear: () => actives.clear(),
+  // pin the drawn card in a slot, or clear the pin
+  pin: (slot) => pinCard(drawnCards()[Number(slot)]?.id ?? null),
+  unpin: () => pinCard(null),
+  pinned: () => ultCard(),
+  // what is lit on the blade right now, and lighting one card by hand (0 puts it out)
+  lit: () => actives.litCards(drawnCards()).map((card) => card.id),
+  light: (slot, seconds) => actives.light(drawnCards()[Number(slot) ?? 0], seconds),
+};
+
+// The panel's blade lines (ui/lab.js "Effects"): light every element card in the hand for a spell, put them out,
+// and read back what the blade is actually showing — so a wrong colour is seen rather than guessed at.
+globalThis.__bladeDev = {
+  imbue: (seconds) => kit.imbue(players[0]?.hero?.owner, seconds),
+  clear: () => kit.imbue(players[0]?.hero?.owner, 0),
+  state: () => kit.bladeState(players[0]?.hero?.owner),
+};
 
 // One frame: whole 60 Hz ticks of simulation (core/fixedStep.js), unless the debug time control is holding
 // it, then the presentation with each hero drawn between its last two ticks. Held, the key and mouse edges
@@ -545,6 +1062,15 @@ function bodyClocks() {
 // not updated at all (its own clock, core/bodyTime.js), while the rest of the world runs on.
 function simulate(tickDt) {
   devices.update();
+  // The cards' spells run their waits on the game clock, so a held frame or a read card charges nothing.
+  actives.tick(tickDt);
+  // What a lit card's aura does to what stands in it (passiveField above), on the same clock.
+  passiveField(tickDt);
+  pullField(tickDt);
+  // What the cards left on what they hit (game/dot.js): a lit card's `dps`, ticking on the same clock. A body out
+  // of the fight is dropped without being hit.
+  dots.tick(tickDt, (body) => body?.alive !== false);
+  afflict.tick(tickDt);
   const dt = tickDt * hitstop.advance(tickDt);
   for (const time of bodyClocks()) time.tick();
   cameras.sync();
@@ -560,15 +1086,15 @@ function simulate(tickDt) {
     // attached mid-fight reaches the band at the chest, the trail tail, the roll smoke and the aura as the blend
     // fades over its 0.4 s.
     player.rig.userData.recolour?.(player.look.core, player.look.glow);
-    player.aura.setCard(auraNameOf(battle?.deck?.hand?.filter((card) => !card.base) ?? []));
-    player.aura.update(dt);
+    // The kit attaches once the model has a hand to hold the blade by, then follows the hand's element cards.
+    if (kit.attachHero(player.hero.owner, player.rig)) {
+      syncPin();
+      kit.carry(player.hero.owner, battle?.deck?.hand ?? [], battle?.colour?.target ?? null);
+    }
     const own = player.hero.time.take(dt);
     if (own > 0) {
       player.hero.update(own, player.control, player.aim);
       player.trail.update(own, player.hero.state);
-      // The smear is the cut's only swipe: the blade tip is read inside it (vfx/smear.js), so there is no second
-      // ribbon to disagree with it about which way the sword went.
-      player.smear.update(own);
       stirSmoke(player, own);
     }
     player.hero.settle();
@@ -583,6 +1109,7 @@ function simulate(tickDt) {
   // The deck's clock runs on the tick's own seconds, not the world's: a finisher's slow-down is the bodies
   // pausing, and a card coming up must not wait on it.
   battle?.tick(tickDt);
+  devCards();
   // A body that is down gets up on its own after `downSeconds`, with `reviveShare` of its health back: the lying
   // there is what the death costs, and the run goes on. The shrine still rebuilds the deck.
   if (battle?.down) {
@@ -597,6 +1124,7 @@ function simulate(tickDt) {
   numbers.update(dt, cameras.active());
   dust.update(dt);
   smokeStir().update(dt);
+  ultAimTick(dt);
 
   const lead = players[0].hero.state;
   rooms.floor?.update();
@@ -670,10 +1198,14 @@ function present(dt, flyDt) {
   xraySync(cameras.active(), lead.position, stage.renderer);
 
   lights.sync();
+  // The kit runs on the frame's real seconds (its flashes last through the game's hitstop), after the bodies moved.
+  kit.update(dt);
   // After sync, so the clock multiplies the sliders' values rather than being overwritten by them.
   dayNight.update(dt);
   toonSync();
   outlineSync();
+  seeK += ((performance.now() < seeUntil ? 1 : 0) - seeK) * Math.min(1, dt * 6);
+  setSeeThrough(seeK);
   // One sample a frame, spent twice: the shaft march's step budget and the HUD's readout.
   const fps = fpsMeter.sample();
   post.render(cameras.active(), fps);

@@ -10,10 +10,12 @@ import { createAtmospherePass } from './passes/atmosphere.js';
 import { createBloomPass } from './passes/bloom.js';
 import { createDofPass } from './passes/dof.js';
 import { createGradePass } from './passes/grade.js';
+import { createDistortPass } from './passes/distort.js';
 
 // Pass names in the order they run. The last one draws to the canvas, and each pass says which buffer
 // it writes: the full frame, the half-size one, or the canvas itself.
-export const postOrder = ['atmosphere', 'bloom', 'dof', 'grade'];
+// `distort` is the VFX kit's light bending and screen grade (passes/distort.js): idle unless an effect is live.
+export const postOrder = ['atmosphere', 'bloom', 'dof', 'distort', 'grade'];
 
 // The march's step budget, which post.js owns: it starts at CFG's count, drops by four when the frame
 // sags, climbs back by two when there is room, and never goes under the floor.
@@ -54,6 +56,7 @@ export function createPost({ renderer, scene, lights = null }) {
   const dof = createDofPass();
   // The grade is the last pass: the canvas, the sRGB encode and the bloom add all live there.
   const grade = createGradePass();
+  const distort = createDistortPass();
 
   // Each pass brings its own draws and binds the texture it reads; the chain owns the targets, the
   // quad and the order. `prepare` runs once per frame before the draws and gets the stage index,
@@ -91,6 +94,12 @@ export function createPost({ renderer, scene, lights = null }) {
       enabled: dof.enabled,
       prepare: () => dof.update(),
       bind: dof.bind,
+    }],
+    ['distort', {
+      stages: [distort.material],
+      stageWrites: ['full'],
+      enabled: distort.enabled,
+      bind: distort.bind,
     }],
     ['grade', {
       stages: [grade.material],
@@ -233,6 +242,8 @@ export function createPost({ renderer, scene, lights = null }) {
       // depth. A stage that fills the frame takes the next of the two full-size buffers and a blur
       // stage the next of the two half-size ones, so no draw ever reads the buffer it writes; bloom
       // hands its halo to the grade, which is the last pass and owns the canvas and the sRGB encode.
+      // The kit's pass decides from this frame's effects whether it runs at all, so it is filled before the filter.
+      distort.update(camera, targets.width, targets.height);
       const running = postOrder.filter((name) => passes.get(name).enabled());
       const last = running[running.length - 1];
       const fulls = [targets.full, targets.fullB];
@@ -311,6 +322,8 @@ export function createPost({ renderer, scene, lights = null }) {
     render,
     resize,
     capture,
+    // Hand the chain the VFX kit's runtime (game/vfx.js), whose distortions and grades the `distort` pass draws.
+    useVfx: (vfx) => distort.use(vfx, renderer),
     // What the last frame cost: every draw in the chain, added up. The HUD prints this.
     get calls() {
       return frameCalls;

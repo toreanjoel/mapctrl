@@ -89,6 +89,17 @@ function miniRows(card) {
   return out.join('');
 }
 
+// The two halves of a card's key, one line each: what the number keys light on the blade, and what F fires with
+// the card pinned. Every card has both (cards/specials.js), so the reading face always says what it does.
+function actsHtml(card) {
+  const lines = [card.imbue, card.special].filter(Boolean);
+  if (!lines.length) return '';
+  return `<div class="mc-acts">${lines.map((line) => `<div class="mc-act">`
+    + `<span class="mc-key">${esc(line.key)}</span>`
+    + `<span class="mc-who">${esc(line.label)}</span>`
+    + `<span class="mc-what">${esc(line.text)}</span></div>`).join('')}</div>`;
+}
+
 /** HTML string for one card face. */
 export function cardHtml(card, layout = 'full', extra = '') {
   const art = artUrl(card, OPTS);
@@ -105,15 +116,18 @@ export function cardHtml(card, layout = 'full', extra = '') {
   const fs = insp ? fitName(card.name, cw, 34, 22) : fitName(card.name, cw, 24, 17);
   const nrows = card.gains.length + card.deducts.length;
   let body = '', foot = '';
+  const acts = insp ? actsHtml(card) : '';
   if (insp) {
-    // inspect: the full rule and the flavour line, sized to fit the space under the rows
-    const top = 312 + nrows * 28 + 10 + 10, bottom = 504 - 20;
+    // inspect: what the keys do, the full rule and the flavour line, sized to fit the space under the rows
+    const actsH = acts ? 44 : 0;
+    const top = 312 + nrows * 28 + 10 + actsH + 10, bottom = 504 - 20;
     let pfs = 14, plh = 20, lines = lineCount(card.passiveFull, cw, pfs);
     const flLines = card.flavor ? lineCount(card.flavor, cw, 13, true) : 0;
     const need = () => lines * plh + (flLines ? 10 + flLines * 18 : 0);
     while (top + need() > bottom && pfs > 12) { pfs -= 0.5; plh = Math.round(pfs * 1.42); lines = lineCount(card.passiveFull, cw, pfs); }
     const showFlavor = flLines && top + need() <= bottom;
-    body = `<div class="mc-rule"></div><p class="mc-passive" style="font-size:calc(var(--k) * ${pfs}px);line-height:calc(var(--k) * ${plh}px)">${rich(card.passiveFull)}</p>`
+    body = acts
+      + `<div class="mc-rule"></div><p class="mc-passive" style="font-size:calc(var(--k) * ${pfs}px);line-height:calc(var(--k) * ${plh}px)">${rich(card.passiveFull)}</p>`
       + (showFlavor ? `<p class="mc-flavor">${esc(card.flavor)}</p>` : '');
   } else if (!card.summary && card.passiveShort) {
     body = `<div class="mc-rule"></div><p class="mc-passive">${rich(card.passiveShort)}</p>`;

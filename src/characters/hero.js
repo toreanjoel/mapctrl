@@ -87,6 +87,10 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     // How far through the roll the body is, 0 to 1; 0 when not rolling.
     roll: 0,
     invulnerable: false,
+    // The evade window a boon opens (cards/specials.js, effect 'evade' — Momentum's Sidestep): `seconds` left on
+    // it and the share of the blows aimed at the body that it takes. A blow that rolls under `chance` is a dodge;
+    // 1 takes every one of them. Nothing here moves the body: the answer is the same one a roll's ticks give.
+    evade: { seconds: 0, chance: 0 },
     // Hits a roll's invulnerable ticks took, and hits that landed (no health yet: M5).
     dodged: 0,
     struck: 0,
@@ -334,12 +338,30 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       state.position.z += dz;
       resolveCollision(state.position, stats.radius, phasing === true ? [] : phasing === 'enemies' ? world.solid ?? world.obstacles : world.obstacles);
     },
+    // A boon's evade window (cards/specials.js, effect 'evade' — Momentum's Sidestep): for `seconds` every blow
+    // aimed at the body is rolled against `chance`, and one that rolls under it misses. Never a move to make and
+    // never a guard to raise: it is the special, so it is free. Re-arming keeps the longer window and the better
+    // chance, so pressing again never shortens a good one.
+    evade(seconds = 6, chance = 0.9) {
+      const s = Math.max(0, Number(seconds) || 0);
+      if (!(s > 0)) return 0;
+      const c = Math.max(0, Math.min(1, Number(chance) || 0));
+      state.evade.chance = Math.max(state.evade.seconds > 0 ? state.evade.chance : 0, c);
+      state.evade.seconds = Math.max(state.evade.seconds, s);
+      return s;
+    },
     // An enemy's blade. A roll's invulnerable ticks take it whole; otherwise the body flashes, freezes,
     // drops what it was doing and is shoved along the blow once its hitstop ends.
     takeHit({ dirX = 0, dirZ = 0, knockback = 0, damage = 0, hit: blow = 'light' }) {
       if (state.invulnerable) {
         state.dodged += 1;
         return { dodged: true };
+      }
+      // The evade window (owner.evade below): a blow inside it is rolled, and a roll under the chance misses the
+      // body entirely — no flash, no hitstop, no knockback, no breath spent, which is what makes it a special.
+      if (state.evade.seconds > 0 && Math.random() < state.evade.chance) {
+        state.dodged += 1;
+        return { dodged: true, evaded: true };
       }
       // The guard stops a blow from in front: the blow runs from the attacker to the body, so it comes from
       // ahead when it runs against the facing.
@@ -684,6 +706,11 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
       state.cooldowns[key] = Math.max(0, state.cooldowns[key] - dt);
     }
     stun = Math.max(0, stun - ticks);
+    // The evade window runs on the body's own clock, so it is spent whether or not anything swings at it.
+    if (state.evade.seconds > 0) {
+      state.evade.seconds = Math.max(0, state.evade.seconds - dt);
+      if (state.evade.seconds === 0) state.evade.chance = 0;
+    }
     guardLock = Math.max(0, guardLock - ticks);
     tickDown(dt);
     tickReact(dt);
@@ -858,6 +885,15 @@ export function createHero(rig, stats, { moveset, world, color, onHit, onActive,
     view,
     // Starts a move as a press would, aimed along the facing (tests/feel/verify.mjs).
     start: (id) => startMove(id, state.facing, null),
+    // The evade window, for the room's boon handler (room.js boonRelease): `seconds`, `chance`.
+    evade: (seconds, chance) => owner.evade(seconds, chance),
+    // A special that carries the body (vfx/effects/ult.js `dash`): an even slide to (x, z) over `seconds`, through
+    // the enemies in the way, on the same carry a roll uses to clear a body it ends inside.
+    slide: (x, z, seconds = 0.17) => {
+      const dx = x - state.position.x, dz = z - state.position.z;
+      const ticks = Math.max(2, Math.round(seconds * 60));
+      Object.assign(knock, { x: dx, z: dz, ticks, total: ticks, phasing: 'enemies', even: true });
+    },
     canCancel: (kind) => runner.canCancel(kind),
   };
 }

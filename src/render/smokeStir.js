@@ -349,6 +349,21 @@ export function stirSlash(stir, { x, z, facing, radius, arc, strength = 1, scale
   }
 }
 
+// A well on the floor (a black hole, a void's aftermath): the smoke turns round (x, z) and is drawn in,
+// a force held every frame for as long as the well is open. `spin` and `pull` are metres a second at
+// full strength; the inward pull carries the room's own mass in, so the cover thins round the rim and
+// piles up turning in the middle — the same smoke the floor is made of, spiralling, not new puffs.
+// Forces, so they scale with dt. `scale` is CFG.smoke.stir.slash.
+export function stirVortex(stir, { x, z, radius = 3, spin = 3, pull = 1.5, dt, scale = 1 }) {
+  if (scale <= 0 || dt <= 0 || radius <= 0) return;
+  const k = scale * dt * 4;
+  stir.stamp({ x, z, radius, out: -pull * k, swirl: spin * k });
+  // Advection alone keeps an even cover even (nothing piles up in a converging flow), so the middle is
+  // swallowed outright: an eye a third of the well across, its smoke laid on a turning wall round it.
+  const eat = 1 - Math.exp(-0.9 * Math.abs(pull) * Math.min(1, scale) * dt);
+  if (eat > 0) stir.stamp({ x, z, radius: radius * 0.35, clear: eat });
+}
+
 // A blow landing on the ground: ONE disc at the point, every cell in it shoved straight out from the
 // centre, and a little of the middle taken and laid on the rim. Where a slash is a fan of stamps along
 // the arc it sweeps, this is the turf giving under a body — a ring, not a direction — so one stamp is

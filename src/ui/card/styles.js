@@ -79,6 +79,13 @@ export const CARD_FACE_CSS = `
 .mc-inspect .mc-val{font-size:${k(17)};gap:${k(6)}}
 .mc-inspect .mc-tri{width:${k(8)};height:${k(7)}}
 .mc-after{padding-left:${k(6)};font:500 ${k(11)}/${k(14)} var(--font-body);font-variant-numeric:tabular-nums;color:var(--bone-dim);white-space:nowrap}
+/* What the keys do: an imbue line and a special line under the mods. The key sits in the card's own colour, the
+   name in bone, the figures dim, and the whole line is one row height so the rule below it stays put. */
+.mc-acts{display:flex;flex-direction:column;gap:${k(2)};margin-top:${k(10)}}
+.mc-act{display:flex;align-items:baseline;gap:${k(6)};height:${k(16)};min-width:0;white-space:nowrap}
+.mc-key{flex:none;min-width:${k(20)};font:700 ${k(10)}/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.04em;color:var(--card)}
+.mc-who{flex:none;font:600 ${k(11)}/${k(14)} var(--font-body);color:var(--bone)}
+.mc-what{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font:400 ${k(11)}/${k(14)} var(--font-body);color:var(--bone-dim)}
 .mc-inspect .mc-rule{margin-top:${k(10)}}
 .mc-inspect .mc-passive{margin-top:${k(10)};-webkit-line-clamp:6}
 .mc-inspect .mc-flavor{margin-top:${k(10)};font-size:${k(13)};line-height:${k(18)}}

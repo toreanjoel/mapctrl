@@ -19,6 +19,8 @@ import { SUITS } from '../cards/shelf.js';
 import { hudFaceHtml, hudBackHtml } from './card/hud.js';
 import { createStatColumn } from './statColumn.js';
 import { createCardView } from './cardView.js';
+import { actives } from '../cards/actives.js';
+import { keyLine } from './card/data.js';
 
 // The template's mini face (112 x 156) scaled to the hand slot the band was laid out for (176 x 245); the deck is
 // the same card at the smaller 150 x 209 it has always been.
@@ -36,7 +38,7 @@ function leanOf(index, count) {
   return { rot: off * spread, dy: Math.round(Math.abs(off) * 7), z: 4 - Math.round(Math.abs(off) * 2) };
 }
 
-export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) {
+export function createCardHud({ battle, onDiscard = null, onDraw = null, onPin = null, isPinned = null, special = null } = {}) {
   const root = document.createElement('div');
   root.id = 'cards';
   root.className = 'hidden';
@@ -75,6 +77,7 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     else battle?.drawCard?.();
   });
 
+  // No chip for what F fires: the pinned card is marked in the hand, and that is all the screen says about it.
   band.append(statCol.el, mid, pile);
   root.append(band);
   document.body.append(root);
@@ -121,6 +124,11 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'hcard';
+    node.__card = card;
+    // Every card carries a light, so every card shows the number that lights it (1, 2, 3 — room.js), and its
+    // title says what that light does and what F fires with it pinned — the same two lines its reading face prints.
+    node.dataset.key = String(at + 1);
+    node.title = `${card.name} · ${keyLine(card)}`;
     node.dataset.suit = card.suit ?? 'ash';
     node.style.setProperty('--tint', card.hex ?? SUITS[card.suit]?.colour ?? '#8a6fa8');
     const lean = leanOf(at, count);
@@ -130,6 +138,9 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     node.innerHTML = hudFaceHtml(card, 'mini', HAND_K);
     node.addEventListener('click', (event) => {
       event.stopPropagation();
+      // Shift-click pins the card: it becomes the body's signature move and F fires it (room.js pinCard).
+      // A plain click still opens the card.
+      if (event.shiftKey && onPin) { onPin(card); return; }
       openCard(card, index);
     });
     return node;
@@ -164,8 +175,15 @@ export function createCardHud({ battle, onDiscard = null, onDraw = null } = {}) 
     document.body.classList.add('battle');
 
     renderHand();
+    // A card that is lit glows in its own tint, and the light on the blade wears that colour (cards/actives.js).
+    for (const node of hand.children) {
+      const card = node.__card;
+      if (!card) continue;
+      // the pinned card: the one F fires, marked whenever the hand holds it
+      node.classList.toggle('pinned', Boolean(isPinned?.(card)));
+      node.classList.toggle('lit', actives.isLit(card));
+    }
     statCol.update(battle?.line ?? null);
-
     const needs = deck.needsDiscard();
     const held = deck.hand.filter((card) => !card.base).length;
     pileCount.innerHTML = `${deck.pile.length}<small> / ${deck.pile.length + held}</small>`;

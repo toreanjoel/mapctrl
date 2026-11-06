@@ -91,14 +91,16 @@
     position: absolute;
     top: 0;
     left: 0;
-    font-size: 21px;
+    /* Read from vfx.kit.say (vfx/damageNumbers.js sets --say on the layer): every word the game floats over a body
+       is set from the same number, so they grow and shrink together. */
+    font-size: calc(21px * var(--say, 1.7));
     font-weight: 800;
     text-shadow: 0 1px 0 #12141a, 0 0 8px rgba(0, 0, 0, 0.7);
     will-change: transform, opacity;
   }
   /* A crit reads bigger, with a warm ring behind it: the cards' crit (cards/stats.js) at a glance. */
   #numbers .dmg.crit {
-    font-size: 30px;
+    font-size: calc(30px * var(--say, 1.7));
     letter-spacing: -0.5px;
     text-shadow: 0 1px 0 #12141a, 0 0 14px rgba(255, 214, 140, 0.85);
   }
@@ -398,7 +400,22 @@
     flex-direction: column;
     gap: 14px;
   }
-  #shrine .right { flex: 1; padding: 14px 18px; overflow-y: auto; min-width: 0; }
+  /* The right column does not scroll: its heading stays, and the cards scroll under it in their own thin,
+     dark-glass scrollbar, the way the fight's overlays are framed. */
+  #shrine .right { flex: 1; padding: 14px 18px 0; min-width: 0; display: flex; flex-direction: column; }
+  #shrine .pool {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 4px 6px 18px 2px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(232, 228, 220, 0.26) transparent;
+  }
+  #shrine .pool::-webkit-scrollbar { width: 8px; }
+  #shrine .pool::-webkit-scrollbar-track { background: rgba(232, 228, 220, 0.05); }
+  #shrine .pool::-webkit-scrollbar-thumb { background: rgba(232, 228, 220, 0.24); }
+  #shrine .pool::-webkit-scrollbar-thumb:hover { background: rgba(232, 228, 220, 0.4); }
   /* A heading and a hairline to its right: the same rule the top corners and the hand use. */
   #shrine .label {
     display: flex;
@@ -414,6 +431,29 @@
   #shrine .label::after { content: ''; flex: 1; height: 1px; background: rgba(232, 228, 220, 0.16); }
   #shrine .bases { display: flex; flex-wrap: wrap; gap: 14px; }
   #shrine .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; align-content: flex-start; justify-items: center; }
+
+  /* A card and its reading corner. The corner is small, sits on the card's top left and never takes the click
+     that picks the card: `read` holds the card up big, where what its key lights and what F fires are printed. */
+  #shrine .slot { position: relative; display: block; }
+  #shrine .read {
+    all: unset;
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    z-index: 2;
+    padding: 2px 5px;
+    cursor: pointer;
+    color: #cfc7bb;
+    background: rgba(8, 9, 12, 0.72);
+    border: 1px solid rgba(232, 228, 220, 0.24);
+    font: 600 8px/1 Archivo, sans-serif;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.14s, color 0.14s, border-color 0.14s;
+  }
+  #shrine .slot:hover .read, #shrine .read:focus-visible { opacity: 1; }
+  #shrine .read:hover { color: #fff; border-color: rgba(232, 228, 220, 0.6); }
 
   /* A card on the screen is the template's face and nothing else: no outline on hover and none when it is picked.
      A card in the deck is marked by its number in the deck, at the top right, and by nothing drawn round it. */
@@ -548,7 +588,7 @@
     border: 1px solid #4a4450;
     border-radius: 4px;
     color: #ffd9a8;
-    font-size: 11px;
+    font-size: 15px;
     letter-spacing: 0.1em;
     text-transform: uppercase;
     pointer-events: none;

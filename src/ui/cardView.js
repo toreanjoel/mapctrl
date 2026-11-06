@@ -37,6 +37,12 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
 
   const acts = document.createElement('div');
   acts.className = 'acts';
+  // The one button that belongs to the screen that opened the card (the shrine's take-it/put-it-back): absent
+  // everywhere else, so a card read in the fight has only the two buttons under it that it always had.
+  const act = document.createElement('button');
+  act.type = 'button';
+  act.className = 'pick';
+  act.hidden = true;
   const put = document.createElement('button');
   put.type = 'button';
   put.className = 'put';
@@ -45,7 +51,7 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   shut.type = 'button';
   shut.className = 'shut';
   shut.textContent = 'Back to the fight';
-  acts.append(put, shut);
+  acts.append(act, put, shut);
   board.append(tilt, acts);
 
   // Full art is its own button in the top right of the screen, out of the row under the card, where it reads as
@@ -64,17 +70,22 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
   let visible = false;
   let current = null;
   let index = -1;
+  let action = null;
 
   // The template's inspect face, big: every mod and the full rule, on the card and nowhere else.
   function render(next) {
     current = next.card;
     index = next.index ?? -1;
+    action = next.action ?? null;
     card.className = 'hcard big';
     card.dataset.suit = next.card.suit ?? 'ash';
     card.style.setProperty('--tint', next.card.hex ?? SUITS[next.card.suit]?.colour ?? '#8a6fa8');
     card.innerHTML = hudFaceHtml(next.card, 'inspect', inspectScale(), next.line ?? null);
     // The put-back is the deck's question, and only for a card that is not the body's own floor.
     put.hidden = !next.canDiscard;
+    // The screen's own button: the shrine's take-it / put-it-back.
+    act.hidden = !action;
+    if (action) act.textContent = action.label ?? 'Take it';
     fullArt.hide();
   }
 
@@ -121,6 +132,12 @@ export function createCardView({ onDiscard = null, onClose = null } = {}) {
     if (!current || index < 0) return;
     const done = onDiscard?.(index, current);
     if (done !== false) close();
+  });
+  // The screen's own action (the shrine's take-it/put-it-back): it answers with false to keep the card up, so a
+  // pick can redraw the button without the card being closed and opened again.
+  act.addEventListener('click', () => {
+    if (!current || !action) return;
+    if (action.run?.(index, current) !== false) close();
   });
 
   return {

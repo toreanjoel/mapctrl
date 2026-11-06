@@ -120,12 +120,12 @@ export const CARD_CSS = `
 /* ---- the deck: the same card, face down, with its count and its wait to its left ---------------- */
 #cards .pile { pointer-events: auto; display: flex; align-items: flex-end; gap: 14px; cursor: default; }
 #cards .pile .meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-bottom: 8px; text-align: right; }
-#cards .pile .meta .row { display: flex; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 0.24em; color: var(--ov-ink); }
+#cards .pile .meta .row { display: flex; align-items: center; gap: 8px; font-size: 13px; letter-spacing: 0.24em; color: var(--ov-ink); }
 #cards .pile .meta .ov-dia { --d: 14px; }
 #cards .pile .meta .ov-dia i { width: 3px; height: 3px; transform: rotate(45deg); background: var(--ov-ink); }
-#cards .pile .meta .count { font-size: 18px; letter-spacing: 0.12em; color: var(--ov-ink); font-variant-numeric: tabular-nums; }
+#cards .pile .meta .count { font-size: 21px; letter-spacing: 0.12em; color: var(--ov-ink); font-variant-numeric: tabular-nums; }
 #cards .pile .meta .count small { font-size: 11px; color: var(--ov-dim); }
-#cards .pile .meta .under { font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ov-faint); }
+#cards .pile .meta .under { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--ov-faint); }
 #cards .pile.waiting .meta .under { color: #ffd9a8; }
 #cards .pile .tcg.back {
   display: grid;
@@ -208,6 +208,16 @@ export const CARD_CSS = `
 #cards .pile .back .fill { z-index: 1; border-radius: 0 0 4px 4px; }
 #cards .pile .back .call { z-index: 2; }
 #cardview .hcard.big { border-radius: 8px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7); overflow: hidden; }
+/* A card's key (ui/cardHud.js, cards/actives.js): its number sits in the card's top corner and pressing it lights
+   the card on the blade. There is no wait, so nothing is drawn for one. A card with no active carries no number. */
+#cards .hand .hcard[data-key]::after { content: attr(data-key); position: absolute; top: 4px; left: 5px; z-index: 4;
+  font: 700 12px/1 'JetBrains Mono', ui-monospace, monospace; letter-spacing: 0.04em; color: var(--tint, #d8dee6);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); opacity: 0.9; pointer-events: none; }
+/* The pinned card — the one F fires (room.js pinCard): a gold edge, so the body's own special is visible in hand. */
+#cards .hand .hcard.pinned { outline: 2px solid #ffd166; outline-offset: 2px; box-shadow: 0 0 12px rgba(255, 209, 102, 0.35); }
+/* A lit card (cards/actives.js, ui/cardHud.js): its light is running and its element and colour are on the blade.
+   The edge and the glow are the card's own tint, so two lit cards read as the two colours the blade is wearing. */
+#cards .hand .hcard.lit { box-shadow: 0 0 0 2px var(--tint, #fff), 0 0 20px -4px var(--tint, #fff); }
 
 /* ---- held up (ui/cardView.js) ------------------------------------------------------------------ */
 #cardview .tcg.big { font-size: clamp(16px, calc((100vh - 230px) / 17.6), 32px); border-radius: 0.5em; box-shadow: 0 1.2em 3em rgba(0, 0, 0, 0.7); overflow: hidden; }

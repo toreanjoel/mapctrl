@@ -79,11 +79,12 @@ export function outlineSync() {
   return true;
 }
 
-export function addOutline(mesh) {
+export function addOutline(mesh, side = null) {
   const hull = new THREE.Mesh(mesh.geometry, material);
   hull.visible = outlineOn(CFG.outline.on);
   outlineHulls.add(hull);
   mesh.add(hull);
+  if (side) addSeeHull(mesh, side, false);
   return mesh;
 }
 
@@ -116,12 +117,64 @@ const skinnedOutlineMaterial = new THREE.ShaderMaterial({
   fragmentShader: material.fragmentShader,
 });
 
-export function addSkinnedOutline(mesh) {
+export function addSkinnedOutline(mesh, side = null) {
   const hull = new THREE.SkinnedMesh(mesh.geometry, skinnedOutlineMaterial);
   hull.bind(mesh.skeleton, mesh.bindMatrix);
   hull.frustumCulled = false;
   hull.visible = outlineOn(CFG.outline.on);
   outlineHulls.add(hull);
   mesh.add(hull);
+  if (side) addSeeHull(mesh, side, true);
   return mesh;
+}
+
+// SEEN THROUGH SPELLS. A second hull on every fighter, drawn AFTER the effects (they write no depth, so it lands
+// on top of fire, smoke, water and light) in the fighter's side colour: the player warm light, an enemy red. The
+// body stays hidden behind walls and other bodies (it still tests depth); only the effects stop hiding it. It is
+// on while a special and its aftermath run (room.js `setSeeThrough`), and off otherwise, so the plain outline is
+// the look the rest of the time.
+const SEE_COLORS = { hero: '#F6EBD2', foe: '#FF4A3D' };
+const seeUniforms = { uSee: { value: 0 } };
+const seeHulls = new Set();
+const seeMaterials = new Map();
+function seeMaterial(side, skinned) {
+  const key = `${side}|${skinned}`;
+  if (!seeMaterials.has(key)) {
+    seeMaterials.set(key, new THREE.ShaderMaterial({
+      uniforms: { ...uniforms, ...seeUniforms, uPx: { value: 0 }, uSeeColor: { value: new THREE.Color(SEE_COLORS[side] ?? SEE_COLORS.foe) } },
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: (skinned ? skinnedOutlineMaterial : material).vertexShader,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uSeeColor;
+        uniform float uSee;
+        void main() { gl_FragColor = vec4(uSeeColor, uSee); }
+      `,
+    }));
+  }
+  return seeMaterials.get(key);
+}
+function addSeeHull(mesh, side, skinned) {
+  const mat = seeMaterial(side, skinned);
+  const hull = skinned ? new THREE.SkinnedMesh(mesh.geometry, mat) : new THREE.Mesh(mesh.geometry, mat);
+  if (skinned) hull.bind(mesh.skeleton, mesh.bindMatrix);
+  hull.frustumCulled = false;
+  hull.renderOrder = 900;
+  hull.visible = false;
+  seeHulls.add(hull);
+  mesh.add(hull);
+}
+
+/** How much the fighters show through effects, 0..1 (0 hides the see-through hulls). */
+export function setSeeThrough(amount) {
+  const k = Math.max(0, Math.min(1, Number(amount) || 0));
+  seeUniforms.uSee.value = 0.9 * k;
+  const on = k > 0.01 && outlineOn(CFG.outline.on);
+  // a touch wider than the plain outline, so it still reads where it sits over a bright effect
+  for (const m of seeMaterials.values()) m.uniforms.uPx.value = outlinePx(CFG.outline.px) * 1.25 + 0.5;
+  for (const hull of seeHulls) {
+    if (!hull.parent) { seeHulls.delete(hull); continue; }
+    hull.visible = on;
+  }
 }

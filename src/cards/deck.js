@@ -45,7 +45,7 @@ export function drawCards(pool = [], count = 0, seed = 1) {
 // `manual`: the clock does not draw. It charges to the wait and holds there, and the player pulls the card
 // (`pull`) once it is ready; the wait starts again from the pull. Without it the clock draws on its own, as an
 // enemy's deck or a check may want.
-export function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS, manual = false } = {}) {
+export function createDeck({ base, cards = [], seed = 1, slots = null, handSize = HAND_SIZE, drawSeconds = DRAW_SECONDS, manual = false, free = false } = {}) {
   if (!base) throw new Error('createDeck needs a base card');
   let uid = 0;
   const stamp = (card) => {
@@ -66,6 +66,8 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
   let drawn = 0;
   let discarded = 0;
 
+  // Dev: `free` draws on demand with no wait and no fight to start, and the clock never draws on its own.
+  const isFree = () => (typeof free === 'function' ? free() : free) === true;
   const isManual = () => (typeof manual === 'function' ? manual() : manual) === true;
   const wait = () => Math.max(0.5, Number(typeof drawSeconds === 'function' ? drawSeconds() : drawSeconds));
 
@@ -92,7 +94,7 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
 
   // `dt` seconds. Runs the clock only while the fight is on and there is room in the hand.
   function tick(dt) {
-    if (!active || full() || !pile.length) return null;
+    if (isFree() || !active || full() || !pile.length) return null;
     clock += Math.max(0, Number(dt) || 0);
     if (isManual()) {
       clock = Math.min(clock, wait());
@@ -109,6 +111,7 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
 
   // Whether the player may draw now: the fight is on, there is room and a card, and the wait has passed.
   function ready() {
+    if (isFree()) return !full() && pile.length > 0;
     return active && !full() && pile.length > 0 && clock >= wait() - 1e-6;
   }
 
@@ -159,8 +162,7 @@ export function createDeck({ base, cards = [], seed = 1, slots = null, handSize 
     // Seconds until the next card, and the whole wait it is measured against.
     get countdown() {
       return active && !full() && pile.length ? Math.max(0, wait() - clock) : 0;
-    },
-    get wait() {
+    }, get wait() {
       return wait();
     },
     get manual() {

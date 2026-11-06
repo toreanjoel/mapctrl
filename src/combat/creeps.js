@@ -36,6 +36,8 @@ import { contactSeconds, inSwing, swingBox } from './swing.js';
 import { downShare, fallWind, pressOf, swingWind } from './creepWind.js';
 import { enemyLine, enemyLineText } from '../game/enemyScale.js';
 import { takeDamage } from '../cards/stats.js';
+import { afflict } from '../game/afflict.js';
+import { createCreepMind } from './creepMind.js';
 
 // How long each one-shot lasts when there is no clip to time it.
 const CREEP_FALLBACK = { attack: 1.0, hit: 0.4, death: 1.2 };
@@ -65,6 +67,8 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
   const config = CFG.creep;
   const list = [];
   const colliders = [];
+  // the pack's tactics (combat/creepMind.js): slots round the hero, who may swing, where to stand
+  const mind = createCreepMind(config.mind ?? {});
 
   for (const [index, spot] of config.spots.entries()) {
     const line = enemyLine(spot, index);
@@ -125,22 +129,24 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
       wind: [],
       windBeat: 0,
 
-      takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10 }) {
+      takeHit({ damage, flash: seconds, flashFade = null, flashColor, knockback = 0, knockbackTicks = null, dirX = 0, dirZ = 0, vibrate = 0, reaction = 'flinch', poise = 10, dot = false }) {
         if (!creep.alive) return { killed: false };
         const react = CFG.creep.react ?? {};
         // The line's guard first: damage reduction (a share, from the cards it carries) takes its part, `def` is
         // taken off what is left, then the armor pool soaks the rest, and only then does health move. Armour is
         // spent, so a deck built on it survives a while and then stops.
-        let dealt = takeDamage(damage, { def: creep.def, dr: creep.dr });
+        // What it is under first (game/afflict.js): vulnerable, a full poison stack, the shatter of a frozen body.
+        let dealt = takeDamage(damage * afflict.taken(creep, { dot }), { def: creep.def, dr: creep.dr });
         if (creep.armor > 0) {
           const soaked = Math.min(creep.armor, dealt);
           creep.armor -= soaked;
           dealt -= soaked;
         }
         creep.health = Math.max(0, creep.health - dealt);
+        afflict.bled(creep, dealt);
         creep.flash.flash(flashColor ?? CFG.combat.hitFlash ?? '#FFFFFF', seconds, flashFade);
-        const lean = CFG.feel?.reaction === false ? 0 : Number(react.lean ?? 0.14) * (reaction === 'flinch' ? 1 : 1.5);
-        creep.react.hit({
+        const lean = dot || CFG.feel?.reaction === false ? 0 : Number(react.lean ?? 0.14) * (reaction === 'flinch' ? 1 : 1.5);
+        if (!dot) creep.react.hit({
           dirX, dirZ, facing: creep.facing, vibrate, lean, leanTicks: Number(react.leanTicks ?? 10),
           knockback: knockback / Math.max(0.1, Number(react.mass ?? 1)),
           knockbackTicks,
@@ -149,7 +155,7 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
           enter(creep, 'death');
           return { killed: true, dealt };
         }
-        if (CFG.feel?.reaction !== false) {
+        if (!dot && CFG.feel?.reaction !== false) {
           // The flinch over whatever the body is doing, already under way on this tick.
           creep.body?.flinch(Number(react.clipStart ?? 0.12), Number(react.clipWeight ?? 0.9) * (reaction === 'flinch' ? 1 : 1.2));
           creep.poise -= poise;
@@ -198,7 +204,7 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
   function mountBodies(loaded) {
     if (!loaded) return;
     for (const creep of list) {
-      const body = mountCreep(loaded, { scale: creep.line.scale });
+      const body = mountCreep(loaded, { scale: creep.line.scale, tint: creep.line.tint });
       creep.pose.add(body.holder);
       creep.pose.remove(creep.standIn);
       creep.flash = createFlash(body.holder);
@@ -291,17 +297,32 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         best = hero;
       }
     }
-    // `hero` is where it stands: what the Creep walks at and turns to face.
-    return { hero: best ? best.position ?? best : null, distance };
+    // `hero` is where it stands: what the Creep walks at and turns to face; `who` the body itself.
+    return { hero: best ? best.position ?? best : null, who: best, distance };
   }
 
   function step(creep, goal, dt) {
     const turn = Number(config.turn ?? 6) * dt;
     creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, goal), turn);
+    // rooted: it turns to follow, but its feet stay where they are
+    if (afflict.rooted(creep)) return;
     const speed = Number(creep.speed ?? 1.6) * dt;
     creep.position.x += Math.sin(creep.facing) * speed;
     creep.position.z += Math.cos(creep.facing) * speed;
     // Held by the room's walls and edge as a hero is, and kept off the other bodies (not itself).
+    const others = [...obstacles(), ...colliders].filter((c) => c !== creep.collider && c.r > 0);
+    resolveCollision(creep.position, creep.radius, others);
+    creep.position.y = groundAt(creep.position.x, creep.position.z);
+  }
+
+  // Moving toward `goal` while facing `look`: the sidestep and the back-off round the ring (combat/creepMind.js).
+  function edge(creep, goal, look, dt) {
+    creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, look), Number(config.turn ?? 6) * dt);
+    if (afflict.rooted(creep)) return;
+    const dx = goal.x - creep.position.x, dz = goal.z - creep.position.z, d = Math.hypot(dx, dz) || 1;
+    const speed = Math.min(d, Number(creep.speed ?? 1.6) * 0.8 * dt);
+    creep.position.x += (dx / d) * speed;
+    creep.position.z += (dz / d) * speed;
     const others = [...obstacles(), ...colliders].filter((c) => c !== creep.collider && c.r > 0);
     resolveCollision(creep.position, creep.radius, others);
     creep.position.y = groundAt(creep.position.x, creep.position.z);
@@ -348,7 +369,8 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
     const box = swingBox(config.swing, config.reach);
     const caught = targets.filter((target) => target?.takeHit && inSwing(creep, box, target));
     // Its own blow, not the room's: two foes of different types and levels hit for different numbers.
-    const blow = { ...swingDef, damage: creep.damage };
+    // a weakened body hits for less (game/afflict.js)
+    const blow = { ...swingDef, damage: Math.max(1, Math.round(creep.damage * afflict.dealt(creep))) };
     caught.forEach((target, index) => {
       const payload = {
         attacker: creep,
@@ -367,10 +389,18 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
   // `heroes` are the bodies a Creep can go after (each with a position, and takeHit to be struck). `dt` is
   // the world's tick; each Creep runs on its own clock and stands still through its hitstop, shaking.
   function update(worldDt, heroes = []) {
+    // the pack thinks first, all together: every Creep that is on a hero gets its slot and its permission
+    const engaged = [];
+    for (const creep of list) {
+      if (!creep.alive || !(creep.state === 'chase' || creep.state === 'attack')) continue;
+      const { who } = nearest(creep, heroes);
+      if (who) engaged.push({ creep, hero: who });
+    }
+    mind.think(engaged, worldDt, Number(config.reach ?? 3));
     for (const creep of list) {
       creep.flash.update(worldDt);
       creep.react.update(worldDt, creep.time.frozen, creep.time.through);
-      const dt = creep.time.take(worldDt);
+      let dt = creep.time.take(worldDt);
       if (dt <= 0) {
         creep.vx = 0;
         creep.vz = 0;
@@ -385,15 +415,22 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         creep.position.y = groundAt(creep.position.x, creep.position.z);
       }
       creep.poise = Math.min(Number(config.react?.poise ?? 15), creep.poise + Number(config.react?.poiseRegen ?? 20) * dt);
+      // What it is under (game/afflict.js): chill, slow and soak run its whole clock slower — the walk, the swing,
+      // the clip — and a stun or a freeze stops it where it stands, a swing in the air dropped.
+      const held = creep.alive && afflict.held(creep) > 0;
+      dt = creep.alive ? dt * afflict.pace(creep) : dt;
+      if (held && creep.state === 'attack') creep.landed = true;
       const wasX = creep.position.x;
       const wasZ = creep.position.z;
       creep.cooldown = Math.max(0, creep.cooldown - dt);
       creep.stagger = Math.max(0, creep.stagger - dt);
+      creep.recoil = Math.max(0, (creep.recoil ?? 0) - dt);
       creep.timer -= dt;
       const { hero, distance } = nearest(creep, heroes);
       const home = Math.hypot(creep.position.x - creep.spot.x, creep.position.z - creep.spot.z);
 
-      switch (creep.state) {
+      const think = !held || creep.state === 'death' || creep.state === 'dead';
+      if (think) switch (creep.state) {
         case 'death':
           if (creep.timer <= 0) creep.state = 'dead';
           break;
@@ -414,7 +451,9 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         case 'attack':
           if (hero) creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt * 0.3);
           if (creep.timer <= 0) {
-            creep.cooldown = Number(config.cooldown ?? 1.6);
+            creep.cooldown = Number(creep.line.cooldown ?? config.cooldown ?? 1.6);
+            // step back out to the ring before coming in again (combat/creepMind.js)
+            creep.recoil = Number(config.mind?.recoil ?? 0.7);
             enter(creep, 'chase');
           }
           break;
@@ -426,13 +465,27 @@ export function createCreeps(scene, { groundAt = () => 0, obstacles = () => [], 
         case 'chase':
           if (!hero || distance > config.aggro * 1.5 || home > config.leash) {
             enter(creep, 'home');
-          } else if (distance <= config.reach) {
-            creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt);
-            if (creep.cooldown <= 0) enter(creep, 'attack');
-            else creep.body?.play('idle', 0.2);
           } else {
-            creep.body?.play('walk');
-            step(creep, hero, dt);
+            const plan = mind.plan(creep);
+            const mayAttack = plan ? plan.mayAttack : true;
+            // an opening (the hero's back to it) is taken sooner
+            if (plan?.opening) creep.cooldown = Math.min(creep.cooldown, 0.25);
+            const goal = plan?.goal ?? hero;
+            const off = Math.hypot(goal.x - creep.position.x, goal.z - creep.position.z);
+            if (distance <= config.reach && mayAttack) {
+              creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt);
+              if (creep.cooldown <= 0) enter(creep, 'attack');
+              else creep.body?.play('idle', 0.2);
+            } else if (off > 0.4) {
+              creep.body?.play('walk');
+              // far from its slot it walks there head-on; close to the hero it keeps its eyes on it and edges
+              // round sideways, so a body circling the ring is never turned away from what it is after
+              if (distance > config.reach + 2.5) step(creep, goal, dt);
+              else edge(creep, goal, hero, dt);
+            } else {
+              creep.facing = creepTurnToward(creep.facing, creepAngleTo(creep.position, hero), Number(config.turn ?? 6) * dt);
+              creep.body?.play('idle', 0.2);
+            }
           }
           break;
         default:

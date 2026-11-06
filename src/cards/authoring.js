@@ -211,6 +211,39 @@ export function readShelf(raw = {}) {
       fix(`card ${id}`, `colour ${colour} is not a hex colour, took its family's ${hex}`);
     }
     if (!hex.startsWith('#')) hex = `#${hex}`;
+    // Every card has two halves — the `active` a number key draws on the blade and the special it brings to F —
+    // and a `vfx` element for the steel to take. A card set written before cards had them (any file or store
+    // older than the rework) has neither, and then nothing lights: `hasActive` says no to every card, so the keys
+    // do nothing, the body has no smoke and the blade stays bare steel. So the halves are filled here, from the
+    // code's own card of that id where there is one, and from the kind where the id is new. What the file does
+    // set is always kept.
+    const code = DEFAULT_POOL.find((card) => card.id === id) ?? null;
+    const element = kind === 'element';
+    const imbue = numberOr(entry.imbue) ?? code?.imbue ?? (element ? 7 : 6);
+    const halves = {
+      vfx: code?.vfx,
+      onHit: code?.onHit,
+      imbue,
+      dps: code?.dps,
+      active: code?.active ?? (element
+        ? { kind: 'cast', reach: 4.5, radius: 2.2, damage: 15 }
+        : { kind: 'buff', status: 'power', dur: 6 }),
+    };
+    const took = [];
+    const held = (key) => {
+      const value = extra[key];
+      if (value === undefined || value === null) return false;
+      // `active` is what a key draws on: anything but an object with a kind in it is not one.
+      if (key === 'active') return typeof value === 'object' && !Array.isArray(value) && Boolean(value.kind);
+      return true;
+    };
+    for (const [key, value] of Object.entries(halves)) {
+      if (held(key)) continue;
+      if (value === undefined || value === null) continue;
+      extra[key] = value;
+      took.push(key);
+    }
+    if (took.length) fix(`card ${id}`, `has no ${took.join(', ')} — took ${code ? 'the code card\'s' : 'what its kind gives'}, or nothing would light`);
     const statuses = Object.keys({ ...DEFAULT_STATUSES, ...(block.statuses ?? {}) });
     let status = textOf(entry.status);
     if (status && !statuses.includes(status)) {
@@ -236,7 +269,7 @@ export function readShelf(raw = {}) {
   });
 
   // ---- the deck a run starts with ----------------------------------------------------------------
-  const deckSize = Math.max(1, Math.round(numberOr(block.deckSize) ?? 20));
+  const deckSize = Math.max(1, Math.round(numberOr(block.deckSize) ?? 10));
   const rawStart = block.start && typeof block.start === 'object' && !Array.isArray(block.start) ? block.start : null;
   const cards = [];
   if (rawStart && Array.isArray(rawStart.cards)) {

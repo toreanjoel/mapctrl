@@ -131,7 +131,7 @@ vec3 hubWindOffset( vec3 base, float whip, float phase, float flutter, float hei
     float face = dot( away, sweep.xy ) / ( span + 0.001 );
     float inside = sweep.z < -0.99 ? 1.0 : smoothstep( sweep.z - sweep.w, sweep.z + sweep.w, face );
     float bend = inside * smoothstep( 0.25, 0.8, span ) * ( 1.0 - smoothstep( 0.0, gust.z, span ) ) * gust.w;
-    lean += away / ( span + 0.001 ) * bend * 0.22;
+    lean += ( ( sweep.z < -0.99 && sweep.x < -0.5 ) ? -1.0 : 1.0 ) * away / ( span + 0.001 ) * bend * 0.22;
   }
   float leanLength = length( lean );
   if ( leanLength > height * 0.85 ) lean *= height * 0.85 / leanLength;
@@ -178,7 +178,7 @@ vec3 hubGustOffset( vec3 p, vec4 wd ) {
     float face = dot( away, sweep.xy ) / ( span + 0.001 );
     float inside = sweep.z < -0.99 ? 1.0 : smoothstep( sweep.z - sweep.w, sweep.z + sweep.w, face );
     float bend = inside * ( 1.0 - smoothstep( 0.0, reach, span ) ) * gust.w;
-    lean += away / ( span + 0.001 ) * bend * 0.22;
+    lean += ( ( sweep.z < -0.99 && sweep.x < -0.5 ) ? -1.0 : 1.0 ) * away / ( span + 0.001 ) * bend * 0.22;
   }
   float amount = length( lean );
   if ( amount <= 0.0 ) return vec3( 0.0 );

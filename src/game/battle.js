@@ -62,7 +62,7 @@ export function createBattle({ creeps, hero = null, onEvent = null } = {}) {
     base = chosen;
     // The hand is the body's card plus the player's slots (cards/slots.js), so a slot count in the settings is
     // what a drawn card has to fit into.
-    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds, manual: () => cardsCfg().draw !== 'timed' });
+    deck = createDeck({ base: chosen, cards, seed, slots: playerSlots(cardsCfg()), drawSeconds, manual: () => cardsCfg().draw !== 'timed', free: () => cardsCfg().devFree === true });
     started = false;
     down = false;
     refresh();

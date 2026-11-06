@@ -11,7 +11,6 @@ import { createFeelLab } from './feelLab.js';
 import { createClipSlotsLab } from './clipSlots.js';
 import { createCardShelfLab } from './cardShelf.js';
 import { createPlacementLab } from './placement.js';
-import { createAuraLab } from './aura.js';
 
 // Every look control, in panel order: the group, the label, the CFG path and the widget. Bounds are
 // not written here on purpose — lookField reads them from LOOK_RANGES by the same path, so there is
@@ -396,43 +395,112 @@ export function createLab({ cameras, freefly, dummies, post, rooms, stage = null
     }, 250);
   }
 
+  // Dev cards: no wait, no fight needed. R and the deck click draw too while this is on.
+  const bump = (k) => () => { CFG.cards.dev ??= {}; CFG.cards.dev[k] = (CFG.cards.dev[k] ?? 0) + 1; };
+  // The cards' light (room.js fireActive): firing a key lights that card on the blade and nothing else, with no wait
+  // and nothing cast. The number under each drawn card is its key.
+  const fireCard = (slot) => () => globalThis.__cardsDev?.fire(slot);
+  panel.group('Cards (dev)').add(
+    toggle({ label: 'Free draw (no wait)', path: 'cards.devFree' }),
+    button({ label: 'Draw 1 (R)', tone: 'wide', onClick: bump('draw') }),
+    button({ label: 'Fill hand', tone: 'wide', onClick: bump('fill') }),
+    button({ label: 'Discard last', tone: 'wide', onClick: bump('discardLast') }),
+    button({ label: 'Discard all', tone: 'wide', onClick: bump('discardAll') }),
+    note('Light a drawn card on the blade by hand (in game: keys 1, 2, 3). Nothing casts and nothing buffs, and there is no wait: the card\'s element, its colour and its effect go on the blade for its own imbue, and pressing again refreshes it.'),
+    button({ label: 'Card 1', onClick: fireCard(0) }),
+    button({ label: 'Card 2', onClick: fireCard(1) }),
+    button({ label: 'Card 3', onClick: fireCard(2) }),
+    button({ label: 'Put every light out', tone: 'wide', onClick: () => globalThis.__cardsDev?.clear() }),
+    segmented({ label: 'Equipped special', path: 'cards.special', options: [{ label: 'None', value: null }, ...(CFG.cards?.specials ?? []).map((s) => ({ label: s.name, value: s.id }))] }),
+  );
+
+  // Every ported kit ability, fired on the hero (game/vfx.js devFire). Pick the element above with Preview element.
+  const fire = (kind, name) => () => globalThis.__vfxDev?.(kind, name);
+  const ULTS = ['auto', 'rift', 'inferno', 'strikes', 'tidal', 'tornado', 'glacier', 'bloom', 'collapse', 'storm', 'gale', 'dash', 'singularity', 'meteor', 'nova', 'volley'];
+  const BUFFS = ['power', 'guard', 'haste', 'regen', 'focus'];
+  const STATUSES = ['burn', 'shock', 'soak', 'chill', 'poison', 'bleed', 'curse', 'stun', 'slow', 'vulnerable', 'weaken', 'root'];
+  panel.group('Abilities (dev)').add(
+    note('Fires on the hero, aimed where it faces. Element comes from Effects → Preview element (or your cards). Statuses land on the last thing you hit — hit a dummy first.'),
+    ...['shoot', 'pierce', 'bash', 'cast'].map((k) => button({ label: k, onClick: fire(k) })),
+    note('Specials (ult styles; auto = the element\'s own). In game: hold G to charge, let go to fire. The panel buttons charge 1 s and fire.'),
+    segmented({ label: 'G key style', path: 'vfx.kit.ultStyle', options: ULTS.map((u) => ({ label: u, value: u })) }),
+    ...ULTS.map((u) => button({ label: u, onClick: fire('ult', u) })),
+    note('Buffs on the hero'),
+    ...BUFFS.map((n) => button({ label: n, onClick: fire('buff', n) })),
+    note('Statuses / debuffs on the last target'),
+    ...STATUSES.map((n) => button({ label: n, onClick: fire('status', n) })),
+    button({ label: 'Clear statuses', tone: 'wide', onClick: fire('clear') }),
+    button({ label: 'Death on last target (respawns)', tone: 'wide', onClick: fire('death') }),
+  );
+
   panel.group('Effects').add(
-    // The blade smear a cut leaves (vfx/smear.js, vfx/slashRamp.js): bands on the tip's path, in the body's ramp.
-    // It is the only slash there is — the old flat streak and the sword-trail ribbon are gone.
-    toggle({ label: 'Blade smear', path: 'vfx.smear.enabled' }),
-    toggle({ label: 'Smear follows the blade tip', path: 'vfx.smear.tip' }),
-    slider({ label: 'Smear swing (ms)', path: 'vfx.smear.swingMs', min: 60, max: 400, step: 10, decimals: 0 }),
-    slider({ label: 'Smear trail (share)', path: 'vfx.smear.trail', min: 0, max: 1.2, step: 0.05, decimals: 2 }),
-    slider({ label: 'Smear life (ms)', path: 'vfx.smear.lifeMs', min: 40, max: 480, step: 10, decimals: 0 }),
-    // How much arc one swipe may show: the clips are compressed, so a long life alone lays a band across the room.
-    slider({ label: 'Smear reach (m)', path: 'vfx.smear.maxLength', min: 0.6, max: 8, step: 0.1, decimals: 1 }),
-    slider({ label: 'Smear lead-in (ms)', path: 'vfx.smear.leadMs', min: 0, max: 300, step: 10, decimals: 0 }),
-    slider({ label: 'Smear follow-on (ms)', path: 'vfx.smear.followMs', min: 0, max: 400, step: 10, decimals: 0 }),
-    segmented({ label: 'Smear blend', path: 'vfx.smear.blend', options: [{ label: 'additive', value: 'additive' }, { label: 'opaque', value: 'opaque' }] }),
-    segmented({ label: 'Fallback arc', path: 'vfx.smear.arcDir', options: [{ label: 'with the cuts', value: 1 }, { label: 'reversed', value: -1 }] }),
-    slider({ label: 'Smear width (m)', path: 'vfx.smear.width', min: 0.1, max: 2, step: 0.05, decimals: 2 }),
-    slider({ label: 'Smear light', path: 'vfx.smear.light.head', min: 0, max: 4, step: 0.1, decimals: 1 }),
-    slider({ label: 'Hit light', path: 'vfx.smear.light.hit', min: 0, max: 8, step: 0.1, decimals: 1 }),
-    slider({ label: 'Smoke tint (share)', path: 'vfx.smear.smoke.share', min: 0, max: 1, step: 0.05, decimals: 2 }),
-    // Where the ramp's colour comes from: the whole ramp on the blend, or the deep band on the loudest card.
-    segmented({ label: 'Ramp from', path: 'vfx.smear.colours.mode', options: [{ label: 'blend', value: 'blend' }, { label: 'layer', value: 'layer' }] }),
-    segmented({ label: 'Deep band', path: 'vfx.smear.colours.deepFrom', options: [{ label: 'blend', value: 'blend' }, { label: 'accent', value: 'accent' }] }),
-    slider({ label: 'Ramp chroma (max)', path: 'vfx.smear.colours.maxChroma', min: 0, max: 0.35, step: 0.01, decimals: 2 }),
-    slider({ label: 'Ramp stack boost', path: 'vfx.smear.colours.stackBoost', min: 0, max: 0.5, step: 0.01, decimals: 2 }),
-    slider({ label: 'Ramp hue shift', path: 'vfx.smear.colours.hueShift', min: 0, max: 40, step: 1, decimals: 0 }),
-    slider({ label: 'Ramp fade (s)', path: 'vfx.smear.colours.fadeSeconds', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
+    // The VFX kit (src/vfx/, game/vfx.js): the sweep, the hit and the look, as the Style Lab handed them over.
+    slider({ label: 'Sweep reach (blade lengths)', path: 'vfx.kit.sweepReach', min: 0.8, max: 3, step: 0.05, decimals: 2 }),
+    toggle({ label: 'Status rings on the floor', path: 'vfx.kit.statusFloor' }),
+    toggle({ label: 'Status glow outline on the model', path: 'vfx.kit.statusRim' }),
+    toggle({ label: 'Sweep stops at blade tip', path: 'vfx.kit.sweepExact' }),
+    toggle({ label: 'Round blade trail', path: 'vfx.kit.roundTrail' }),
+    slider({ label: 'Blade edge line', path: 'vfx.kit.edge', min: 0, max: 1.5, step: 0.05, decimals: 2 }),
+    slider({ label: 'Edge line width', path: 'vfx.kit.edgeWidth', min: 0.01, max: 0.15, step: 0.005, decimals: 3 }),
+    slider({ label: 'Trail smoothing', path: 'vfx.kit.trailSmooth', min: 0, max: 0.8, step: 0.05, decimals: 2 }),
+    toggle({ label: 'Fixed arc trails (ignore blade)', path: 'vfx.kit.arcTrail' }),
+    slider({ label: 'Arc span (deg, 0 = move\'s)', path: 'vfx.kit.arcSpan', min: 0, max: 300, step: 5, decimals: 0 }),
+    slider({ label: 'Arc height', path: 'vfx.kit.arcHeight', min: 0.3, max: 1.8, step: 0.05, decimals: 2 }),
+    slider({ label: 'Arc time (s)', path: 'vfx.kit.arcTime', min: 0.05, max: 0.4, step: 0.01, decimals: 2 }),
+    // Preview any element on the hero without a card for it; 'cards' goes back to what the hand carries.
+    segmented({ label: 'Preview element', path: 'vfx.kit.preview', options: ['cards', 'energy', 'fire', 'lightning', 'water', 'wind', 'ice', 'poison', 'dark', 'light', 'sand'].map((v) => ({ label: v, value: v })) }),
+    segmented({ label: 'Preview merge', path: 'vfx.kit.previewMerge', options: ['none', 'fire', 'lightning', 'water', 'wind', 'ice', 'poison', 'dark', 'light', 'sand'].map((v) => ({ label: v, value: v })) }),
+    button({ label: 'Fire special (ult)', tone: 'wide', onClick: () => { CFG.vfx.kit.ultFire = (CFG.vfx.kit.ultFire ?? 0) + 1; } }),
+    // The blade carries the hand's effects only while a card is lit (cards/actives.js): firing a card's key lights
+    // that card for its own `active.imbue`, the special lights the whole hand, and these set the default time,
+    // switch the special's light on or off, or light every card and put them all out by hand.
+    toggle({ label: 'Special imbues the blade', path: 'ult.imbueOn' }),
+    slider({ label: 'Default imbue (s)', path: 'ult.imbue', min: 0, max: 20, step: 0.5, decimals: 1 }),
+    slider({ label: 'Special area / level', path: 'ult.levelRadius', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    button({ label: 'Light the whole hand', onClick: () => globalThis.__bladeDev?.imbue(Number(CFG.ult?.imbue ?? 8)) }),
+    button({ label: 'Put it out', onClick: () => globalThis.__bladeDev?.clear() }),
+    slider({ label: 'Sweep life (s)', path: 'vfx.kit.sweepLife', min: 0.3, max: 3, step: 0.05, decimals: 2 }),
+    slider({ label: 'Trail life (s)', path: 'vfx.kit.trailLife', min: 0.05, max: 0.6, step: 0.01, decimals: 2 }),
+    slider({ label: 'Blade aura', path: 'vfx.kit.bladeAura', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Card smoke', path: 'vfx.kit.cardSmoke', min: 0, max: 1.5, step: 0.05, decimals: 2 }),
+    // A buff or debuff landing on a body: smoke in its colour (the default), the kit's own envelope round the
+    // model, or nothing on the body at all.
+    segmented({ label: 'Buff on a body', path: 'vfx.kit.buffLook', options: [{ label: 'smoke', value: 'smoke' }, { label: 'kit', value: 'kit' }, { label: 'off', value: 'off' }] }),
+    // One size for every word on screen: the damage numbers and the words over a body (a buff, a debuff, a hit's
+    // tag). Above 1 is bigger everywhere at once, and a crit still reads bigger than a plain hit.
+    slider({ label: 'Word size (×)', path: 'vfx.kit.say', min: 0.6, max: 3, step: 0.05, decimals: 2 }),
+    // The circles' leaf shapes (petals): off, because they read as flower petals lying on the floor, not as light.
+    toggle({ label: 'Leaf shapes in circles', path: 'vfx.kit.petals' }),
+    slider({ label: 'Body aura', path: 'vfx.kit.auraStrength', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Foot glow', path: 'vfx.kit.footGlow', min: 0, max: 0.6, step: 0.01, decimals: 2 }),
+    slider({ label: 'Effect scale', path: 'vfx.kit.fxScale', min: 0.6, max: 2.5, step: 0.05, decimals: 2 }),
+    slider({ label: 'Smoke softness', path: 'vfx.kit.smokeSoft', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Embers', path: 'vfx.kit.embers', min: 0, max: 1, step: 0.05, decimals: 2 }),
+    slider({ label: 'Kit hitstop (s)', path: 'vfx.kit.hitstop', min: 0, max: 0.15, step: 0.005, decimals: 3 }),
+    slider({ label: 'Combo gap (s)', path: 'vfx.kit.chainGap', min: 0.2, max: 2, step: 0.05, decimals: 2 }),
+    segmented({ label: 'Circles', path: 'vfx.kit.circles', options: [{ label: 'soft', value: 'soft' }, { label: 'designed', value: 'designed' }, { label: 'off', value: 'off' }] }),
     toggle({ label: 'Dash dust', path: 'vfx.dust.enabled' }),
     slider({ label: 'Dust life (s)', path: 'vfx.dust.life', min: 0.1, max: 1, step: 0.01, decimals: 2 }),
     slider({ label: 'Dust size', path: 'vfx.dust.size', min: 0.05, max: 0.6, step: 0.01, decimals: 2 }),
     slider({ label: 'Dust opacity', path: 'vfx.dust.opacity', min: 0.05, max: 1, step: 0.01, decimals: 2 }),
   );
+  // What the blade is actually showing, twice a second: bare steel, or the elements it is wearing and for how long.
+  {
+    const bladeNote = note('', 'status');
+    lookGroups.get('Effects')?.add(bladeNote);
+    setInterval(() => {
+      const s = globalThis.__bladeDev?.state?.();
+      if (!s) { bladeNote.textContent = 'Blade: no hero yet'; return; }
+      bladeNote.textContent = s.imbued
+        ? `Blade lit: ${(s.cards ?? []).join(' + ') || s.elements.join(' + ')} ${s.main ?? ''} · ${s.seconds.toFixed(1)} s left`
+        : `Blade bare steel · a card's key lights it for its own imbue (${Number(CFG.ult?.imbue ?? 8)} s by default)`;
+    }, 250);
+  }
 
   // Where the shrine and the dummies stand: the pieces of the world that are placed by hand. The shrine's
   // piece moves with the slider and the summit rebuilds after it settles; a dummy moves at once.
   createPlacementLab({ panel, dummies, hub: () => (rooms?.hub ?? null) });
 
-  // What a body wears for its cards: the ring on the ground, or the card's own shape (vfx/aura.js).
-  createAuraLab({ panel });
 
   panel.group('Time').add(
     segmented({

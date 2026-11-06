@@ -99,6 +99,8 @@ export function createResolver({ hitstop, shake, punch, numbers, onGround = null
       attacker.time?.hold(stop + 2);
       shake.add(combat.kill.shake);
     }
+    // Whether the cut was a crit, for the VFX kit's heavier hit (game/vfx.js).
+    if (result) result.crit = crit.crit;
     return result;
   }
 

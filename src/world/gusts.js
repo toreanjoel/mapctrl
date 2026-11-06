@@ -27,7 +27,7 @@ export function createGusts(max = CFG.gust.max, heldCount = CFG.gust.held ?? 2) 
   // burst of shots must never overwrite.
   const field = new Float32Array(max * GUST_STRIDE);
   const live = Array.from({ length: max }, () => ({
-    x: 0, z: 0, radius: 0, strength: 0, age: 0, life: 0, dir: 0, arc: 90, swirl: 0, held: null,
+    x: 0, z: 0, radius: 0, strength: 0, age: 0, life: 0, dir: 0, arc: 90, swirl: 0, inward: false, held: null,
   }));
   const ring = Math.max(1, max - Math.max(0, heldCount));
   const heldSlots = new Map();
@@ -54,6 +54,7 @@ export function createGusts(max = CFG.gust.max, heldCount = CFG.gust.held ?? 2) 
     slot.dir = dir;
     slot.arc = Math.min(360, Math.max(1, arc));
     slot.swirl = 0;
+    slot.inward = false;
     next = (next + 1) % ring;
     return slot;
   }
@@ -61,8 +62,9 @@ export function createGusts(max = CFG.gust.max, heldCount = CFG.gust.held ?? 2) 
   // A held wind: one slot per `key`, steered every frame rather than fired once. Its push eases toward
   // `strength` instead of jumping — a charge builds the wind and a release lets it go over `CFG.gust.ease`
   // seconds — so the blades lean and stay leaning instead of flicking on each pulse. `swirl` turns the
-  // push round the body: 0 is straight out, 1 is a quarter turn, the sign is the direction.
-  function hold(key, { x = 0, z = 0, radius = CFG.gust.reach, strength = 0, swirl = 0 } = {}) {
+  // push round the body: 0 is straight out, 1 is a quarter turn, the sign is the direction. `inward` turns the
+  // push round: a black hole's well draws the blades and the boughs toward its middle instead of away.
+  function hold(key, { x = 0, z = 0, radius = CFG.gust.reach, strength = 0, swirl = 0, inward = false } = {}) {
     let slot = heldSlots.get(key);
     if (!slot) {
       if (heldSlots.size >= live.length - ring) return null;
@@ -75,6 +77,7 @@ export function createGusts(max = CFG.gust.max, heldCount = CFG.gust.held ?? 2) 
     slot.radius = Math.max(0.2, radius);
     slot.arc = 360;
     slot.swirl = swirl;
+    slot.inward = Boolean(inward);
     slot.held.target = Math.max(0, strength) * CFG.gust.scale;
     return slot;
   }
@@ -116,8 +119,10 @@ export function createGusts(max = CFG.gust.max, heldCount = CFG.gust.held ?? 2) 
         field[at + 1] = slot.z;
         field[at + 2] = slot.radius;
         field[at + 3] = pulse(slot);
-        field[at + 4] = Math.sin(slot.dir);
-        field[at + 5] = Math.cos(slot.dir);
+        // A full circle has no aim, so its two aim floats are free: x = -1 says the push points inward.
+        const round = slot.arc >= 360;
+        field[at + 4] = round ? (slot.inward ? -1 : 0) : Math.sin(slot.dir);
+        field[at + 5] = round ? 0 : Math.cos(slot.dir);
         field[at + 6] = Math.cos(slot.arc * HALF_DEGREE);
         // A full circle has no wedge edge to soften, so that float carries its swirl instead.
         field[at + 7] = slot.arc >= 360 ? slot.swirl : 0.15;

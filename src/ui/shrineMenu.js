@@ -1,10 +1,13 @@
-// The shrine screen: choose what the body is, then choose the twenty cards it carries in.
+// The shrine screen: choose what the body is, then choose the ten cards it carries in.
 //
 // It is not the tuning panel. The panel is for building the game; this is the thing the player sees when they
 // walk up to the shrine and open it — a base card on the left, the pool they own on the right, and the running
-// totals of the deck they are making held under the base so every pick is felt immediately. Twenty exactly,
-// or it will not close. The same screen is where a deck is rebuilt between rounds, so it opens on whatever was
-// in the deck last time and the cards are simply put back.
+// totals of the deck they are making held under the base so every pick is felt immediately. Ten exactly (or
+// whatever `cards.deckSize` says), or it will not close. The same screen is where a deck is rebuilt between rounds,
+// and it never picks for the player: it opens empty, and a click on a full deck swaps out the earliest pick.
+//
+// A click takes a card; the small `read` corner on it holds the card up instead (ui/cardView.js), big, where what
+// its number key lights and what F fires with it pinned are printed on it — the same face the hand opens on.
 //
 // Everything here is DOM and data: `onBegin({ base, cardIds })` hands the finished deck to game/battle.js. The
 // 3D behind the scrim is the shrine itself (world/hub/altar.js); the camera does not move for it. Every card on
@@ -17,6 +20,8 @@ import { baseCards, poolCards } from '../cards/shelf.js';
 import { deriveStats } from '../cards/stats.js';
 import { STAT_ROWS, statText } from '../cards/labels.js';
 import { hudFaceHtml } from './card/hud.js';
+import { createCardView } from './cardView.js';
+import { keyLine } from './card/data.js';
 
 // Each card on the screen is the template's mini face, laid out four to a row in the pool column: 196 x 273,
 // the size the grid's own columns are cut for. The same size is used for a base card on the left.
@@ -65,15 +70,19 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
   totals.className = 'totals';
   left.append(baseHead, baseList, totals);
 
-  // Right: the pool.
+  // Right: the pool. The heading stays where it is and the cards scroll under it, on the sheet's own thin
+  // scrollbar — the whole pool is browsable without the sheet growing past the window.
   const right = document.createElement('div');
   right.className = 'right';
   const poolHead = document.createElement('div');
   poolHead.className = 'label';
   poolHead.textContent = 'Cards';
+  const poolScroll = document.createElement('div');
+  poolScroll.className = 'pool';
   const grid = document.createElement('div');
   grid.className = 'grid';
-  right.append(poolHead, grid);
+  poolScroll.append(grid);
+  right.append(poolHead, poolScroll);
 
   body.append(left, right);
 
@@ -116,21 +125,75 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
 
   const poolNodes = new Map();
   for (const card of pool) {
+    // The card and its reading corner are siblings: a button inside a button is not a thing the browser keeps
+    // straight, and the read corner has to stay put while the card under it is picked and unpicked.
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.dataset.id = card.id;
+
     const node = document.createElement('button');
     node.type = 'button';
     node.className = 'card';
     node.dataset.suit = card.suit;
     node.dataset.id = card.id;
     node.innerHTML = hudFaceHtml(card, 'mini', SHRINE_K) + '<span class="pip"></span>';
+    // Too small to print its keys on: the title carries them, and the read corner holds the whole card up.
+    node.title = `${card.name} · click to take · ${keyLine(card)}`;
     node.addEventListener('click', () => toggle(card.id));
+
+    const read = document.createElement('button');
+    read.type = 'button';
+    read.className = 'read';
+    read.textContent = 'read';
+    read.setAttribute('aria-label', `Read ${card.name}`);
+    read.addEventListener('click', (event) => {
+      event.stopPropagation();
+      openCard(card);
+    });
+
+    slot.append(node, read);
     poolNodes.set(card.id, node);
-    grid.append(node);
+    grid.append(slot);
+  }
+
+  // One card, held up to be read: the same viewer the hand opens (ui/cardView.js), with the deck's own button on it
+  // — take the card, or put it back — so reading a card is never a detour from choosing it. `line` is the deck as
+  // it stands with this card in it, so each mod says where it would leave the body.
+  const view = createCardView();
+  function openCard(card) {
+    const pickedNow = picked.includes(card.id) ? picked : [...picked, card.id].slice(-deckSize());
+    const cards = pickedNow.map((id) => pool.find((entry) => entry.id === id)).filter(Boolean);
+    const line = { total: deriveStats(base, cards) };
+    // A full deck still takes it: the first card picked goes back to make room (toggle below), so nothing has to
+    // be put back by hand before another card can be chosen.
+    const taken = picked.includes(card.id);
+    const room = true;
+    const swaps = !taken && picked.length >= deckSize() ? pool.find((entry) => entry.id === picked[0]) : null;
+    view.open({
+      card,
+      index: -1,
+      canDiscard: false,
+      line,
+      action: {
+        label: taken ? 'Put it back' : swaps ? `Take it (for ${swaps.name ?? swaps.id})` : 'Take it',
+        run: () => {
+          if (!room) return false;
+          toggle(card.id);
+          openCard(card);
+          return false;
+        },
+      },
+    });
   }
 
   function toggle(id) {
     const at = picked.indexOf(id);
     if (at >= 0) picked.splice(at, 1);
-    else if (picked.length < deckSize()) picked.push(id);
+    else {
+      // full: the earliest pick makes way, so a new card is always one click
+      if (picked.length >= deckSize()) picked.shift();
+      picked.push(id);
+    }
     sync();
   }
 
@@ -160,7 +223,7 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
     count.textContent = `${picked.length} / ${deckSize()} cards`;
     begin.disabled = !full;
     note.textContent = full
-      ? 'Twenty. The deck is what you will have, and what you will have to draw.'
+      ? `${deckSize()}. The deck is what you will have, and what you will have to draw.`
       : `${deckSize() - picked.length} more to choose.`;
   }
 
@@ -171,6 +234,7 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
   }
 
   function hide() {
+    if (view.visible) view.close();
     if (!open) return;
     open = false;
     root.classList.add('hidden');
@@ -186,11 +250,18 @@ export function createShrineMenu({ onBegin = null, onClose = null } = {}) {
     onBegin?.({ base, cardIds: picked.slice() });
   });
 
-  // `prefill` is the deck as it was: the screen opens on it rather than empty, which is what a rebuild between
-  // rounds wants.
+  // Escape closes the card being read before it closes the shrine (room.js closes the shrine itself, so this
+  // takes the key first when a card is up).
+  window.addEventListener('keydown', (event) => {
+    if (event.code !== 'Escape' || !view.visible) return;
+    event.stopPropagation();
+    view.close();
+  }, true);
+
+  // The shrine never picks for you: it opens with no cards chosen, every time. `prefill` only carries the base.
   function openWith(prefill = null) {
     if (prefill?.base) base = bases.find((card) => card.id === prefill.base.id) ?? base;
-    if (Array.isArray(prefill?.cardIds)) picked = prefill.cardIds.slice(0, deckSize());
+    picked = [];
     show();
   }
 

@@ -106,6 +106,16 @@
       }
     }
   ],
+  "ult": {
+    "damage": 30,
+    "radius": 2.2,
+    "length": 5,
+    "imbue": 5.5,
+    "imbueOn": true,
+    "levelRadius": 0.35,
+    "dotMul": 3,
+    "lingerDps": 0.5
+  },
   "vagrant": {
     "health": 80,
     "height": 2.3,
@@ -346,55 +356,6 @@
     "interpolate": true
   },
   "vfx": {
-    "smear": {
-      "enabled": true,
-      "tip": false,
-      "swingMs": 160,
-      "trail": 1.05,
-      "ease": "out",
-      "width": 0.7,
-      "height": 1.05,
-      "drop": 0.45,
-      "spacing": 0.04,
-      "tipStep": 0.02,
-      "tipJump": 0.9,
-      "tipFill": 0.12,
-      "lifeMs": 150,
-      "maxMs": 700,
-      "maxLength": 7.5,
-      "leadMs": 300,
-      "followMs": 200,
-      "blend": "opaque",
-      "arcDir": -1,
-      "opacity": 1,
-      "edgeLift": 0.12,
-      "dropIn": 0.27,
-      "bandLift": 0.006,
-      "smoke": {
-        "enabled": true,
-        "every": 0.09,
-        "share": 0.6,
-        "size": 0.55,
-        "speed": 0.6,
-        "inset": 0.3
-      },
-      "light": {
-        "enabled": true,
-        "head": 2.2,
-        "hit": 5.1,
-        "hitMs": 180,
-        "distance": 6,
-        "decay": 2
-      },
-      "colours": {
-        "mode": "blend",
-        "deepFrom": "blend",
-        "maxChroma": 0.35,
-        "stackBoost": 0.5,
-        "hueShift": 40,
-        "fadeSeconds": 0.48
-      }
-    },
     "dust": {
       "enabled": true,
       "color": "#CFC9BC",
@@ -414,13 +375,218 @@
       "rollRadius": 1.3
     },
     "aura": {
-      "enabled": true,
-      "shapes": false,
-      "scale": 1,
-      "opacity": 0.7,
-      "fade": 0.25,
-      "glow": 0.4,
-      "owner": true
+      "glow": 0.4
+    },
+    "kit": {
+      "palette": {
+        "core": "#f2fdff",
+        "main": "#55d6ff",
+        "deep": "#1d4fe0"
+      },
+      "dust": "#bdb3a6",
+      "bodyAura": false,
+      "auraStrength": 0.15,
+      "bladeAura": 0.34,
+      "wear": 1,
+      "say": 2.3,
+      "soften": 0.3,
+      "petals": false,
+      "cardSmoke": 1,
+      "buffLook": "smoke",
+      "sheathWidth": 0.42,
+      "flameScale": 0.6,
+      "fxScale": 1.75,
+      "smokeSoft": 0.75,
+      "circles": "designed",
+      "specialStyle": "auto",
+      "pullOut": 1.45,
+      "outlineWidth": 0.022,
+      "footGlow": 0.12,
+      "embers": 0.1,
+      "emberSize": 0.6,
+      "trailLife": 0.18,
+      "sweepReach": 0.8,
+      "sweepExact": true,
+      "arcTrail": false,
+      "roundTrail": true,
+      "trailSmooth": 0.8,
+      "edge": 0.5,
+      "edgeWidth": 0.08,
+      "arcSpan": 120,
+      "arcHeight": 1,
+      "arcTime": 0.36,
+      "preview": "cards",
+      "ultStyle": "auto",
+      "statusFloor": true,
+      "statusRim": true,
+      "previewMerge": "none",
+      "sweepLife": 1.5,
+      "hitstop": 0.055,
+      "shake": 0.22,
+      "ink": "#6e1020",
+      "element": "fire",
+      "merge": "none",
+      "elements": {
+        "fire": {
+          "core": "#fff3b0",
+          "main": "#ff8a1f",
+          "deep": "#d1301b"
+        },
+        "lightning": {
+          "core": "#ffffff",
+          "main": "#9fb6ff",
+          "deep": "#6a3df0"
+        },
+        "water": {
+          "core": "#effcff",
+          "main": "#3cb8ff",
+          "deep": "#1748c9"
+        },
+        "wind": {
+          "core": "#ffffff",
+          "main": "#8ff5cf",
+          "deep": "#2fae8e"
+        },
+        "ice": {
+          "core": "#ffffff",
+          "main": "#a9ecff",
+          "deep": "#3d8fe0"
+        },
+        "poison": {
+          "core": "#efffa8",
+          "main": "#86e534",
+          "deep": "#2f8f1e"
+        },
+        "dark": {
+          "core": "#efe2ff",
+          "main": "#9b5cff",
+          "deep": "#1c0a33"
+        }
+      },
+      "looks": {
+        "energy": {
+          "noise": 1,
+          "noiseScale": 1,
+          "tongue": 1,
+          "curl": 0.4,
+          "flow": 1,
+          "glow": 1.2,
+          "shade": 0.6,
+          "soft": 0.3,
+          "fill": 0.38,
+          "smear": 0
+        },
+        "fire": {
+          "noise": 1.2,
+          "noiseScale": 1,
+          "tongue": 1.3,
+          "curl": 0.7,
+          "flow": 1.2,
+          "glow": 1.6,
+          "shade": 0.6,
+          "soft": 0.35,
+          "fill": 0.3,
+          "smear": 0
+        },
+        "lightning": {
+          "noise": 1,
+          "noiseScale": 1,
+          "tongue": 1,
+          "curl": 0.3,
+          "flow": 1.4,
+          "glow": 1.8,
+          "shade": 0.5,
+          "soft": 0.15,
+          "fill": 0.3,
+          "smear": 0
+        },
+        "water": {
+          "noise": 1,
+          "noiseScale": 1,
+          "tongue": 1.1,
+          "curl": 0.6,
+          "flow": 1,
+          "glow": 1.2,
+          "shade": 0.7,
+          "soft": 0.35,
+          "fill": 0.34,
+          "smear": 0
+        },
+        "wind": {
+          "noise": 0.8,
+          "noiseScale": 1,
+          "tongue": 1,
+          "curl": 1,
+          "flow": 1.3,
+          "glow": 1.2,
+          "shade": 0.5,
+          "soft": 0.3,
+          "fill": 0.3,
+          "smear": 0
+        },
+        "ice": {
+          "noise": 0.8,
+          "noiseScale": 1,
+          "tongue": 1.1,
+          "curl": 0.2,
+          "flow": 0.6,
+          "glow": 1.4,
+          "shade": 0.7,
+          "soft": 0.2,
+          "fill": 0.32,
+          "smear": 0
+        },
+        "poison": {
+          "noise": 1.2,
+          "noiseScale": 1,
+          "tongue": 1,
+          "curl": 0.5,
+          "flow": 0.8,
+          "glow": 1.1,
+          "shade": 0.7,
+          "soft": 0.45,
+          "fill": 0.3,
+          "smear": 0
+        },
+        "dark": {
+          "noise": 1.1,
+          "noiseScale": 1,
+          "tongue": 1.2,
+          "curl": 0.8,
+          "flow": 0.9,
+          "glow": 1.4,
+          "shade": 0.5,
+          "soft": 0.3,
+          "fill": 0.32,
+          "smear": 0
+        },
+        "light": {
+          "noise": 1,
+          "noiseScale": 1,
+          "tongue": 1,
+          "curl": 0.4,
+          "flow": 1,
+          "glow": 1.6,
+          "shade": 0.6,
+          "soft": 0.45,
+          "fill": 0.38,
+          "smear": 0
+        },
+        "sand": {
+          "noise": 0.8,
+          "noiseScale": 1,
+          "tongue": 1,
+          "curl": 1,
+          "flow": 1.3,
+          "glow": 1.2,
+          "shade": 0.6,
+          "soft": 0.3,
+          "fill": 0.36,
+          "smear": 0
+        }
+      },
+      "bloom": 0.45,
+      "chainGap": 0.9
     }
   },
   "moves": {
@@ -518,8 +684,8 @@
       },
       "light3": {
         "frames": {
-          "startup": 11,
-          "active": 12,
+          "startup": 5,
+          "active": 8,
           "recovery": 7,
           "follow": 7
         },
@@ -852,14 +1018,55 @@
         "radius": 0.9,
         "tier": "basic",
         "deckSize": 0,
+        "cooldown": 0.6,
         "base": {
-          "hp": 120,
-          "atk": 11,
+          "hp": 480,
+          "atk": 14,
           "speed": 2.2,
-          "def": 0,
+          "def": 2,
           "armor": 0,
           "dr": 0,
           "stam": 100
+        }
+      },
+      "stalker": {
+        "name": "Stalker",
+        "model": "creep",
+        "color": "#5FA8C8",
+        "tint": "#4F9FC4",
+        "scale": 2.3,
+        "radius": 0.75,
+        "tier": "basic",
+        "deckSize": 0,
+        "cooldown": 0.15,
+        "base": {
+          "hp": 380,
+          "atk": 10,
+          "speed": 3.9,
+          "def": 1,
+          "armor": 0,
+          "dr": 0,
+          "stam": 100
+        }
+      },
+      "crusher": {
+        "name": "Crusher",
+        "model": "creep",
+        "color": "#8A5A2E",
+        "tint": "#7A4A22",
+        "scale": 3.7,
+        "radius": 1.3,
+        "tier": "basic",
+        "deckSize": 0,
+        "cooldown": 1.3,
+        "base": {
+          "hp": 720,
+          "atk": 28,
+          "speed": 1.6,
+          "def": 3,
+          "armor": 30,
+          "dr": 0,
+          "stam": 140
         }
       },
       "brute": {
@@ -947,9 +1154,21 @@
     "sink": 1.2,
     "spots": [
       {
-        "x": 6,
-        "z": -4,
+        "x": -2.4,
+        "z": -13.4,
         "type": "creep",
+        "level": 1
+      },
+      {
+        "x": 2.4,
+        "z": -13.4,
+        "type": "stalker",
+        "level": 1
+      },
+      {
+        "x": 0,
+        "z": -15,
+        "type": "crusher",
         "level": 1
       }
     ]
@@ -957,9 +1176,25 @@
   "cards": {
     "handSize": 3,
     "drawSeconds": 30,
+    "auraRadius": 2.4,
     "draw": "manual",
-    "deckSize": 20,
+    "devFree": true,
+    "dev": {
+      "draw": 0,
+      "fill": 0,
+      "discardLast": 0,
+      "discardAll": 0
+    },
+    "deckSize": 10,
     "seed": 7,
+    "style": {
+      "celArt": true,
+      "levels": 4,
+      "ink": 0.55,
+      "border": 0,
+      "fade": "smooth",
+      "statIcons": true
+    },
     "suits": {
       "stat": {
         "name": "Stat",
@@ -1010,7 +1245,16 @@
           "as": -20
         },
         "aura": "dust-ring",
-        "suit": "stat"
+        "suit": "stat",
+        "vfx": "energy",
+        "onHit": "vulnerable",
+        "dps": 3,
+        "imbue": 6,
+        "active": {
+          "kind": "buff",
+          "status": "power",
+          "dur": 7
+        }
       },
       {
         "id": "quickhand",
@@ -1023,7 +1267,16 @@
           "atk": -20
         },
         "aura": "arm-trail",
-        "suit": "stat"
+        "suit": "stat",
+        "vfx": "energy",
+        "onHit": "bleed",
+        "dps": 4,
+        "imbue": 6,
+        "active": {
+          "kind": "buff",
+          "status": "haste",
+          "dur": 6
+        }
       },
       {
         "id": "ironhide",
@@ -1037,7 +1290,16 @@
           "spd": -20
         },
         "aura": "plate-hex",
-        "suit": "stat"
+        "suit": "stat",
+        "vfx": "energy",
+        "onHit": "weaken",
+        "dps": 1,
+        "imbue": 8,
+        "active": {
+          "kind": "buff",
+          "status": "guard",
+          "dur": 8
+        }
       },
       {
         "id": "vigor",
@@ -1051,7 +1313,16 @@
           "spd": -10
         },
         "aura": "heart-pulse",
-        "suit": "stat"
+        "suit": "stat",
+        "vfx": "energy",
+        "onHit": "bleed",
+        "dps": 2,
+        "imbue": 8,
+        "active": {
+          "kind": "buff",
+          "status": "regen",
+          "dur": 8
+        }
       },
       {
         "id": "fleetfoot",
@@ -1065,7 +1336,16 @@
           "atk": -20
         },
         "aura": "ankle-wisp",
-        "suit": "stat"
+        "suit": "stat",
+        "vfx": "energy",
+        "onHit": "chill",
+        "dps": 2,
+        "imbue": 6,
+        "active": {
+          "kind": "buff",
+          "status": "haste",
+          "dur": 5
+        }
       },
       {
         "id": "keeneye",
@@ -1079,7 +1359,16 @@
           "dr": -10
         },
         "aura": "eye-glint",
-        "suit": "stat"
+        "suit": "stat",
+        "vfx": "energy",
+        "onHit": "vulnerable",
+        "dps": 2,
+        "imbue": 7,
+        "active": {
+          "kind": "buff",
+          "status": "focus",
+          "dur": 6
+        }
       },
       {
         "id": "glassblade",
@@ -1093,7 +1382,16 @@
           "hp": -40
         },
         "aura": "shard-orbit",
-        "suit": "stat"
+        "suit": "stat",
+        "vfx": "energy",
+        "onHit": "bleed",
+        "dps": 6,
+        "imbue": 5,
+        "active": {
+          "kind": "buff",
+          "status": "power",
+          "dur": 5
+        }
       },
       {
         "id": "momentum",
@@ -1109,7 +1407,16 @@
           "momentum"
         ],
         "aura": "chevron-rings",
-        "suit": "effect"
+        "suit": "effect",
+        "vfx": "energy",
+        "onHit": "bleed",
+        "dps": 3,
+        "imbue": 6,
+        "active": {
+          "kind": "buff",
+          "status": "haste",
+          "dur": 6
+        }
       },
       {
         "id": "secondwind",
@@ -1124,7 +1431,16 @@
           "secondwind"
         ],
         "aura": "shatter-ring",
-        "suit": "effect"
+        "suit": "effect",
+        "vfx": "energy",
+        "onHit": "bleed",
+        "dps": 1,
+        "imbue": 8,
+        "active": {
+          "kind": "buff",
+          "status": "regen",
+          "dur": 6
+        }
       },
       {
         "id": "thorns",
@@ -1139,7 +1455,16 @@
           "thorns"
         ],
         "aura": "bramble",
-        "suit": "effect"
+        "suit": "effect",
+        "vfx": "energy",
+        "onHit": "bleed",
+        "dps": 2,
+        "imbue": 6,
+        "active": {
+          "kind": "buff",
+          "status": "guard",
+          "dur": 6
+        }
       },
       {
         "id": "laststand",
@@ -1154,7 +1479,16 @@
           "laststand"
         ],
         "aura": "cracked-outline",
-        "suit": "effect"
+        "suit": "effect",
+        "vfx": "energy",
+        "onHit": "curse",
+        "dps": 2,
+        "imbue": 8,
+        "active": {
+          "kind": "buff",
+          "status": "power",
+          "dur": 8
+        }
       },
       {
         "id": "riposte",
@@ -1169,7 +1503,16 @@
           "riposte"
         ],
         "aura": "ghost-shape",
-        "suit": "effect"
+        "suit": "effect",
+        "vfx": "energy",
+        "onHit": "weaken",
+        "dps": 2,
+        "imbue": 6,
+        "active": {
+          "kind": "buff",
+          "status": "focus",
+          "dur": 6
+        }
       },
       {
         "id": "ember",
@@ -1182,7 +1525,18 @@
         },
         "status": "burn",
         "aura": "rising-embers",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "fire",
+        "onHit": "burn",
+        "dps": 5,
+        "imbue": 7,
+        "active": {
+          "kind": "cast",
+          "reach": 8,
+          "radius": 3,
+          "damage": 20
+        },
+        "ult": "inferno"
       },
       {
         "id": "frost",
@@ -1196,7 +1550,18 @@
         },
         "status": "chill",
         "aura": "cold-mist",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "ice",
+        "onHit": "chill",
+        "dps": 2,
+        "imbue": 6,
+        "active": {
+          "kind": "cast",
+          "reach": 8,
+          "radius": 3,
+          "damage": 15
+        },
+        "ult": "glacier"
       },
       {
         "id": "storm",
@@ -1210,7 +1575,18 @@
         },
         "status": "shock",
         "aura": "arc-sparks",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "lightning",
+        "onHit": "shock",
+        "dps": 4,
+        "imbue": 8,
+        "active": {
+          "kind": "cast",
+          "reach": 7,
+          "radius": 2.7,
+          "damage": 22
+        },
+        "ult": "storm"
       },
       {
         "id": "venom",
@@ -1224,7 +1600,18 @@
         },
         "status": "toxin",
         "aura": "green-vapour",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "poison",
+        "onHit": "poison",
+        "dps": 5,
+        "imbue": 5,
+        "active": {
+          "kind": "cast",
+          "reach": 5.5,
+          "radius": 2.6,
+          "damage": 10
+        },
+        "ult": "bloom"
       },
       {
         "id": "umbra",
@@ -1237,7 +1624,18 @@
         },
         "status": "corrupt",
         "aura": "life-motes",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "dark",
+        "onHit": "curse",
+        "dps": 3,
+        "imbue": 7,
+        "active": {
+          "kind": "cast",
+          "reach": 6,
+          "radius": 2.6,
+          "damage": 18
+        },
+        "ult": "singularity"
       },
       {
         "id": "radiance",
@@ -1250,7 +1648,18 @@
         },
         "status": "radiant",
         "aura": "halo-sigils",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "light",
+        "onHit": "stun",
+        "dps": 2,
+        "imbue": 9,
+        "active": {
+          "kind": "cast",
+          "reach": 6,
+          "radius": 3,
+          "damage": 20
+        },
+        "ult": "nova"
       },
       {
         "id": "dune",
@@ -1263,7 +1672,18 @@
         },
         "status": "sunder",
         "aura": "sand-swirl",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "sand",
+        "onHit": "vulnerable",
+        "dps": 2,
+        "imbue": 7,
+        "active": {
+          "kind": "cast",
+          "reach": 5.5,
+          "radius": 3,
+          "damage": 16
+        },
+        "ult": "tornado"
       },
       {
         "id": "gale",
@@ -1277,33 +1697,598 @@
         },
         "status": "gust",
         "aura": "wind-ribbons",
-        "suit": "element"
+        "suit": "element",
+        "vfx": "wind",
+        "onHit": "weaken",
+        "dps": 2,
+        "imbue": 6,
+        "active": {
+          "kind": "cast",
+          "reach": 8,
+          "radius": 2.7,
+          "damage": 15
+        },
+        "ult": "gale"
+      },
+      {
+        "id": "tide",
+        "name": "Tide",
+        "kind": "element",
+        "hex": "#3CB8FF",
+        "text": "Water. It comes in, and it takes them with it going out.",
+        "mods": {
+          "spd": -10
+        },
+        "status": "soak",
+        "aura": "cold-mist",
+        "suit": "element",
+        "vfx": "water",
+        "onHit": "soak",
+        "dps": 2,
+        "imbue": 7,
+        "active": {
+          "kind": "cast",
+          "reach": 7,
+          "radius": 3,
+          "damage": 17
+        },
+        "ult": "tidal"
+      },
+      {
+        "id": "cinder",
+        "name": "Cinder",
+        "kind": "element",
+        "hex": "#FF6A2A",
+        "text": "Fire, thrown. One after another, and the last is the one they remember.",
+        "mods": {
+          "atk": 10,
+          "dr": -10
+        },
+        "status": "burn",
+        "aura": "rising-embers",
+        "suit": "element",
+        "vfx": "fire",
+        "onHit": "burn",
+        "dps": 4,
+        "imbue": 6,
+        "active": {
+          "kind": "cast",
+          "reach": 7,
+          "radius": 2.8,
+          "damage": 14
+        },
+        "ult": "volley"
+      },
+      {
+        "id": "starfall",
+        "name": "Falling Star",
+        "kind": "element",
+        "hex": "#FF7A3C",
+        "text": "Fire, from very high up. Once, and enough.",
+        "mods": {
+          "as": -20,
+          "atk": 10
+        },
+        "status": "burn",
+        "aura": "rising-embers",
+        "suit": "element",
+        "vfx": "fire",
+        "onHit": "burn",
+        "dps": 6,
+        "imbue": 6,
+        "active": {
+          "kind": "cast",
+          "reach": 7,
+          "radius": 2.6,
+          "damage": 34
+        },
+        "ult": "meteor"
+      },
+      {
+        "id": "hollow",
+        "name": "Hollow",
+        "kind": "element",
+        "hex": "#8B3BFF",
+        "text": "Dark. The ground gives way under them, and then it closes.",
+        "mods": {
+          "hp": -10,
+          "spd": -10
+        },
+        "status": "corrupt",
+        "aura": "life-motes",
+        "suit": "element",
+        "vfx": "dark",
+        "onHit": "curse",
+        "dps": 3,
+        "imbue": 7,
+        "active": {
+          "kind": "cast",
+          "reach": 6,
+          "radius": 2.8,
+          "damage": 18
+        },
+        "ult": "collapse"
+      },
+      {
+        "id": "rift",
+        "name": "Rift",
+        "kind": "element",
+        "hex": "#B08CFF",
+        "text": "A tear in the air, and everything in it torn with it.",
+        "mods": {
+          "dr": -10
+        },
+        "status": "sunder",
+        "aura": "ghost-shape",
+        "suit": "element",
+        "vfx": "energy",
+        "onHit": "vulnerable",
+        "dps": 2,
+        "imbue": 7,
+        "active": {
+          "kind": "cast",
+          "reach": 7,
+          "radius": 2.6,
+          "damage": 20
+        },
+        "ult": "rift"
+      },
+      {
+        "id": "myriad",
+        "name": "Thousand Cuts",
+        "kind": "element",
+        "hex": "#E8F2FF",
+        "text": "You are not fast enough to see it, and neither are they.",
+        "mods": {
+          "as": 15,
+          "atk": -10
+        },
+        "aura": "shard-orbit",
+        "suit": "element",
+        "vfx": "energy",
+        "onHit": "bleed",
+        "dps": 3,
+        "imbue": 6,
+        "active": {
+          "kind": "cast",
+          "reach": 6,
+          "radius": 2.6,
+          "damage": 12
+        },
+        "ult": "strikes"
+      },
+      {
+        "id": "throughline",
+        "name": "Throughline",
+        "kind": "element",
+        "hex": "#C0C8FF",
+        "text": "You go through them, and then they are cut.",
+        "mods": {
+          "spd": 15,
+          "hp": -10
+        },
+        "aura": "chevron-rings",
+        "suit": "element",
+        "vfx": "energy",
+        "onHit": "weaken",
+        "dps": 2,
+        "imbue": 6,
+        "active": {
+          "kind": "cast",
+          "reach": 7,
+          "radius": 2,
+          "damage": 20
+        },
+        "ult": "dash"
       }
     ],
     "start": {
       "cards": [
         "heavyedge",
-        "quickhand",
         "ironhide",
-        "vigor",
         "fleetfoot",
         "keeneye",
         "glassblade",
         "momentum",
         "secondwind",
-        "thorns",
-        "laststand",
         "riposte",
         "ember",
-        "frost",
-        "storm",
-        "venom",
-        "umbra",
-        "radiance",
-        "dune",
-        "gale"
+        "frost"
       ]
     },
+    "specials": [
+      {
+        "id": "rift",
+        "name": "Rift",
+        "kind": "blast",
+        "style": "rift",
+        "hex": "#B08CFF",
+        "text": "Something opens, and the ground remembers it.",
+        "charge": 1,
+        "stages": 3,
+        "damage": 26,
+        "radius": 2.2,
+        "reach": 5
+      },
+      {
+        "id": "strikes",
+        "name": "Thousand Cuts",
+        "kind": "blast",
+        "style": "strikes",
+        "hex": "#E8F2FF",
+        "text": "Every cut you meant to make, at once.",
+        "charge": 0.9,
+        "stages": 3,
+        "damage": 16,
+        "radius": 1.8,
+        "reach": 4
+      },
+      {
+        "id": "inferno",
+        "name": "Inferno",
+        "kind": "blast",
+        "style": "inferno",
+        "hex": "#FF4A1C",
+        "text": "A wall of flame, rolling where you point it.",
+        "charge": 1,
+        "stages": 3,
+        "damage": 22,
+        "radius": 2.4,
+        "reach": 5
+      },
+      {
+        "id": "storm",
+        "name": "Stormfall",
+        "kind": "blast",
+        "style": "storm",
+        "hex": "#4D7CFF",
+        "text": "Lightning does not stop at the one you hit.",
+        "charge": 0.95,
+        "stages": 3,
+        "damage": 24,
+        "radius": 2.6,
+        "reach": 6
+      },
+      {
+        "id": "corrosion",
+        "name": "Corrosion",
+        "kind": "blast",
+        "style": "bloom",
+        "hex": "#7CFF3A",
+        "text": "It does not burn. It keeps eating.",
+        "charge": 1,
+        "stages": 3,
+        "damage": 14,
+        "radius": 2.4,
+        "reach": 4
+      },
+      {
+        "id": "singularity",
+        "name": "Singularity",
+        "kind": "blast",
+        "style": "singularity",
+        "hex": "#7A2BE2",
+        "text": "Stand still. It will come to you.",
+        "charge": 1.2,
+        "stages": 3,
+        "damage": 30,
+        "radius": 2.6,
+        "reach": 4
+      },
+      {
+        "id": "meteor",
+        "name": "Falling Star",
+        "kind": "blast",
+        "style": "meteor",
+        "hex": "#FF7A3C",
+        "text": "One stone, and the whole sky behind it.",
+        "charge": 1.1,
+        "stages": 3,
+        "damage": 40,
+        "radius": 2.4,
+        "reach": 5.5
+      },
+      {
+        "id": "glacier",
+        "name": "Glacier",
+        "kind": "blast",
+        "style": "glacier",
+        "hex": "#9BE7FF",
+        "text": "Slower, then still, then it breaks.",
+        "charge": 1.05,
+        "stages": 3,
+        "damage": 20,
+        "radius": 2.2,
+        "reach": 5
+      },
+      {
+        "id": "tidal",
+        "name": "Tide",
+        "kind": "blast",
+        "style": "tidal",
+        "hex": "#3CB8FF",
+        "text": "The floor goes out from under them.",
+        "charge": 0.95,
+        "stages": 3,
+        "damage": 18,
+        "radius": 2.6,
+        "reach": 5.5
+      },
+      {
+        "id": "tornado",
+        "name": "Dust Devil",
+        "kind": "blast",
+        "style": "tornado",
+        "hex": "#D9A55B",
+        "text": "Sand takes the skin off first.",
+        "charge": 0.9,
+        "stages": 3,
+        "damage": 16,
+        "radius": 2.4,
+        "reach": 4.5
+      },
+      {
+        "id": "collapse",
+        "name": "Collapse",
+        "kind": "blast",
+        "style": "collapse",
+        "hex": "#8B3BFF",
+        "text": "A weight that was always there, arriving.",
+        "charge": 1.1,
+        "stages": 3,
+        "damage": 28,
+        "radius": 2.3,
+        "reach": 4.5
+      },
+      {
+        "id": "nova",
+        "name": "Nova",
+        "kind": "blast",
+        "style": "nova",
+        "hex": "#FFE38A",
+        "text": "Everything at once, from where you stand.",
+        "charge": 1,
+        "stages": 3,
+        "damage": 24,
+        "radius": 3,
+        "reach": 3
+      },
+      {
+        "id": "gale",
+        "name": "Gale",
+        "kind": "blast",
+        "style": "gale",
+        "hex": "#5EF2C0",
+        "text": "Nothing lands where it was aimed.",
+        "charge": 0.85,
+        "stages": 3,
+        "damage": 15,
+        "radius": 2.2,
+        "reach": 7
+      },
+      {
+        "id": "dash",
+        "name": "Throughline",
+        "kind": "blast",
+        "style": "dash",
+        "hex": "#C0C8FF",
+        "text": "You go through them, and then they are cut.",
+        "charge": 0.8,
+        "stages": 3,
+        "damage": 18,
+        "radius": 1.6,
+        "reach": 6
+      },
+      {
+        "id": "mend",
+        "name": "Mend",
+        "kind": "buff",
+        "effect": "heal",
+        "amount": 0.3,
+        "dur": 0,
+        "style": "nova",
+        "hex": "#6C9A6A",
+        "text": "Hold still a moment, and most of it comes back.",
+        "charge": 0.8,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "aegis",
+        "name": "Aegis",
+        "kind": "buff",
+        "effect": "armor",
+        "amount": 0.4,
+        "dur": 0,
+        "style": "nova",
+        "hex": "#7D8590",
+        "text": "A plate that is not on you, and takes the blow anyway.",
+        "charge": 0.7,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "surge",
+        "name": "Surge",
+        "kind": "buff",
+        "effect": "power",
+        "amount": 0.35,
+        "dur": 8,
+        "style": "nova",
+        "hex": "#FF9E40",
+        "text": "Everything you swing is heavier than it looks.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "quicken",
+        "name": "Quicken",
+        "kind": "buff",
+        "effect": "haste",
+        "amount": 0.35,
+        "dur": 8,
+        "style": "nova",
+        "hex": "#F2E6A0",
+        "text": "There is no weight in the way.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "ward",
+        "name": "Ward",
+        "kind": "buff",
+        "effect": "guard",
+        "amount": 0.3,
+        "dur": 8,
+        "style": "nova",
+        "hex": "#7FA0D8",
+        "text": "The guard comes back up on its own.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "sidestep",
+        "name": "Sidestep",
+        "kind": "buff",
+        "effect": "evade",
+        "amount": 0.9,
+        "dur": 6,
+        "style": "nova",
+        "hex": "#FF9E40",
+        "text": "For as long as you keep moving, nothing arrives where you were.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "focus",
+        "name": "Focus",
+        "kind": "buff",
+        "effect": "focus",
+        "amount": 0.3,
+        "dur": 6,
+        "style": "nova",
+        "hex": "#E8C35A",
+        "text": "Every seam, every gap, all at once.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "bloom",
+        "name": "Bloom",
+        "kind": "buff",
+        "effect": "regen",
+        "amount": 0.4,
+        "dur": 8,
+        "style": "nova",
+        "hex": "#7CFF3A",
+        "text": "It knits while you keep moving.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "edge",
+        "name": "Edge",
+        "kind": "buff",
+        "effect": "power",
+        "amount": 0.45,
+        "dur": 8,
+        "style": "nova",
+        "hex": "#8E5B4A",
+        "text": "The cut arrives before the swing does.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "flow",
+        "name": "Flow",
+        "kind": "buff",
+        "effect": "haste",
+        "amount": 0.45,
+        "dur": 8,
+        "style": "nova",
+        "hex": "#5EF2C0",
+        "text": "One motion, and the next one already started.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "barbs",
+        "name": "Barbs",
+        "kind": "buff",
+        "effect": "guard",
+        "amount": 0.45,
+        "dur": 8,
+        "style": "nova",
+        "hex": "#4F7A3A",
+        "text": "Every answer costs the one who asks.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "lastword",
+        "name": "Last Word",
+        "kind": "buff",
+        "effect": "power",
+        "amount": 0.6,
+        "dur": 6,
+        "style": "nova",
+        "hex": "#B3132E",
+        "text": "Said once, at the end, and it is enough.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      },
+      {
+        "id": "parry",
+        "name": "Parry",
+        "kind": "buff",
+        "effect": "focus",
+        "amount": 0.45,
+        "dur": 6,
+        "style": "nova",
+        "hex": "#C0C8FF",
+        "text": "Take it on the guard, then put it back.",
+        "charge": 0.6,
+        "stages": 2,
+        "damage": 0,
+        "radius": 1.6,
+        "reach": 1.5
+      }
+    ],
+    "special": null,
     "statuses": {
       "burn": {
         "name": "Burn",
@@ -1315,11 +2300,11 @@
       "chill": {
         "name": "Chill",
         "kind": "slow",
-        "perStack": 5,
+        "perStack": 14,
         "stacks": 4,
-        "freezeSeconds": 1.5,
+        "freezeSeconds": 1.6,
         "shatterShare": 100,
-        "text": "each hit slows 5%; 4 stacks freeze for 1.5 s, and the next hit shatters for +100%"
+        "text": "each hit slows 14%; 4 stacks freeze for 1.6 s, and the next hit shatters for double damage"
       },
       "shock": {
         "name": "Shock",
@@ -1357,6 +2342,13 @@
         "stacks": 3,
         "knockback": 1.4,
         "text": "hits strip 5% of the target's DR, 3 stacks; knock back harder"
+      },
+      "soak": {
+        "name": "Soak",
+        "kind": "slow",
+        "perStack": 8,
+        "stacks": 3,
+        "text": "each hit slows 8%, 3 stacks; a soaked target takes lightning and frost harder"
       },
       "gust": {
         "name": "Gust",
@@ -1440,7 +2432,8 @@
       "critCap": 100,
       "minDodge": 0.4,
       "minCritDamage": 100
-    }
+    },
+    "pinned": "cinder"
   },
   "altar": {
     "x": 11.3,
@@ -1928,13 +2921,13 @@
       "blur": 0.15
     },
     "grade": {
-      "exposure": 0.1,
-      "contrast": 1.18,
-      "saturation": 1.04,
+      "exposure": 0.4,
+      "contrast": 1.23,
+      "saturation": 1.18,
       "temperature": -0.19,
-      "tint": -0.11,
+      "tint": 0.08,
       "vignette": 0.88,
-      "grain": 0
+      "grain": 0.073
     }
   },
   "lights": {

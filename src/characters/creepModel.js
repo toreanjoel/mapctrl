@@ -123,12 +123,15 @@ export function loadCreep() {
 // One Creep's body from the loaded files: a holder standing on y 0 and facing +z at `scale` (the enemy line's
 // own size, game/enemyScale.js — CFG.creep.scale before the line existed), and play(role) to change what it
 // does. `onEnd(role)` is called when a one-shot clip finishes.
-export function mountCreep(asset, { onEnd, scale: wanted = null } = {}) {
+export function mountCreep(asset, { onEnd, scale: wanted = null, tint = null } = {}) {
   const root = asset.clone(asset.template);
   const skinned = [];
+  // A type's own tint (CFG.enemies.types.*.tint): the skin pulled 45% toward it, so the three foes read apart.
+  const toward = tint ? new THREE.Color(tint) : null;
   root.traverse((node) => {
     if (!node.isMesh) return;
     node.material = Array.isArray(node.material) ? node.material.map((m) => m.clone()) : node.material.clone();
+    if (toward) for (const m of [node.material].flat()) m.color?.lerp(toward, 0.45);
     node.castShadow = true;
     node.receiveShadow = true;
     // A skinned body's bounds are its bind pose; a swing reaches out of them, so it is never culled.
@@ -203,7 +206,7 @@ export function mountCreep(asset, { onEnd, scale: wanted = null } = {}) {
     // The materials as they are before the outline is added, so the hit flash takes the body only; the
     // outline hull goes on with outline() once the flash has read them.
     outline() {
-      for (const node of skinned) addSkinnedOutline(node);
+      for (const node of skinned) addSkinnedOutline(node, 'foe');
     },
     play,
     has: (role) => Boolean(actions[role]),

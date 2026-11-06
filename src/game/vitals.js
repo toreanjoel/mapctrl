@@ -48,10 +48,21 @@ export function createVitals() {
     return health - before;
   }
 
+  // Armour granted mid-fight (a boon, cards/specials.js): the ceiling and the pool both rise, so it is a shield
+  // that lasts until it is spent rather than a heal that happens to be called armour.
+  function addArmor(amount) {
+    const whole = Math.max(0, Math.round(Number(amount) || 0));
+    if (!whole) return 0;
+    maxArmor += whole;
+    armor += whole;
+    return whole;
+  }
+
   return {
     set,
     hurt,
     heal,
+    addArmor,
     get health() {
       return health;
     },

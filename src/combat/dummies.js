@@ -55,8 +55,14 @@ export function createDummies(scene, { groundAt = null } = {}) {
       wobbleX: 0,
       wobbleZ: 0,
 
-      takeHit({ damage, knockback, dirX, dirZ, flash: seconds, flashFade = null, flashColor, vibrate = 0 }) {
-        // A dummy is planted: it shakes and pops on the blow and wobbles after it, but is never shoved.
+      takeHit({ damage, knockback, dirX, dirZ, flash: seconds, flashFade = null, flashColor, vibrate = 0, dot = false }) {
+        // A dummy is planted: it shakes and pops on the blow and wobbles after it, but is never shoved. A tick of
+        // damage over time (game/dot.js) is no blow: it takes the damage and nothing else.
+        if (dot) {
+          dummy.hits.push({ time: clock, damage });
+          dummy.last = damage;
+          return;
+        }
         dummy.react.hit({ dirX, dirZ, facing: 0, vibrate });
         dummy.hits.push({ time: clock, damage });
         dummy.last = damage;

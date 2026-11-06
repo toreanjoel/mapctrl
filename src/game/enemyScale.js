@@ -112,6 +112,10 @@ export function enemyLine(spot = {}, index = 0) {
     name: String(type?.name ?? typeId),
     model: String(type?.model ?? 'creep'),
     color: type?.color ?? null,
+    // A type that should read apart at a glance (a fast one, a heavy one) carries a `tint` its model is pulled
+    // toward, and its own `cooldown` between swings — a quick body swings again sooner, a heavy one later.
+    tint: type?.tint ?? null,
+    cooldown: Number.isFinite(Number(type?.cooldown)) ? Number(type.cooldown) : null,
     // What the body is tinted by: its cards' blend, or its type's own colour when it carries none.
     buildColour: colour.primary,
     accent: colour.accent,

@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { CFG } from '../../config.js';
 import { SMOKE_MASS, SMOKE_SCALE, SMOKE_TOP, smokeDensity, smokeErode } from '../smokePlan.js';
 import { smokeStir } from '../smokeStir.js';
+import { smokeColumn, smokeColumnBox, smokeColumnOn } from '../smokeColumn.js';
 import { SMOKE_EDGE_SAMPLES, smokeEdge } from '../smokeEdge.js';
 
 // How far inside the summit's outline the smoke starts thinning, and where it is gone: it ends on the
@@ -113,6 +114,18 @@ export const atmosphereFragment = /* glsl */ `
   // The platform's outline as radii round the centre (render/smokeEdge.js), and 1 once one is set.
   uniform float smokeEdge[ ${SMOKE_EDGE_SAMPLES} ];
   uniform float smokeEdgeOn;
+  // A standing column of the same smoke (render/smokeColumn.js, the tornado): how much, the spine as a curve
+  // (foot, mid, top in world xz), its shape (height, foot radius, top radius, bare floor under it), how fast it
+  // turns, its colour and density, and the circle it all sits in for the ray test.
+  uniform float colOn;
+  uniform vec2 colFoot;
+  uniform vec2 colMid;
+  uniform vec2 colTop;
+  uniform vec4 colShape;
+  uniform float colSpin;
+  uniform vec3 colColor;
+  uniform float colDensity;
+  uniform vec3 colBox;
 
   varying vec2 vUv;
 
@@ -216,6 +229,41 @@ export const atmosphereFragment = /* glsl */ `
     float top = smokeHeight * (0.35 + 1.25 * n);
     float lid = 1.0 - smoothstep(top * 0.55, top, lift);
     return shaped * 1.7 * lid * stir.b * ${SMOKE_MASS.toFixed(1)} * onPlatform;
+  }
+
+  // The column's density at a world point: a wall of smoke round a swaying spine, thickest a little inside its
+  // radius with a thin fill in the eye, its noise turned round the spine (faster low down) and twisted with height
+  // so it winds up in a spiral, and drifting upward. The same fbm as the ground smoke: one smoke, two shapes.
+  vec2 colAxis(float k) {
+    float a = 1.0 - k;
+    return a * a * colFoot + 2.0 * a * k * colMid + k * k * colTop;
+  }
+  float columnSmoke(vec3 w) {
+    float H = colShape.x;
+    if (w.y < 0.0 || w.y > H) return 0.0;
+    float k = w.y / H;
+    vec2 rel = w.xz - colAxis(k);
+    float r = colShape.y + (colShape.z - colShape.y) * pow(k, 1.6);
+    float d = length(rel);
+    if (d > r * 1.9) return 0.0;
+    float wall = exp(-pow((d - r * 0.8) / (r * 0.5), 2.0)) + 0.25 * (1.0 - smoothstep(0.0, r, d));
+    float ang = time * colSpin * (1.5 - 0.8 * k) + w.y * 0.9;
+    float c = cos(ang), s = sin(ang);
+    vec2 q = vec2(c * rel.x - s * rel.y, s * rel.x + c * rel.y);
+    float n = smokeFbm(vec3(q.x * 1.6, w.y * 0.7 - time * 1.4, q.y * 1.6) + vec3(3.1, 0.0, 7.3));
+    float shaped = smoothstep(0.3, 0.7, n);
+    // the wind: three lanes winding up round the spine and climbing as they turn, cut nearly clear so the eye sees
+    // through the funnel in spiralling gaps, wobbled by the smoke's own noise so no lane is a clean ruled line;
+    // between them fine wind streaks run along the same helix (whole multiples of the angle: no seam round the back)
+    float th = atan(rel.y, rel.x);
+    float lane = th * 3.0 + w.y * 2.6 - time * colSpin * (1.6 - 0.7 * k);
+    float band = 0.5 + 0.5 * sin(lane + (n - 0.5) * 2.4);
+    float gap = smoothstep(0.66, 0.9, band) * smoothstep(0.0, 0.12, k);
+    float streak = 0.5 + 0.5 * sin(lane * 4.0 + (n - 0.5) * 3.0);
+    shaped *= (1.0 - 0.9 * gap) * mix(0.55, 1.25, streak * streak);
+    float foot = smoothstep(colShape.w, colShape.w + 0.25, w.y);
+    float lid = 1.0 - smoothstep(0.84, 1.0, k);
+    return wall * shaped * foot * lid * colOn;
   }
 
   // Whether the key light reaches this point of the beam, as 0 or 1. The shadow map holds depth packed
@@ -325,6 +373,46 @@ export const atmosphereFragment = /* glsl */ `
           trans *= 1.0 - alpha;
         }
         result = result * trans + acc;
+      }
+    }
+
+    // The column, marched through only the cylinder it stands in, laid over the ground smoke (it rises out of it)
+    if (colOn > 0.0) {
+      vec3 eye = cameraWorldMatrix[3].xyz;
+      vec3 wr = mat3(cameraWorldMatrix) * ray;
+      vec2 oc = eye.xz - colBox.xy;
+      float a = dot(wr.xz, wr.xz);
+      float b = dot(oc, wr.xz);
+      float disc = b * b - a * (dot(oc, oc) - colBox.z * colBox.z);
+      if (disc > 0.0 && a > 0.000001) {
+        float sq = sqrt(disc);
+        float t0 = (-b - sq) / a, t1 = (-b + sq) / a;
+        if (abs(wr.y) > 0.00001) {
+          float ya = -eye.y / wr.y, yb = (colShape.x - eye.y) / wr.y;
+          t0 = max(t0, min(ya, yb));
+          t1 = min(t1, max(ya, yb));
+        }
+        t0 = max(t0, 0.0);
+        t1 = min(t1, span);
+        if (t1 > t0) {
+          const int COL_STEPS = 40;
+          float stepSize = (t1 - t0) / float(COL_STEPS);
+          float metres = stepSize * length(wr);
+          float jitter = smokeHash(vec3(gl_FragCoord.xy, 0.71)) * stepSize;
+          float trans = 1.0;
+          vec3 acc = vec3(0.0);
+          for (int i = 0; i < COL_STEPS; i++) {
+            if (trans < 0.02) break;
+            vec3 at = eye + wr * (t0 + float(i) * stepSize + jitter);
+            float here = columnSmoke(at);
+            if (here <= 0.0) continue;
+            float alpha = 1.0 - exp(-here * colDensity * metres);
+            float shade = mix(1.15, 0.6, clamp(here, 0.0, 1.0)) * mix(0.72, 1.1, clamp(at.y / max(colShape.x, 0.001), 0.0, 1.0));
+            acc += colColor * shade * alpha * trans;
+            trans *= 1.0 - alpha;
+          }
+          result = result * trans + acc;
+        }
       }
     }
 
@@ -528,6 +616,15 @@ export function createAtmospherePass() {
     // The same array the hub writes into, so a rebuilt outline needs no upload step here.
     smokeEdge: { value: smokeEdge.radii },
     smokeEdgeOn: { value: 0 },
+    colOn: { value: 0 },
+    colFoot: { value: new THREE.Vector2() },
+    colMid: { value: new THREE.Vector2() },
+    colTop: { value: new THREE.Vector2() },
+    colShape: { value: new THREE.Vector4(4, 0.3, 1.2, 0) },
+    colSpin: { value: 4 },
+    colColor: { value: new THREE.Color() },
+    colDensity: { value: 3 },
+    colBox: { value: new THREE.Vector3(0, 0, 1) },
   };
 
   // The stir grid as a texture: bytes, filtered, so a quarter-metre grid reads as a smooth field.
@@ -587,7 +684,7 @@ export function createAtmospherePass() {
 
   // No haze, no cone and no smoke is no pass at all: skipped whole rather than drawn as a no-op.
   function enabled() {
-    return Number(CFG.room.fogDensity) > 0 || atmosphereShaftActive() || smokeDensity() > 0;
+    return Number(CFG.room.fogDensity) > 0 || atmosphereShaftActive() || smokeDensity() > 0 || smokeColumnOn() > 0;
   }
 
   function bind({ color, depth, stage = 0 }) {
@@ -637,6 +734,19 @@ export function createAtmospherePass() {
     uniforms.smokeErode.value = smokeErode(smoke);
     uniforms.smokeDrift.value = Number(smoke.drift) || 0;
     uniforms.smokeColor.value.set(smoke.colour || '#AEB8C2');
+
+    const col = smokeColumn();
+    uniforms.colOn.value = smokeColumnOn();
+    if (uniforms.colOn.value > 0) {
+      uniforms.colFoot.value.set(...col.foot);
+      uniforms.colMid.value.set(...col.mid);
+      uniforms.colTop.value.set(...col.top);
+      uniforms.colShape.value.set(col.H, col.r0, col.r1, col.lift);
+      uniforms.colSpin.value = col.spin;
+      uniforms.colColor.value.setRGB(...col.color);
+      uniforms.colDensity.value = col.density;
+      uniforms.colBox.value.set(...smokeColumnBox());
+    }
     uniforms.smokeSteps.value = Math.min(SMOKE_MAX_STEPS, Math.max(0, Math.round(Number(smoke.steps) || 0)));
     uniforms.smokeStirReach.value = stir.reach;
     uniforms.smokeEdgeOn.value = smokeEdge.on;

@@ -1,0 +1,318 @@
+## Appendix: the MapCtrl card spec
+
+The detailed spec behind section 5, written for MapCtrl. Where it and section 5 disagree, section 5 wins: cards are matte with full-bleed art, the back is blank with the thin outline, display type is Chakra Petch rather than Fraunces, and card art is never an icon. The HUD layout part at the end is a reference only; the game keeps its own HUD.
+
+### Design tokens
+
+All sizes are at 1920 × 1080 with UI scale 1.0, on a 4 px grid. Define these once as CSS variables and use nothing else.
+
+**Surfaces and lines**
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--ink-0` | `#0B0C0E` | Scrims, bar backing plates, inspect dim |
+| `--ink-1` | `#121417` | Card face, panels |
+| `--ink-2` | `#1A1D21` | Hover and raised surfaces |
+| `--line` | bone at 14% (`rgba(232,220,196,.14)`) | Every border and divider, 1 px |
+| `--line-strong` | bone at 28% | Focused or active outlines |
+
+**Text**
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--bone` | `#E8DCC4` | Primary text, numbers, your damage numbers |
+| `--bone-dim` | `#A39A88` | Secondary text, labels |
+| `--bone-faint` | `#6E685E` | Hints, disabled, empty slots |
+| `--brass` | `#B8925A` | ◆ motif, ticks, focus ring, timers |
+| `--brass-hi` | `#D9B57A` | Brass on hover, timer about to fire |
+
+**Meaning colors**
+
+| Token | Value | Meaning | Rule |
+| --- | --- | --- | --- |
+| `--gain` | `#9FD3A6` | A stat goes up | Always paired with + and ▲ so it reads without color |
+| `--deduct` | `#E2735C` | A stat goes down | Always paired with − and ▼ |
+| `--p1` | `#FF9A3C` | Player 1 | Reserved (LOCKED) |
+| `--p2` | `#3CD6FF` | Player 2 | Reserved (LOCKED) |
+| `--enemy` | `#E83A8C` | Enemies, their bars, their telegraphs, damage you take | Reserved (LOCKED) |
+| `--card` | per card hex | The card's identity | Never used for text, see the card hex rule below |
+
+**Card hex rule for UI.** Card hexes were picked for VFX, and some are too dark for UI (Thorns `#4F7A3A`, Umbra `#7A2BE2`). Anywhere a card hex appears as a UI line, glyph or chip, use a lifted copy: convert to OKLab, clamp lightness to at least 0.72, cap chroma at 0.17, convert back. Store it as `--card-ui` next to `--card`. Your OKLab code from the color-blend system already does the conversion.
+
+**Type**
+
+Two families, self-hosted woff2, both free (Google Fonts):
+
+- **Fraunces** (variable; set `opsz` 72, `SOFT` 0, `WONK` 0): card names, room and boss names, big moments. Sharp, old-world serif that fits the shrine-and-slate world without being a fantasy cliché.
+- **Archivo** (variable, use the width axis at 87–100): everything else, including labels, numbers, buttons and body text. Always `font-variant-numeric: tabular-nums` so numbers don't jitter when they change.
+- **Monospace:** dev tools only.
+
+| Style | Family | Size / line | Weight | Case and tracking |
+| --- | --- | --- | --- | --- |
+| Card name (full card) | Fraunces | 22 / 24 | 600 | Title Case, 0 |
+| Card name (mini card) | Fraunces | 14 / 16 | 600 | Title Case, 0 |
+| Boss or room name | Fraunces | 20 / 24 | 600 | Title Case, 0.01em |
+| Label | Archivo 87 wdth | 10 / 12 | 600 | UPPERCASE, 0.14em |
+| Body (passive text) | Archivo | 13 / 18 | 400 | Sentence case |
+| Flavor line | Fraunces italic | 12 / 16 | 400 | Sentence case |
+| Stat number (card) | Archivo | 15 / 18 | 600 | tabular |
+| HUD big number (HP) | Archivo | 18 / 20 | 600 | tabular |
+| Button | Archivo 87 wdth | 11 / 12 | 600 | UPPERCASE, 0.16em |
+
+Minimum text size anywhere is 10 px at 1080p (8 px at 720p). Below that, cut the text instead.
+
+**Shape and depth**
+
+- Radius: cards 6 px, chips and buttons 2 px, bars 1 px.
+- Borders: 1 px only. The single exception is the 2 px card-color line on cards.
+- Shadows: none on flat UI. Cards cast one shadow only while lifted, dragged or inspected: `0 12px 32px rgba(0,0,0,.55)`.
+- Grain: card faces get a 3% monochrome noise overlay so they read as printed objects. Never on text or HUD panels.
+
+**Motion**
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--t-fast` | 120 ms | Hover, press |
+| `--t-mid` | 220 ms | Show and hide, slot flash |
+| `--t-slow` | 360 ms | Card flights, inspect open |
+| `--ease-out` | `cubic-bezier(.2,.8,.2,1)` | Things arriving |
+| `--ease-in` | `cubic-bezier(.5,0,.8,.4)` | Things leaving |
+
+HUD animations run on real time, not game time, so they keep moving through hitstop and slow motion.
+
+### The card
+
+A card is a dark printed object with a large painted window on top and crisp information below; the art carries the mood, the bottom carries the numbers, and the card's color appears as a single 2 px line between them.
+
+**Sizes.** One design, three layouts. Don't scale the full card down for the HUD; the mini card is its own layout.
+
+| Layout | Size | Where | Shows |
+| --- | --- | --- | --- |
+| Full | 240 × 336 (5:7) | Draft and deck screens, hub | Everything except the long passive text |
+| Inspect | 360 × 504 (full × 1.5) | Inspect screen | Everything, including long passive text and flavor |
+| Mini | 112 × 156 | HUD slots, enemy and boss tabs | Art, name, one summary line |
+
+**Full card anatomy (240 × 336), top to bottom**
+
+| Part | Position | Spec |
+| --- | --- | --- |
+| Shell | Whole card | `--ink-1`, 6 px radius, 1 px `--line` border, 3% grain. No inner border, no bevel |
+| Art window | y 0–184 | Bleeds to the top, left and right edges, clipped by the radius. 240 × 184 (about 4:3). No border drawn on it |
+| Category chip | x 10, y 10, 22 × 22 | `--ink-0` at 70%, 1 px `--line`, 2 px radius; category glyph 14 px in `--card-ui` (icons section) |
+| Scrim | y 120–184 | Linear gradient from transparent to `--ink-1`, so the name always has contrast |
+| Name | x 16, baseline y 172 | Fraunces 22/600, `--bone`. One line; names longer than 13 characters drop to 19 px |
+| Card line | y 184–186 | 2 px solid `--card-ui`, full width. The only place the card's color is a line |
+| Type line | baseline y 204 | Left: label style, `--bone-dim`: `STAT`, `EFFECT` or `ELEMENT · FIRE`. Right: card number `07` in `--bone-faint` |
+| Stat rows | from y 214, 22 px each | Gains first, then deducts. Icon 14 px at x 16 in `--bone-dim`; stat name in label style at x 36; value right-aligned at x 224, 15/600 tabular, in `--gain` or `--deduct`, with a ▲ or ▼ 7 px before it |
+| Divider | 8 px below the last row | 1 px `--line`, inset 16 px each side. Only when the card has a passive |
+| Passive | below the divider | Archivo 13/18 `--bone`, max 2 lines, from the card's `passiveShort` (56 characters max). Keywords like Burn or Chill in 600 weight |
+| Footer | baseline y 324 | Left: nothing yet. Right: rarity ◆ marks in `--brass` (optional, see below) |
+| Padding | | 16 px left and right, content never closer than 12 px to the bottom |
+
+**Gains and deducts are about better or worse, not the sign.** Fleetfoot's −30% dodge cooldown is a gain, so it shows in `--gain` with ▲. Color, arrow and sign must never disagree with what's good for the holder.
+
+**Stat names on cards** are written in full (`ATTACK SPEED`, `MOVE SPEED`, `DODGE COOLDOWN`). Abbreviations (`AS`, `SPD`) are only for the mini card and HUD, where space is tight.
+
+**Two passive texts per card.** Add `passiveShort` and `passiveFull` to the card data. The face shows the short rule; inspect shows the full one with exact numbers. Example for Frost: short "Hits chill. 4 stacks freeze for 1.5 s.", full "Each hit slows the target 5%. At 4 stacks it freezes for 1.5 s, and the next hit shatters for +100% damage."
+
+**Example: Thorns on the full card**
+
+- Art: a gauntlet wrapped in bramble, rim-lit green.
+- Chip: the Thorns glyph (bramble spike) in lifted green.
+- Name: Thorns. Type line: `EFFECT` · `10`.
+- Row: attack speed icon, `ATTACK SPEED`, `▼ −20%` in `--deduct`.
+- Divider, then passive: "**Reflects** 30% of melee damage back to the attacker."
+- No red minus badge, no "DEDUCT" label; the ▼ row already says it.
+
+**Mini card (112 × 156)**
+
+| Part | Spec |
+| --- | --- |
+| Art | y 0–96, cropped from the same art, centered on the subject |
+| Card line | y 96–98, 2 px `--card-ui` |
+| Name | x 8, baseline y 116, Fraunces 14/600 |
+| Summary line | baseline y 136, up to two chips: icon 12 px + signed value, Archivo 11/600 tabular in `--gain` or `--deduct`. Effect-only cards show the deduct chip plus a `◆ PASSIVE` label in `--bone-dim` |
+| Shell | Same as full: `--ink-1`, 4 px radius, 1 px `--line` |
+
+**Where the card's color goes, and nowhere else:** the light inside the art, the 2 px card line, the category glyph, and the outline when the card is attached and live (states section). Never on text, never as a fill behind text, never as a glow around the card.
+
+**Card back.** `--ink-1` face, 3% grain, a 1 px `--brass` line inset 6 px, and a single brass ◆ emblem (40 px) in the center with two faint concentric diamond outlines at bone 8%. No text. Used for the deck, draws in flight and enemy cards you haven't seen yet.
+
+**Rarity (optional, not decided yet).** If you add rarity: Common shows no mark, Rare shows ◆ in the footer, Epic shows ◆◆ and swaps the 1 px border from `--line` to `--brass`. Don't use colored frames or gems.
+
+### Card art
+
+Each card gets one painted illustration in the same hand-painted, cel-shaded style as the scene: a single object on a dark ground, lit by the card's own color. Same pipeline as your other assets: one fixed prompt, swap only the subject and color.
+
+**Rules**
+
+- **One subject, centered,** sitting at about 45% of the height so the name and scrim at the bottom never cover it.
+- **Object still life, no faces, no full characters.** A weapon, a hand, a piece of armor, a vessel. Characters would compete with your heroes and are hard to keep consistent.
+- **Dark ground, colored light.** Background is near-black slate. The only strong light is a rim or glow in the card's hex. That's what makes 20 cards read as one set and each card read as its color.
+- **Chunky shapes, few details.** The mini card shows the art at 112 × 96 px, so it must read as a silhouette at that size.
+- **No text, frame, border or vignette baked in.** The card adds the scrim and edges.
+- **Size:** generate at 4:3 (1600 × 1200), crop to 240 × 184 proportion, export WebP at 720 × 552 (covers the inspect card on 2× screens). Store as `assets/cards/<id>.webp`.
+
+**Prompt (fill in the two brackets)**
+
+```
+A single game card illustration, 4:3 landscape. Subject: [SUBJECT]. The subject sits slightly above center and fills about half the frame, with empty dark space around it. Background: near-black slate with a faint soft texture, no scenery, no horizon. Lighting: one strong rim light and soft glow in [COLOR NAME] ([HEX]) coming from behind the subject, everything else dark and muted. Style: stylized 3D, hand-painted and cel-shaded, like Death's Door and Hades: chunky simplified shapes, bold readable silhouette, flat color blocks, very little fine detail. Materials match the world: worn brass, bone-colored cloth, dark iron, slate. No text, no letters, no border, no frame, no vignette, no characters' faces.
+```
+
+**Subjects for the 20 cards**
+
+| # | Card | Subject | Color name (hex) |
+| --- | --- | --- | --- |
+| 01 | Heavy Edge | A massive notched cleaver blade driven into a cracked stone slab, dust rising | rust brown (`#8E5B4A`) |
+| 02 | Quickhand | A bandage-wrapped hand flicking a short curved knife, with three faint afterimages of the knife | pale straw (`#F2E6A0`) |
+| 03 | Iron Hide | A heavy dented pauldron covered in hexagon plates | steel gray (`#7D8590`) |
+| 04 | Vigor | A glowing heart-shaped seed pod held in a cage of roots | sage green (`#6C9A6A`) |
+| 05 | Fleetfoot | A single wrapped boot mid-step with wisps trailing from the ankle | lavender (`#B9A7E0`) |
+| 06 | Keen Eye | A brass monocle lens catching a sharp starburst glint | gold (`#E8C35A`) |
+| 07 | Glass Blade | A cracked crystal sword standing upright, a few shards floating off it | ice white (`#E8F4F8`) |
+| 08 | Momentum | A stone wheel with carved chevrons, rolling, with motion streaks | orange (`#FF9E40`) |
+| 09 | Second Wind | A single feather rising inside a cracked ring of light | rose (`#E0457B`) |
+| 10 | Thorns | An iron gauntlet wrapped in thick bramble thorns | moss green (`#4F7A3A`) |
+| 11 | Last Stand | A cracked round shield with light leaking through the cracks | crimson (`#B3132E`) |
+| 12 | Riposte | A blade turning aside another blade, the second blade a pale ghost | periwinkle (`#C0C8FF`) |
+| 13 | Ember | A curved blade dripping glowing embers | fire red (`#FF4A1C`) |
+| 14 | Frost | A blade encased in jagged ice crystals, cold mist rolling off | ice blue (`#9BE7FF`) |
+| 15 | Storm | An iron rod with lightning forking off its tip | electric blue (`#4D7CFF`) |
+| 16 | Venom | A small glass vial tipped over, thick toxic liquid dripping | acid green (`#7CFF3A`) |
+| 17 | Umbra | A cracked bone mask with dark wisps drawing small motes of light into it | violet (`#7A2BE2`) |
+| 18 | Radiance | A small stone altar with a halo ring of light above it | warm light (`#FFE38A`) |
+| 19 | Dune | An hourglass split open, sand swirling out around it | sand (`#D9A55B`) |
+| 20 | Gale | A feather caught in a spiral of wind ribbons | mint (`#5EF2C0`) |
+
+**Generating tips.** Make all 20 in one session with the same reference images attached (your mood image and one finished card you like) so the set stays consistent. Reject anything with a busy background or a subject touching the edges. Check every card at mini size before accepting it.
+
+**Placeholder art (until the paintings exist).** Don't ship the current small icon. Draw this in code instead:
+
+1. Fill the art window with a radial gradient: the card hex at OKLab lightness 0.32 in the center, fading to `--ink-1` at the edges.
+2. Draw the card's glyph from the icon set at 96 px, 3 px stroke, in `--card-ui`, at 45% height.
+3. Add the 3% grain, and a slow 6 s drift of the gradient's center (a few pixels) so it feels alive.
+
+This already looks intentional, and swapping in the painting later changes nothing else on the card.
+
+### Icons
+
+One line-icon family for everything: stats, card glyphs, statuses and key hints. Drawn as SVG, never as images, so they stay sharp at every scale.
+
+**Drawing rules**
+
+- 16 × 16 grid with 2 px padding, so the live area is 12 × 12.
+- 1.5 px stroke at 16 px, 1.25 px at 12 px, 3 px at the 96 px placeholder size. Butt caps, miter joins: sharp, to match the blades and slate.
+- Outline only. The one exception is a filled ◆, which means "active" or "selected".
+- One color per icon, set by its context (`--bone-dim` on cards, `--card-ui` for card glyphs, the element hex for statuses).
+- Keep them geometric and simple. If an icon needs more than 4 strokes, it's too detailed.
+
+**Stats** (one name and abbreviation per stat, used everywhere)
+
+| Stat | Abbrev. | Icon |
+| --- | --- | --- |
+| Max HP | HP | Heart outline |
+| Attack | ATK | Single diagonal blade with a short crossguard |
+| Attack speed | AS | The ATK blade with two short speed lines behind it |
+| Move speed | SPD | Two chevrons pointing right (») |
+| Damage reduction | DR | Shield outline |
+| Crit chance | CRIT | Four-point star |
+| Crit damage | CDMG | Four-point star with a small + at top right |
+| Dodge cooldown | DODGE | Dashed arc ending in an arrowhead |
+| Stamina | STAM | Three short bars rising left to right |
+
+The current inspect screen lists DR, DEF and ARM as three separate stats. The card pool only uses damage reduction. Pick one (DR) and remove the others, or define what each does before giving them icons.
+
+**Card glyphs** (the chip on each card and the placeholder art)
+
+| Card | Glyph |
+| --- | --- |
+| Heavy Edge | ATK blade, drawn at 2 px for weight |
+| Quickhand | AS icon |
+| Iron Hide | Shield with a hexagon inside |
+| Vigor | Heart with a pulse line |
+| Fleetfoot | SPD chevrons with a trailing wisp |
+| Keen Eye | Almond eye with a star glint |
+| Glass Blade | Blade with a crack line across it |
+| Momentum | Three stacked chevrons pointing up |
+| Second Wind | Broken ring with an arrow rising through the gap |
+| Thorns | A short vine with three spikes |
+| Last Stand | Shield with a crack down the middle |
+| Riposte | Arrow hitting a line and bouncing back |
+| Ember | Flame teardrop |
+| Frost | Six-spoke snowflake inside a hexagon |
+| Storm | Zigzag bolt |
+| Venom | Droplet with a small bubble |
+| Umbra | Crescent |
+| Radiance | Circle with eight short rays |
+| Dune | Three stacked wavy lines |
+| Gale | Spiral with a tail |
+
+**Category labels** go in the type line as words (`STAT`, `EFFECT`, `ELEMENT · FIRE`), not as extra icons.
+
+**Status pips** (shown on enemies, and on you when an enemy card applies one)
+
+- 12 px glyph on a 16 px `--ink-0` circle at 80%, with a 1 px ring in the status color.
+- The ring drains clockwise to show remaining duration.
+- Stack count bottom-right, Archivo 10/600 tabular, `--bone`, only when stacks are 2 or more.
+- Status colors are fixed per element, never the player's blended color, so co-op players can read them no matter who applied them.
+
+| Status | Glyph | Color |
+| --- | --- | --- |
+| Burn | Flame | `#FF4A1C` |
+| Chill | Snowflake; ring fills a quarter per stack | `#9BE7FF` |
+| Frozen | Snowflake, filled | `#9BE7FF` |
+| Shock | Bolt | `#4D7CFF` |
+| Toxin | Droplet | `#7CFF3A` |
+| Radiant mark | Small sun; counts to 3 | `#FFE38A` |
+| Sunder | Shield with a notch missing | `#D9A55B` |
+
+**Key hints.** Show keys as small keycaps: 16 px tall, min 16 px wide, 1 px `--line` border, 2 px radius, Archivo 10/600 `--bone`. For example `R` next to the deck, `Esc` on the inspect screen. Swap to gamepad glyphs when the last input was a gamepad.
+
+### HUD layout (reference only)
+
+The HUD lives in the four corners plus the bottom center, and the middle of the screen stays empty for the fight. Each corner answers one question: how am I, what's my build, what's next, how's the room.
+
+**Safe area.** Nothing closer than 32 px to any screen edge (at 1080p). No full-width lines or bars along the edges; the long hairlines under today's HUD go.
+
+| Zone | Question | Contents |
+| --- | --- | --- |
+| Top left | How am I? | Your HP and stamina |
+| Top center | What am I fighting? | Boss or elite bar, only when one is present. Room name for 2 s on entering a room |
+| Top right | How's the room? | Foes left and room number |
+| Bottom left | What's my build doing? | Live stat block |
+| Bottom center | What do I have? | The three slots |
+| Bottom right | What's next? | Deck and draw timer |
+| Over characters | Who's hurt? | Overhead bars (next section) |
+
+**Top left: you**
+
+- Line 1: a 10 px ◆ filled with your current player color (the card blend), then `THE VAGRANT` in label style `--bone-dim`. In co-op, the ◆ is outlined in your team color.
+- Line 2: HP bar, 320 × 10, on a backing plate (`--ink-0` at 70%, 2 px padding, 1 px radius). Fill in your team color (`--p1` or `--p2`). Notches every 25 HP as 1 px gaps. Right of the bar, 12 px away: `100` in Archivo 18/600 `--bone` and ` / 100` in 13 `--bone-dim`.
+- Line 3, 4 px below: stamina bar, 320 × 3, `--bone` at 60%, same plate. Fades to 30% opacity when full.
+- No portrait. The character is already on screen.
+
+**Top right: the room**
+
+- `ROOM 3` in label style `--bone-dim`, right-aligned.
+- Below it: foes left as a big number, `4` in Archivo 24/600 `--bone`, then ` / 6 FOES` in label style. When it reaches 0, it swaps to `CLEAR` in `--brass` for 2 s.
+- Off-screen foes: a small `--enemy` chevron on the screen edge (inside the safe area) pointing toward each one, 50% opacity, full opacity when it's winding up an attack.
+
+**Bottom left: live stats**
+
+- A 2 × 3 grid, 72 px per column, 20 px per row: icon 14 px, abbreviation in label style, value in Archivo 15/600 tabular.
+- Always shown: ATK, AS, SPD, DR, CRIT, DODGE. CDMG and STAM appear only when a card changes them.
+- Each value shows the final number (`ATK 15`, `AS 80%`). If cards changed it, a small ▲ or ▼ in `--gain` or `--deduct` sits after it. Hover or hold Alt to see the base value.
+- When a card attaches or leaves, the affected rows flash and count (states section).
+
+**Bottom center: slots**
+
+- Three slots of 112 × 156, 12 px apart (360 px total), 32 px from the bottom.
+- Slot keycaps `1` `2` `3` centered under each slot, overlapping the bottom edge by half.
+- The hint line ("Open a card to make room") sits 12 px above the rail only when needed.
+
+**Bottom right: deck**
+
+- Card back at 104 × 146 with the timer border (states section).
+- To its left, right-aligned: `DECK` label, `19 / 20` in Archivo 18/600, then `NEXT 24.0s` or the `R DRAW` keycap.
+
+**Scale.** UI scale = the smaller of (screen width / 1920) and (screen height / 1080), clamped to 0.75–1.5, times a user setting (80–120%). Positions, sizes and fonts all scale together. Round final positions to whole pixels.

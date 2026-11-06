@@ -11,6 +11,7 @@ import {
   DEFAULT_STATUSES,
   DEFAULT_SUITS,
 } from './cards/starter.js';
+import { DEFAULT_SPECIALS } from './cards/specials.js';
 
 // One literal behind both the palette and the live value, so the outline colour has one source.
 const OUTLINE_COLOR = '#12141A';
@@ -94,6 +95,17 @@ export const CFG = {
   debug: { meters: true, hurtboxes: false },
 
   players: [{ hero: 'vagrant', scheme: 'mouse', spawn: { x: 0, z: 1 } }],
+
+  // The special (F, room.js). The damage and size now come from the pinned special card (cards/specials.js);
+  // these are the fallback for a build with no card at all. `imbue` is the default number of seconds a card
+  // stays lit on the blade: a card's own `imbue` (cards/starter.js) wins, and this is what is used when it
+  // does not say. The blade is bare steel until a card is lit (cards/actives.js, game/vfx.js).
+  // `levelRadius` is how much more floor a special covers for each level of the hold after the first: the card's
+  // own radius on a tap, 1.35x at level 2 and 1.7x at level 3 at 0.35, and the release's ring is drawn at whatever
+  // that comes to, so the circle on the ground is the area that is hit.
+  // dotMul: a special's hits leave the pinned card's `dps` times this as a burn; lingerDps: the aftermath on the
+  // ground burns what stands in it for the special's damage × level × this, a second (room.js burnField)
+  ult: { damage: 30, radius: 2.2, length: 5, imbue: 8, imbueOn: true, levelRadius: 0.35, dotMul: 3, lingerDps: 0.5 },
 
   vagrant: {
     health: 80,
@@ -388,63 +400,6 @@ export const CFG = {
   },
 
   vfx: {
-    // The blade smear a cut leaves (vfx/smear.js): three flat bands swept along the path of the blade tip, drawn in
-    // the build's own ramp (vfx/slashRamp.js) and lit by one real point light at the head. This is the only slash
-    // there is: the old flat streak and the sword-trail ribbon are gone, so a cut is one swipe in one colour.
-    // `swingMs` is how long the head takes to cover the path and `trail` how far the tail lags behind it, so a cut
-    // lasts swingMs × (1 + trail). `width` is the widest the smear gets, in metres. `tip` follows the blade's own
-    // pose each frame, so the swipe is where the sword went; with it off the path is the move's hitbox arc instead.
-    smear: {
-      enabled: true,
-      tip: true,
-      swingMs: 160,
-      trail: 0.6,
-      ease: 'out',
-      width: 0.8,
-      height: 1.05,
-      drop: 0.45,
-      spacing: 0.04,
-      // Reading the blade's own tip: a read closer than `tipStep` metres to the last is the same pose and is
-      // dropped, a read further than `tipJump` means the clip was cut to another pose (the path starts again).
-      // A strike is squeezed into two ticks, so the tip can cross two metres between one read and the next: that
-      // crossing is filled in at `tipFill` metres and drawn, not thrown away.
-      // The trail itself is every read from the last `lifeMs` milliseconds, so it starts on the first frame the
-      // sword moves — a cut only counts two active ticks, far too few to fill a swipe — keeps trailing after the
-      // blade stops and thins to nothing, and `maxMs` caps one cut however long the clip runs. Without these a
-      // guard's tremor and the blade coming home would scribble the smear across the body.
-      tipStep: 0.02,
-      tipJump: 4,
-      tipFill: 0.12,
-      lifeMs: 190,
-      maxMs: 700,
-      // The longest arc one swipe may show (metres, measured back from the blade). The clips are compressed,
-      // so without it a single cut lays a band clear across the room and reads as a wall, not a stroke.
-      maxLength: 4.5,
-      // How much of the sweep from before the active frame seeds the trail (ms): the clips cross most of the
-      // swing in the startup, so a trail that only began on the active frame showed the end of the swing.
-      leadMs: 120,
-      // And how long after it the blade is still followed (ms): the strike's own sweep, not the arm coming home.
-      followMs: 110,
-      // 'additive': the bands are light over the scene and over each other; 'opaque' paints them flat.
-      blend: 'additive',
-      // Which way the fallback arc (no blade to read) runs round the body, for a move with no `smear.sweep` of its
-      // own: 1 the way the light cuts go, -1 the other.
-      arcDir: 1,
-      opacity: 1,
-      edgeLift: 0.12,
-      dropIn: 0.27,
-      // Each band sits this far above the one behind it, so the three never share a depth and the edges do not
-      // shimmer against each other (millimetres; the bands are near-horizontal).
-      bandLift: 0.006,
-      // A wisp of the ground smoke every `every` seconds, just inside the smear, tinted `share` of the way to the
-      // ramp's smoke colour. Sparse on purpose: a cut, not a fire.
-      smoke: { enabled: true, every: 0.09, share: 0.35, size: 0.55, speed: 0.6, inset: 0.3 },
-      light: { enabled: true, head: 0.8, hit: 2.6, hitMs: 180, distance: 6, decay: 2 },
-      // The ramp: 'blend' keeps every band on the body's blended colour, 'layer' gives the deep band the heaviest
-      // card's own hex. `stackBoost` raises the chroma as the hand fills, `hueShift` leans the edge warm and the
-      // deep cool, and `fadeSeconds` is how long a change of hand takes to reach the bands.
-      colours: { mode: 'blend', deepFrom: 'blend', maxChroma: 0.22, stackBoost: 0.12, hueShift: 12, fadeSeconds: 0.15 },
-    },
     dust: {
       enabled: true,
       color: '#CFC9BC',
@@ -465,22 +420,246 @@ export const CFG = {
       smokeShove: 3,
       rollRadius: 1.3,
     },
-    // The aura a body wears for the heaviest card it carries (vfx/aura.js, shapes in vfx/auraShapes.js). The
-    // shape is the card's; the colour is always the body's own blend, so `scale` and `opacity` are the only
-    // knobs that belong to the effect rather than to the build.
-    aura: {
-      enabled: true,
-      // The basic indicator: one ring on the ground under the body, in the build's colour, and nothing worn.
-      // Off, every card's own silhouette is drawn instead (auraShapes.js AURAS) — the spiky, layered look.
-      shapes: false,
-      scale: 1,
-      opacity: 0.7,
-      fade: 0.25,
-      // How far the bright core is pushed towards white, for slashes and flame tips (vfx/look.js).
-      glow: 0.4,
-      // How much of an effect keeps the body's colour when the effect belongs to whoever dealt it. `owner` gives
-      // a burn on the Creep the striker's colour; `body` leaves every effect in the colour of the body drawing it.
-      owner: true,
+    // The build colour's glow: how far the bright core is pushed towards white on the body band and the dash
+    // trail (vfx/look.js).
+    aura: { glow: 0.4 },
+    // The VFX kit's look (src/vfx/, game/vfx.js): the Style Lab's values as it handed them over. Palettes are the
+    // fallback for elements no card colours; a card's own hex wins. `looks` are per-element shader knobs.
+    kit: {
+      palette: {
+        core: "#f2fdff",
+        main: "#55d6ff",
+        deep: "#1d4fe0"
+      },
+      dust: "#bdb3a6",
+      // The body aura: the kit's column of light, foot ring and rising wisps. Off — the body is lit by the room,
+      // not by an aura of its own, and a special charging must not flare one back on.
+      bodyAura: false,
+      auraStrength: 0,
+      // How much element sits on the blade while a card is lit: the sheath along the steel, and the small marks
+      // (a trickle of tiny particles, vfx/effects/wear.js) that say which element it is.
+      bladeAura: 0.34,
+      wear: 1,
+      // Everything the game says on screen, as a multiple of the size it was written at: the damage numbers and
+      // the words over a body (a hit's tag, a buff or a debuff landing, "Backstab!"). Above 1 is bigger everywhere
+      // at once, and the sizes stay in proportion to each other — a crit still reads bigger than a plain hit.
+      say: 2.3,
+      // How far card colours are calmed before effects draw them (0 = as printed on the card, 1 = grey): saturation
+      // comes down by this much and the brightest tones are kept off white, so a neon card never reads harsh.
+      soften: 0.3,
+      // The circles' `petals` layer — lens-shaped leaves lying on the floor — off: they read as flower petals,
+      // not as light, and the game draws none of them. On puts them back on every circle that asks for them.
+      petals: false,
+      // How much of the card's smoke aura there is (vfx/effects/auraSmoke.js), 0..1.5: a lit card's body veil, the
+      // bank at the feet and the chest haze. Kept under 1 — the hero has to read through it — and the panel can
+      // take it further down without changing its shape.
+      cardSmoke: 1,
+      // What a buff looks like on a body (vfx/feedback.js StatusFX buffLook): 'smoke', the same smoke a lit card
+      // wears — soft puffs on the outline and a bank at the feet; 'kit', the kit's own envelope of light round the
+      // model, which on a 3D character reads as a costume stuck over it; 'off', the tag and the floor ring only.
+      // Debuffs and element statuses keep their own looks whatever this says.
+      buffLook: "smoke",
+      // How much of the blade's own width the element's sheath covers (1 is the kit's table, which is already
+      // small): the lit element clings to the steel instead of burning in a cloud around it.
+      sheathWidth: 0.42,
+      // Flames at a share of the kit's own size: a special burns at the floor for a moment, it does not billow.
+      flameScale: 0.6,
+      // The one size the specials and casts are built at (effects/ult.js numbers are metres times this). Kept at
+      // 1: a special is a burst of light and grit, not a firestorm.
+      fxScale: 1,
+      smokeSoft: 0.75,
+      circles: "soft",
+      specialStyle: "auto",
+      pullOut: 1.45,
+      outlineWidth: 0.022,
+      footGlow: 0.12,
+      embers: 0.1,
+      emberSize: 0.6,
+      trailLife: 0.18,
+      sweepReach: 1.8,
+      sweepExact: false,
+      arcTrail: false,
+      roundTrail: false,
+      trailSmooth: 0,
+      edge: 0.8,
+      edgeWidth: 0.05,
+      arcSpan: 0,
+      arcHeight: 1.0,
+      arcTime: 0.12,
+      preview: "cards",
+      ultStyle: "auto",
+      statusFloor: false,
+      statusRim: false,
+      previewMerge: "none",
+      sweepLife: 1.5,
+      hitstop: 0.055,
+      shake: 0.22,
+      ink: "#6e1020",
+      element: "fire",
+      merge: "none",
+      elements: {
+        fire: {
+          core: "#fff3b0",
+          main: "#ff8a1f",
+          deep: "#d1301b"
+        },
+        lightning: {
+          core: "#ffffff",
+          main: "#9fb6ff",
+          deep: "#6a3df0"
+        },
+        water: {
+          core: "#effcff",
+          main: "#3cb8ff",
+          deep: "#1748c9"
+        },
+        wind: {
+          core: "#ffffff",
+          main: "#8ff5cf",
+          deep: "#2fae8e"
+        },
+        ice: {
+          core: "#ffffff",
+          main: "#a9ecff",
+          deep: "#3d8fe0"
+        },
+        poison: {
+          core: "#efffa8",
+          main: "#86e534",
+          deep: "#2f8f1e"
+        },
+        dark: {
+          core: "#efe2ff",
+          main: "#9b5cff",
+          deep: "#1c0a33"
+        }
+      },
+      looks: {
+        energy: {
+          noise: 1,
+          noiseScale: 1,
+          tongue: 1,
+          curl: 0.4,
+          flow: 1,
+          glow: 1.2,
+          shade: 0.6,
+          soft: 0.3,
+          fill: 0.38,
+          smear: 0
+        },
+        fire: {
+          noise: 1.2,
+          noiseScale: 1,
+          tongue: 1.3,
+          curl: 0.7,
+          flow: 1.2,
+          glow: 1.6,
+          shade: 0.6,
+          soft: 0.35,
+          fill: 0.3,
+          smear: 0
+        },
+        lightning: {
+          noise: 1,
+          noiseScale: 1,
+          tongue: 1,
+          curl: 0.3,
+          flow: 1.4,
+          glow: 1.8,
+          shade: 0.5,
+          soft: 0.15,
+          fill: 0.3,
+          smear: 0
+        },
+        water: {
+          noise: 1,
+          noiseScale: 1,
+          tongue: 1.1,
+          curl: 0.6,
+          flow: 1,
+          glow: 1.2,
+          shade: 0.7,
+          soft: 0.35,
+          fill: 0.34,
+          smear: 0
+        },
+        wind: {
+          noise: 0.8,
+          noiseScale: 1,
+          tongue: 1,
+          curl: 1,
+          flow: 1.3,
+          glow: 1.2,
+          shade: 0.5,
+          soft: 0.3,
+          fill: 0.3,
+          smear: 0
+        },
+        ice: {
+          noise: 0.8,
+          noiseScale: 1,
+          tongue: 1.1,
+          curl: 0.2,
+          flow: 0.6,
+          glow: 1.4,
+          shade: 0.7,
+          soft: 0.2,
+          fill: 0.32,
+          smear: 0
+        },
+        poison: {
+          noise: 1.2,
+          noiseScale: 1,
+          tongue: 1,
+          curl: 0.5,
+          flow: 0.8,
+          glow: 1.1,
+          shade: 0.7,
+          soft: 0.45,
+          fill: 0.3,
+          smear: 0
+        },
+        dark: {
+          noise: 1.1,
+          noiseScale: 1,
+          tongue: 1.2,
+          curl: 0.8,
+          flow: 0.9,
+          glow: 1.4,
+          shade: 0.5,
+          soft: 0.3,
+          fill: 0.32,
+          smear: 0
+        },
+        // Radiance: the energy look, brighter and softer.
+        light: {
+          noise: 1,
+          noiseScale: 1,
+          tongue: 1,
+          curl: 0.4,
+          flow: 1,
+          glow: 1.6,
+          shade: 0.6,
+          soft: 0.45,
+          fill: 0.38,
+          smear: 0
+        },
+        // Dune: the wind look, a little denser.
+        sand: {
+          noise: 0.8,
+          noiseScale: 1,
+          tongue: 1,
+          curl: 1,
+          flow: 1.3,
+          glow: 1.2,
+          shade: 0.6,
+          soft: 0.3,
+          fill: 0.36,
+          smear: 0
+        }
+      },
+      bloom: 0.45,
+      chainGap: 0.9
     },
   },
 
@@ -604,11 +783,15 @@ export const CFG = {
   //
   // `scale` multiplies the model's own size (1.2–1.8 m at scale 1), `radius` is the ring it is held off by and
   // the swing's reach is CFG.creep.reach. The shipped Creep at level 1 with no cards is exactly what it was
-  // before there was a table: 120 hp, an 11-point blow, 2.2 m/s, at scale 3.
+  // before there was a table: 120 hp (now 360), an 11-point blow, 2.2 m/s, at scale 3.
   enemies: {
     seed: 911,
     level: { max: 10, hp: 0.22, atk: 0.12, speed: 0.02, def: 0.5, armor: 0.35, stam: 0.1 },
     types: {
+      // The three in the room. A Creep is the line every other is measured against; a Stalker is small and quick
+      // and swings again almost at once, but a cut or two more puts it down; a Crusher is slow, armoured and its
+      // blow takes a third of a bar. `tint` pulls the model toward a colour so they read apart; `cooldown` is the
+      // stand-off after each swing (CFG.creep.cooldown when it has none).
       creep: {
         name: 'Creep',
         model: 'creep',
@@ -620,7 +803,32 @@ export const CFG = {
         // wins over its tier's own, and `limits` in CFG.cards keeps the unfair cards off the small tiers.
         tier: 'basic',
         deckSize: 0,
-        base: { hp: 120, atk: 11, speed: 2.2, def: 0, armor: 0, dr: 0, stam: 100 },
+        cooldown: 0.6,
+        base: { hp: 480, atk: 14, speed: 2.2, def: 2, armor: 0, dr: 0, stam: 100 },
+      },
+      stalker: {
+        name: 'Stalker',
+        model: 'creep',
+        color: '#5FA8C8',
+        tint: '#4F9FC4',
+        scale: 2.3,
+        radius: 0.75,
+        tier: 'basic',
+        deckSize: 0,
+        cooldown: 0.15,
+        base: { hp: 380, atk: 10, speed: 3.9, def: 1, armor: 0, dr: 0, stam: 100 },
+      },
+      crusher: {
+        name: 'Crusher',
+        model: 'creep',
+        color: '#8A5A2E',
+        tint: '#7A4A22',
+        scale: 3.7,
+        radius: 1.3,
+        tier: 'basic',
+        deckSize: 0,
+        cooldown: 1.3,
+        base: { hp: 720, atk: 28, speed: 1.6, def: 3, armor: 30, dr: 0, stam: 140 },
       },
       // Not placed yet: the line it would fight on is read by .nullrouter/tools/enemy-deck-check.mjs, and a
       // spot with `type: 'brute'` puts one in the room.
@@ -652,7 +860,7 @@ export const CFG = {
   // body can be hacked at without being frozen in a hit clip that restarts on every cut. `body` is the grass
   // round it: the radius the blades are held down over, and how hard it leans them as it walks.
   //
-  // One Creep, and a big one: scale 3 puts the rigged model at 4.5 m, three times the Vagrant.
+  // Three foes (CFG.enemies.types): a Creep at 4.5 m, a quick Stalker, a slow heavy Crusher.
   creep: {
     turn: 7,
     aggro: 7,
@@ -715,6 +923,8 @@ export const CFG = {
     sink: 1.2,
     spots: [
       { x: 6, z: -4, type: 'creep', level: 1 },
+      { x: -6, z: -4, type: 'stalker', level: 1 },
+      { x: 0, z: -6.5, type: 'crusher', level: 1 },
     ],
   },
 
@@ -732,10 +942,16 @@ export const CFG = {
   cards: {
     handSize: 3,
     drawSeconds: 30,
+    // How far a lit card's aura reaches: what stands inside this many metres of the body takes the card's passive
+    // (its `onHit` status and `dps`, room.js passiveField), not only what the blade cuts.
+    auraRadius: 2.4,
     // 'manual': the wait only says when a card may be drawn, and the player draws it (R, or a click on the deck).
     // 'timed': the deck draws on its own when the wait runs out.
     draw: 'manual',
-    deckSize: 20,
+    // Dev: draw with no wait and no fight needed; the panel's Cards buttons draw and put back.
+    devFree: true,
+    dev: { draw: 0, fill: 0, discardLast: 0, discardAll: 0 },
+    deckSize: 10,
     seed: 7,
     // The card template's own look (ui/card/*), read by every face it draws and tuned live in the sandbox at
     // `?mode=cards`: the anime filter over the art, how many tone levels it keeps, how hard its ink edges are,
@@ -746,6 +962,12 @@ export const CFG = {
     bases: DEFAULT_BASES,
     pool: DEFAULT_POOL,
     start: DEFAULT_START,
+    // The special cards (cards/specials.js) and which one this character carries, if any. A special card is never
+    // drawn: it is equipped, one per character, and it is what F charges and fires. Its card sets the colour, the
+    // burst style and the numbers, and the element cards in the hand tint it. `null` — the default — means the body
+    // carries no special of its own: its moves are the cards it pins, and with nothing pinned F does nothing.
+    specials: DEFAULT_SPECIALS,
+    special: null,
     // The element effects and the effect cards' named passives, as data: what each does and how big, for the
     // combat side when a status lands and for the VFX and particle systems (goals 15 and 16) when it is drawn.
     statuses: DEFAULT_STATUSES,

@@ -409,7 +409,7 @@ export function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring =
   });
   // Outlined after the walk: the outline is a mesh added under the body, which the walk would otherwise
   // visit and outline again, without end.
-  for (const node of skinned) addSkinnedOutline(node);
+  for (const node of skinned) addSkinnedOutline(node, 'hero');
 
   const box = new THREE.Box3().setFromObject(root);
   const height = Math.max(1e-3, box.max.y - box.min.y);
@@ -604,6 +604,8 @@ export function mountVagrantModel(rig, gltf, { standIn = [], hand = null, ring =
   // The blade's two ends in world space, for the blade smear (vfx/smear.js reads this every frame of a cut):
   // `from` of the length up from the pommel, and the tip. The blade runs along the fist's +y with the grip at
   // the origin.
+  // The fist the blade is held in, for the VFX kit's weapon (game/vfx.js): the blade runs along its +y.
+  rig.userData.hand = hand;
   rig.userData.bladeEnds = (base, tip, from = 0.3) => {
     const length = Number(CFG.vagrant.blade?.length ?? 0.95);
     const grip = Number(CFG.vagrant.blade?.grip ?? 0.1);

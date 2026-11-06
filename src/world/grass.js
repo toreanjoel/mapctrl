@@ -137,6 +137,8 @@ for ( int i = 0; i < ${GUST_MAX}; i++ ) {
   vec4 sweep = uGustArc[ i ];
   vec2 gustAway = bladeBase.xz - gust.xy;
   float gustSpan = length( gustAway );
+  // a full circle with x = -1 in its aim is a well: everything leans toward its middle
+  float gustSign = ( sweep.z < -0.99 && sweep.x < -0.5 ) ? -1.0 : 1.0;
   if ( gustSpan > gust.z ) continue;
   // How close this blade stands to the middle of the swing: 1 on the line the body faces, -1 directly
   // behind it. A blade outside sweep.z (the cosine of half the arc) is not touched.
@@ -153,12 +155,12 @@ for ( int i = 0; i < ${GUST_MAX}; i++ ) {
   // A narrow cut sweeps the blades round with it and fans them off the centre line. A full spin has no
   // front — sweep.z is -1 there — so the blades go back to being pushed straight out from the body.
   vec2 gustSwipe = normalize( sweep.xy * 0.85 + gustSide * gustFan * 0.45 + vec2( 0.0001 ) );
-  vec2 gustOut = mix( gustAway / ( gustSpan + 0.001 ), gustSwipe, smoothstep( -0.4, 0.9, sweep.z ) );
+  vec2 gustOut = mix( gustSign * gustAway / ( gustSpan + 0.001 ), gustSwipe, smoothstep( -0.4, 0.9, sweep.z ) );
   // A held wind (a charge) is a full circle whose w carries a swirl: the blades lean round the body as
   // well as out from it, and ripples run outward through the ring so the wind reads as moving air rather
   // than a flat push.
   if ( sweep.z < -0.99 && sweep.w != 0.0 ) {
-    vec2 gustRadial = gustAway / ( gustSpan + 0.001 );
+    vec2 gustRadial = gustSign * gustAway / ( gustSpan + 0.001 );
     gustOut = normalize( gustRadial + vec2( -gustRadial.y, gustRadial.x ) * sweep.w );
     gustBend *= 0.7 + 0.3 * sin( uTime * 11.0 - gustSpan * 4.5 + bladePhase * 0.4 );
   }
