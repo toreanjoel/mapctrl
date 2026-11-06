@@ -1,6 +1,7 @@
 // Floating damage numbers above the target, tinted with the attacker's team color.
 
 import * as THREE from 'three';
+import { CFG } from '../config.js';
 
 const LIFE = 0.55;
 
@@ -8,6 +9,9 @@ export function createDamageNumbers() {
   const layer = document.createElement('div');
   layer.id = 'numbers';
   document.body.append(layer);
+  // One size for every word on screen (vfx.kit.say): the CSS sizes are written at 1 and multiplied by this, so the
+  // panel's slider moves the numbers, the crits and the words over a body together.
+  const say = () => String(Math.max(0.4, Number(CFG.vfx?.kit?.say ?? 2.3)));
 
   const live = [];
   const projected = new THREE.Vector3();
@@ -15,6 +19,7 @@ export function createDamageNumbers() {
   // `crit` (from the resolver's roll, cards/stats.js) is drawn as a bigger number in the attacker's own colour,
   // so a crit is read at a glance without the VFX pass having landed yet.
   function spawn(position, amount, color, height = 1.9, { crit = false } = {}) {
+    layer.style.setProperty('--say', say());
     const element = document.createElement('div');
     element.className = crit ? 'dmg crit' : 'dmg';
     element.textContent = crit ? `${amount}!` : String(amount);
