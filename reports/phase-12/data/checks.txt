@@ -1,0 +1,29 @@
+Phase 12 — checks re-run at close, 2026-11-06. Raw output: checks-node.txt, checks-kit-smoke.txt.
+
+build                     217 modules, 2076.1 kB                       ok
+check-catalog             STATUS 17 · STYLES 15 · DEATHS 10 · CIRCLES 5 · GRADES 9 · RECIPES 5 · VERBS 42   ok
+                          (failed first on STYLES: volley missing from CATALOG.md; the row was added,
+                          and the tornado, gale and fire-aftermath lines brought up to what plays now)
+kit-smoke                 43 kit modules, 109 exports, 0 bad; elements fire lightning water wind ice
+                          poison dark light sand                       ok
+afflict-check             all passed                                   ok
+column-shader-check       compiles, 6780 pixels lit, enabled           ok
+whirlpool-shader-check    compiles, 12414 pixels lit                   ok
+firefloor-shader-check    compiles, 5278 pixels lit (after the denser ember bed)   ok
+name-collide              no collisions                                ok
+cards-check               9 FAILED — stale: it still asserts the 20-card pool (now 27), 7/5/8 kinds
+                          (now 7/5/15), one colour per card, and a status list without gust/soak.
+                          The pool grew on purpose this phase; the check was not updated.
+
+In the page (special-burn probe, swiftshader, one dummy 1.5 m out), this close:
+  ember   (inferno)       16 blows, 125 damage, ground burn ticking to 5.3 s, no page errors
+  gale    (gale)          no page errors
+  dune    (tornado)       no page errors
+
+Not reproduced: the user's "Cannot read properties of undefined (reading '0')" in gradient()._color
+when the wind special plays in the room. The probe only fires on a dummy. gradient() now drops
+malformed colours and logs the first one ("vfx: bad particle colour") instead of throwing every frame.
+
+Carried from earlier in the phase (not re-run at close): ult, linger, special-area, smoke, grass,
+world 26/26, pull, creep, enemy-deck. Hits seen firing: tornado 7, whirlpool 8, throughline 8, rift 6,
+inferno 8, fireball 9.

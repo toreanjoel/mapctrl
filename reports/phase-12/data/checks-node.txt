@@ -1,0 +1,33 @@
+### node build.mjs
+index.html — 217 modules, 2076.1 kB
+exit 
+### node src/vfx/check-catalog.mjs
+CIRCLES    5 ok
+GRADES     9 ok
+RECIPES    5 ok
+VERBS     42 ok
+exit 
+### node .nullrouter/tools/afflict-check.mjs
+  ok   a back turned is an opening, taken whatever the tokens
+  ok   a wounded one waits for an opening
+
+  all passed
+exit 
+### node .nullrouter/tools/column-shader-check.mjs
+{"err":null,"lit":6780,"enabled":true}
+exit 
+### node .nullrouter/tools/whirlpool-shader-check.mjs
+{"err":null,"lit":12414}
+exit 
+### node .nullrouter/tools/firefloor-shader-check.mjs
+{"err":null,"lit":5278}
+exit 
+### node .nullrouter/tools/cards-check.mjs
+ok    damage reduction is points, so it does not scale with the body
+ok    and the cap holds however many cards push it
+
+9 failed
+exit 
+### node .nullrouter/tools/name-collide.mjs
+no collisions
+exit 

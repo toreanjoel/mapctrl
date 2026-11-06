@@ -1,0 +1,27 @@
+Phase 12 — score, read off score-86703e47.svg in this folder.
+Card reads: NULLROUTER SCORE · MAPCTRL · BUILD · 2026-11-05 · N° 86703E47 · COST REPORT · 2616 TURNS
+List prices · subscription · nullrouter records (per call)
+
+TOTAL SPEND                                     $55.17
+Tokens                                          242.3M
+Turns                                           2616
+Read per written                                 173:1
+$ per M output                                  $39.67
+$ per 100 lines                                  $0.12
+
+Where the money went
+  cache reads          $25.33   45.9%
+  output               $13.94   25.3%
+  new context           $9.96   18.1%
+  compactions           $5.28    9.6%
+  uncached input        $0.50    0.9%
+  model switches        $0.16    0.3%
+
+Which models
+  claude-opus-5-5                     $52.64   95.4%
+  ollama/deepseek-v4.1-flash           $2.53    4.6%
+
+Derived
+  $ per turn                                      0.0211   (8.3x the phase-1 baseline of 0.00254)
+  $ per delivered item                            3.45     (16 delivered, 7 carried)
+  $ per million tokens                            0.228

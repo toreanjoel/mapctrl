@@ -1,0 +1,63 @@
+{
+  "id": "s12",
+  "goal": "phase 12: spec-86703e — the VFX engine in the game: the Style Lab engine in and the old vfx out, the cards and elements wired into combat, the pinned card's special rebuilt style by style, real statuses and burns, and the creeps' ring",
+  "harness": "nullrouter",
+  "model": "claude-opus-5-5 + ollama/deepseek-v4.1-flash",
+  "cap": 1,
+  "escalationShare": 0.25,
+  "scope": [
+    "goal list only",
+    "one goal per session",
+    "no push"
+  ],
+  "stop": [
+    "cap reached",
+    "decision needs the user",
+    "browser-only check"
+  ],
+  "state": "closed",
+  "started": "2026-11-05",
+  "closed": "2026-11-05",
+  "entries": [
+    {
+      "t": "2026-11-05T22:39:34.169Z",
+      "cost": 55.17,
+      "turns": 2616,
+      "model": "claude-opus-5-5 + ollama/deepseek-v4.1-flash",
+      "note": "nullrouter score 86703E47, list prices"
+    }
+  ],
+  "close": {
+    "verdict": "overrun",
+    "shipped": [
+      "1 engine in and old vfx out (catalog green)",
+      "2 elements and looks on the blade: wear / sheaths / floor rings / smoke aura",
+      "3 only the pinned card plays: charge / aim ring / reach clamp / cancel",
+      "4 inferno wall and the burning floor (ember bed / patches)",
+      "5 glacier fanned ranks",
+      "6 gale ring of cuts and the X",
+      "7 Dune tornado as the room's own smoke column",
+      "8 rift floor tear",
+      "9 throughline: the hero really slides",
+      "10 Cinder fireball volley with landing patches",
+      "11 whirlpool replacing the tide wave",
+      "12 storm: cloud / forked bolts / spider lightning / ground arcs",
+      "13 buff specials as outline + smoke + one ring",
+      "14 card burn on every hit and burning aftermath",
+      "15 statuses that do something (afflict.js)",
+      "16 creepMind: ring slots / two tokens / punish a turned back"
+    ],
+    "left": [
+      "goal 3: section 10 captures against the refs",
+      "goal 4: the VFX director",
+      "the wind special's bad particle colour (guarded / not found)",
+      "cards-check: 9 stale assertions from the 20-card pool",
+      "dead files around.js and wave.js",
+      "still old: dash trail / dust / build-colour glow",
+      "nothing committed"
+    ],
+    "flag": "goals 1-2 of spec-86703e land in play and are uncommitted; goals 3-4 not started; 9.6% of the spend was compactions",
+    "spent": 55.17,
+    "turns": 2616
+  }
+}

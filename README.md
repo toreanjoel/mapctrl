@@ -8,9 +8,9 @@ install; `index.html` is generated from the ES modules in `src/`.
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
 | Phase index | [`reports/README.md`](./reports/README.md) |
-| Latest phase | [Phase 11 — The card template in the HUD](./reports/phase-11/) · [video](./reports/phase-11/phase-11.mov) |
+| Latest phase | [Phase 12 — The VFX engine in the game](./reports/phase-12/) |
 | Scene | `index.html` — generated, do not edit |
-| Status | Phase 11 (spec-bb55cb's first two goals: the page split into `?mode=cards`, `?mode=vfx` and the room by a mode router; the Style Lab card template ported, then worn by the HUD's hand, deck back and opened card — plus the UI pass the user drove by hand on the corners, the hand's fan, the shrine and the full-art view) closed for report on 2026-11-04 — scored $3.63 over 510 turns, 5 items delivered at $0.73 each, ledger `s11` `overrun`. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 has one Creep. |
+| Status | Phase 12 (spec-86703e's first two goals: the Style Lab's VFX engine in `src/vfx/` and the old aura and smear out, the engine wired into the blade and the cards — then the pass the user drove special by special: inferno and its burning floor, the Cinder volley, glacier, gale, the Dune tornado as the room's own smoke, rift, throughline, the whirlpool, the storm, and the buff specials; card burn, statuses that act, and the creep ring) closed for report on 2026-11-06 — scored $55.17 over 2,616 turns, 16 items delivered at $3.45 each, ledger `s12` `overrun`, uncommitted. M1, M2, M3, M6a and M6b built; M3 re-tuned; M4 has one Creep. |
 
 ## Milestones
 
@@ -171,6 +171,7 @@ the index: one entry per phase, with its commits and the state the phase closed 
 | 9 | The shrine and the deck: the camera's lip clamp, turning by degrees, ground force per impact, the 12.85 m robed shrine, four base cards and thirty pool cards, the deck and its 30 s clock, the stats line that is the body, nameplates, the hand and deck as cards | [report](./reports/phase-9/) · [video](./reports/phase-9/phase-9.mov) | [commits](./reports/README.md#phase-9) |
 | 10 | Twenty goals in one night (spec-8efe45): clip slots and boot from a file, the guard's pose, the gradual run turn, the Creep's blow on its clip's contact frame, the perfect deflect, breath as a pool, the body's flinch, stagger and fall, the cards rebuilt as twenty +5/−2 cards with a blend of colour, enemy lines and decks, grass and wind to a dying body, shrine and dummy placement, the VFX pass and the three-band cut, and the overlay after the reference sheet | [report](./reports/phase-10/) · [video](./reports/phase-10/phase-10.mov) | [commits](./reports/README.md#phase-10) |
 | 11 | The card template in the HUD (spec-bb55cb goals 1–2): `?mode=` splits the page into the room, the card sandbox and a vfx mode still to come; the Style Lab's card ported to `src/ui/card/` and fed by the run's own shelf, then worn by the hand, the deck back and the opened card; full art on the held-up card. Plus the pass the user drove by hand: the corner rules, the hand's fan and spacing, the shrine four columns wide with no camera zoom, and the opened card alone on the screen | [report](./reports/phase-11/) · [video](./reports/phase-11/phase-11.mov) | [commits](./reports/README.md#phase-11) |
+| 12 | The VFX engine in the game (spec-86703e goals 1–2): the Style Lab's engine under `src/vfx/` behind one bridge, the old aura and smear removed, element looks on the blade, and only the pinned card's special playing. Then every special reshaped in the room — the burning floor in patches, the volley, glacier, gale, a tornado made of the room's smoke, rift, throughline, a whirlpool in place of the tide wave, a storm with forked re-striking bolts — plus card burn, statuses in `afflict.js` and the creep ring | [report](./reports/phase-12/) | [commits](./reports/README.md#phase-12-commits) |
 
 ## Notes
 
@@ -180,6 +181,13 @@ the index: one entry per phase, with its commits and the state the phase closed 
   is copied into that phase's folder under `reports/`.
 - Closing a phase means the score, the report, the session ledger in `sessions/` and these docs
   together; the checklist is in [`reports/README.md`](./reports/README.md#layout).
+- Phase 12 is scored: $55.17 over 2,616 turns, 242.3M tokens, 16 items delivered at $3.45 each, ledger
+  `s12` `overrun` ([score](./reports/phase-12/score-86703e47.svg)). It ran the first two goals of `spec-86703e`,
+  putting the Style Lab's VFX engine into the game and wiring it to the blade and the cards. The rest of the phase
+  was the user playing each special in the room and having it rebuilt until it read right. It is the most expensive
+  phase in the series (41% of the ledger) because it ran as one context: cache reads were 46% of the bill and
+  compactions 10%. Goals 3 and 4 (captures against the refs, the VFX director) were not started, and nothing is
+  committed.
 - Phase 11 is scored: $3.63 over 510 turns, 27.8M tokens, 5 items delivered at $0.73 each, ledger
   `s11` `overrun` ([score](./reports/phase-11/score-bb55cb67.svg)). It ran the first two goals of
   `spec-bb55cb` — the mode router, the card sandbox, the Style Lab's card template in the hand, the deck and

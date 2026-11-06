@@ -67,7 +67,7 @@ reports/
     score-bb55cb67.svg  raw score data the report quotes
     score-bb55cb67.png  the score card at 2×, as posted on X
     data/             the score, the checks and the commits as text
-    phase-11.mov      the card system and the HUD in play, 66 s (132 MB)
+    phase-11.mov      the card system and the HUD in play, 66 s (36 MB)
 ```
 
 A new phase adds `phase-N/README.md` and one row to the table below.
@@ -99,6 +99,53 @@ asked for, every item is done, not just the report:
 | [9](#phase-9) | [phase-9/](./phase-9/) | 3 | closed for report 2026-10-30 · $1.13, `s09` `overrun` |
 | [10](#phase-10) | [phase-10/](./phase-10/) | 34 | closed for report 2026-11-02 · $13.11, `s10` `overrun` · video 50 s |
 | [11](#phase-11) | [phase-11/](./phase-11/) | 2 | closed for report 2026-11-04 · $3.63, `s11` `overrun` · UI pass uncommitted by design · video 66 s |
+| [12](#phase-12) | [phase-12/](./phase-12/) | 0 | closed for report 2026-11-06 · $55.17, `s12` `overrun` · whole phase uncommitted · no video |
+
+---
+
+<a id="phase-12"></a>
+## Phase 12
+
+**The VFX engine in the game**
+Closed for report 2026-11-06 · [report](./phase-12/) · ledger [`s12`](../sessions/data/s12.json) ·
+[back to top](#phase-index)
+
+Two of spec-86703e's four goals, then the longest pass the user has driven. The Style Lab's engine went in under
+`src/vfx/` behind one bridge (`src/game/vfx.js`), and the old aura and slash smear came out. Then every pinned
+card's special was played in the room and reshaped until it read right. The tide wave became a whirlpool, and the
+tornado became the room's own smoke turning in a narrow rope. The storm got forked bolts that re-strike and
+lightning that crawls the floor. The fire floor became an ember bed under patches of flame. Statuses act on bodies
+(`afflict.js`), every special hit leaves the card's burn, and creeps take ring slots and attack tokens round the
+hero. Only the pinned card ever plays. $55.17 over 2,616 turns in one context bought 16 items at $3.45 each: the
+dearest phase, and the most to see.
+
+```mermaid
+flowchart LR
+  pin["pinned card"] --> charge["ultCharge · aim ring"]
+  charge --> rel["ult.js · 15 styles"]
+  rel --> hit["room.ultHit<br/>damage · burn · statuses"]
+  rel --> linger["linger.js<br/>aftermath · spots"]
+  linger --> burn["room.burnField"]
+```
+
+### Phase 12 state
+
+- **Engine:** `src/vfx/` has 52 modules and 10,626 lines, with `CATALOG.md` green (17 statuses, 15 styles,
+  10 deaths). It is imported only through its namespace. The game owns hitstop, shake, flash and numbers.
+- **Specials:** inferno, Cinder volley, glacier, gale, Dune tornado, rift, throughline, whirlpool, storm, and the
+  buff specials. The charge runs 0.8 → 1.4 s with the disc at 2.2 → 3.7 m. Placed styles aim at the cursor,
+  clamped to the card's reach.
+- **Bodies:** card burn on every hit, aftermath burn inside the fire's spots, statuses in `game/afflict.js`, and
+  the creep ring in `combat/creepMind.js`. The pool has 27 cards.
+- **Open:** goal 3 (captures against the refs) and goal 4 (the VFX director). The wind special's bad colour is
+  guarded, not found. `cards-check` is stale against the 27-card pool, two dead files remain, and nothing is
+  committed.
+
+<a id="phase-12-commits"></a>
+### Phase 12 commits
+
+None. The phase is in the working tree: 35 changed files, 6 deleted, 61 new in `src/` and `tools/`
+([detail](./phase-12/data/commits.txt)).
 
 ---
 

@@ -1,0 +1,19 @@
+Phase 12 — commits. None: the whole phase is in the working tree, uncommitted, at close (2026-11-06).
+
+The last commit before it:
+  cdac1d5  2026-11-04 04:38  ui: card template through the room   (phase 11's UI pass, 62 files, +17,456 / −854)
+
+The working tree at close, against cdac1d5:
+  tracked, changed      35 files, +3,078 / −319 (without index.html)
+  index.html            rebuilt, +20,799 / −9,194
+  staged deletions      6 files, −1,399: src/ui/aura.js, src/vfx/aura.js, src/vfx/auraShapes.js,
+                        src/vfx/slashRamp.js, src/vfx/slashSmear.js, src/vfx/smear.js
+  new in src/ + tools/  61 files, 12,142 lines
+  new in data/          119 files: the Style Lab handoff (data/mapctrl-vfx-handoff/) and its start-here note
+
+Largest changed:  src/room.js +652 · src/config.js +376 · src/cards/starter.js +152 · src/ui/lab.js +122
+                  src/render/passes/atmosphere.js +112 · src/ui/shrineMenu.js +95 · src/combat/creeps.js +89
+Largest new:      src/vfx/effects/ult.js 1150 · elements.js 781 · src/game/vfx.js 647 · energy.js 598
+                  feedback.js 577 · meshes.js 479 · ParticleLayer.js 468 · effects/linger.js 415 · VFX.js 342
+
+Still on disk, dead: src/vfx/effects/around.js, src/vfx/wave.js (the old tide wave), to be deleted by hand.

@@ -1,0 +1,3 @@
+43 kit modules, 109 exports, 0 bad
+elements: fire lightning water wind ice poison dark light sand
+exit 0
