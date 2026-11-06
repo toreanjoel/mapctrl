@@ -65,6 +65,7 @@ reports/
                       sandbox, the template in the hand, the deck and the opened card, full art,
                       and the UI pass the user drove by hand)
     score-bb55cb67.svg  raw score data the report quotes
+    score-bb55cb67.png  the score card at 2×, as posted on X
     data/             the score, the checks and the commits as text
     phase-11.mov      the card system and the HUD in play, 66 s (132 MB)
 ```

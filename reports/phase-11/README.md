@@ -12,7 +12,8 @@
 | Ledger | [`s11`](../../sessions/data/s11.json) — `overrun`, closed |
 | Video | [`phase-11.mov`](./phase-11.mov) — 66 s, 36 MB, the card system and the HUD, recorded by the user (re-encoded from 132 MB to sit under GitHub's 100 MB limit) |
 | Checks | `build` 171 modules · `modes` 27/27, no page errors · `smoke` no page errors · `name-collide` clean |
-| Snapshot | `score-bb55cb67.svg`, `data/` — the score, the checks and the commits as text |
+| Snapshot | `score-bb55cb67.svg` (and `score-bb55cb67.png` at 2×, the one posted), `data/` — the score, the checks and the commits as text |
+| Posted | On X, 2026-11-06, with the video and the score card |
 
 The Style Lab's card went into the game and then the user took it apart in play. Two of the spec's five goals
 landed: the page became three places (`?mode=cards`, `?mode=vfx` behind a boot note, and the room), and the room's
@@ -174,6 +175,7 @@ What it did not buy: three of its own spec's five goals, and any commit for the 
 - [x] Every check re-run at close and copied into `data/checks.txt`.
 - [ ] The UI pass committed — out of scope this phase, on purpose.
 - [x] `phase-11.mov` — recorded by the user, 66 s, re-encoded from 132 MB to 36 MB so it fits GitHub's file limit, in this folder.
+- [x] Posted on X on 2026-11-06, with `phase-11.mov` and `score-bb55cb67.png`.
 
 ## Commits
 
