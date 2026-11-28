@@ -4,6 +4,12 @@ A real-time, top-down, Hades-style co-op action game for 1–2 players, built on
 time in three.js until movement and combat feel right. The room runs in a browser with no
 install; `index.html` is generated from the ES modules in `src/`.
 
+![The Vagrant on the stone path through the hub, between lit braziers, statues and autumn trees](docs/images/hub.jpg)
+
+| A hand of cards | The shrine |
+| --- | --- |
+| ![The Vagrant on the path with a hand of three cards drawn: Second Wind, Momentum and Ember](docs/images/cards.jpg) | ![The shrine screen: the Vagrant's base card and the deck's cards with their stats](docs/images/shrine.jpg) |
+
 | | |
 | --- | --- |
 | Spec (source of truth) | [`SPEC.md`](./SPEC.md) |
